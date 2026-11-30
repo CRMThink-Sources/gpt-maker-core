@@ -2,7 +2,7 @@
   "events": {
     "onFirstInteraction": {
       "label": "Primeiro atendimento do cliente",
-      "description": "O cliente fala com o agente pela primeira vez."
+      "description": "O cliente fala com o atendente pela primeira vez."
     },
     "onStartInteraction": {
       "label": "Início de atendimento",
@@ -10,7 +10,7 @@
     },
     "onNewMessage": {
       "label": "Nova mensagem",
-      "description": "Cada mensagem do cliente ou do agente."
+      "description": "Cada mensagem do cliente ou do atendente."
     },
     "onFinishInteraction": {
       "label": "Fim de atendimento",
@@ -18,19 +18,19 @@
     },
     "onTransfer": {
       "label": "Transferência para humano",
-      "description": "O agente passa o atendimento para um atendente."
+      "description": "O atendente passa o atendimento para um atendente."
     },
     "onLackKnowLedge": {
-      "label": "Agente sem resposta",
-      "description": "O agente não soube responder a uma pergunta."
+      "label": "Atendente sem resposta",
+      "description": "O atendente não soube responder a uma pergunta."
     },
     "onCreateEvent": {
       "label": "Agendamento criado",
-      "description": "O agente marcou um compromisso."
+      "description": "O atendente marcou um compromisso."
     },
     "onCancelEvent": {
       "label": "Agendamento cancelado",
-      "description": "Um compromisso marcado pelo agente foi cancelado."
+      "description": "Um compromisso marcado pelo atendente foi cancelado."
     }
   },
   "actions": {
@@ -64,28 +64,28 @@
     },
     "TRANSFER_TO_HUMAN": {
       "label": "Transferir para atendente",
-      "description": "Depois da resposta do agente, a conversa passa para uma pessoa da equipe."
+      "description": "Depois da resposta do atendente, a conversa passa para uma pessoa da equipe."
     }
   },
   "defaults": {
     "leadTitle": "Lead de '{{contact.name | \"cliente\"}}'",
     "dealTitle": "Negócio de '{{contact.name | \"cliente\"}}'",
-    "timelineText": "Atendimento do agente '{{agent.name}}': '{{event.name}}'",
+    "timelineText": "Atendimento do atendente '{{agent.name}}': '{{event.name}}'",
     "taskTitle": "Retornar para '{{contact.name | \"cliente\"}}'",
     "spaTitle": "Chamado de '{{contact.name}}'"
   },
   "sample": {
     "contactName": "Maria Souza",
     "messageText": "Quero um orçamento para 10 unidades",
-    "agentName": "Seu agente"
+    "agentName": "Seu atendente"
   },
   "variables": {
     "contact_name": "Nome do cliente",
     "contact_phone": "Telefone do cliente",
     "message_text": "Texto da mensagem (eventos de mensagem)",
-    "message_role": "Autor da mensagem: user (cliente) ou assistant (agente)",
-    "agent_name": "Nome do agente",
-    "agent_id": "Id do agente no app",
+    "message_role": "Autor da mensagem: user (cliente) ou assistant (atendente)",
+    "agent_name": "Nome do atendente",
+    "agent_id": "Id do atendente no app",
     "event_name": "Evento que disparou o gatilho",
     "event_date": "Data e hora do evento (ISO 8601)",
     "dialog_id": "Diálogo da Linha Aberta no Bitrix24 (chat9498)",
@@ -195,7 +195,7 @@
     "actionFailed": "Não foi possível concluir. Tente de novo.",
     "new": "Novo gatilho",
     "title": "Gatilhos",
-    "description": "Ações automáticas no Bitrix24 quando algo acontece no atendimento do agente: criar lead, mover negócio, registrar comentário, abrir tarefa.",
+    "description": "Ações automáticas no Bitrix24 quando algo acontece no atendimento do atendente: criar lead, mover negócio, registrar comentário, abrir tarefa.",
     "emptyTitle": "Nenhum gatilho ainda",
     "emptyDescription": "Exemplo: ao fim de cada atendimento, criar um lead com o nome do cliente e um comentário com o resumo.",
     "active": "Ativo",
@@ -236,8 +236,8 @@
     "VALIDATION_ERROR": "Alguns campos estão inválidos. Revise e tente de novo.",
     "TRIGGER_NOT_FOUND": "Gatilho não encontrado",
     "TRIGGER_ACTION_NOT_FOUND": "Ação inexistente neste gatilho",
-    "TRIGGER_LIMIT": "O agente já tem 50 gatilhos",
+    "TRIGGER_LIMIT": "O atendente já tem 50 gatilhos",
     "TRIGGER_ACTION_TYPE_CHANGED": "Para trocar o tipo, remova a ação e crie outra",
-    "AGENT_OUT_OF_SYNC": "O agente não foi encontrado no GPTMaker; fale com o suporte"
+    "AGENT_OUT_OF_SYNC": "O atendente não foi encontrado no GPTMaker; fale com o suporte"
   }
 }

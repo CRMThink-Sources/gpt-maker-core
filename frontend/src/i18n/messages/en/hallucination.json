@@ -1,8 +1,8 @@
 {
   "button": "Analyze hallucination",
   "panel": {
-    "title": "Did the agent make something up?",
-    "intro": "Pick a conversation where the agent got it wrong. The AI checks what it said against the base and suggests a fix."
+    "title": "Did the assistant make something up?",
+    "intro": "Pick a conversation where the assistant got it wrong. The AI checks what it said against the base and suggests a fix."
   },
   "modal": {
     "title": "Analyze hallucination",
@@ -25,17 +25,17 @@
   "messages": {
     "title": "Mark the reply that was wrong",
     "optional": "(optional)",
-    "hint": "With nothing marked, the AI checks every agent reply.",
+    "hint": "With nothing marked, the AI checks every assistant reply.",
     "truncated": "{count, plural, one {One earlier message was} other {# earlier messages were}} left out of the analysis.",
     "attachment": "[attachment]",
     "flag": "Mark as suspicious",
     "flagged": "Suspicious",
     "loading": "Loading the conversation…",
-    "noReply": "This conversation has no agent reply to analyze."
+    "noReply": "This conversation has no assistant reply to analyze."
   },
   "roles": {
     "CUSTOMER": "Customer",
-    "AGENT": "Agent",
+    "AGENT": "Assistant",
     "OTHER": "Other"
   },
   "note": {
@@ -61,13 +61,13 @@
   },
   "result": {
     "title": "Analysis result",
-    "none": "The AI found no agent claims to check.",
-    "claim": "The agent said",
+    "none": "The AI found no assistant claims to check.",
+    "claim": "The assistant said",
     "source": "Origin in the base: {label}",
     "sourceItem": "Origin in the base: {label}, item {number}",
     "charged": "Cost: {cost}.",
     "again": "Analyze another conversation",
-    "behaviorNote": "The cause is the agent behavior: there is no text to apply."
+    "behaviorNote": "The cause is the assistant behavior: there is no text to apply."
   },
   "verdict": {
     "SUPPORTED": "Supported by the base",

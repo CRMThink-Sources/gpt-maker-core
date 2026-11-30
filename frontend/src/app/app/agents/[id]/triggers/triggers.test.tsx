@@ -59,7 +59,7 @@ describe('aba Gatilhos', () => {
         <AgentTriggersPage />
       </I18nProvider>,
     );
-    expect(await screen.findByText(/No se encontró el agente en GPTMaker/)).toBeTruthy();
+    expect(await screen.findByText(/No se encontró el asistente en GPTMaker/)).toBeTruthy();
   });
 });
 

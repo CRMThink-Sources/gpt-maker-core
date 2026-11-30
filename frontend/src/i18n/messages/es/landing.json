@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "GPTThink — Agentes de IA dentro de Bitrix24",
-    "description": "Crea, entrena y pon en marcha agentes de IA que atienden en los canales abiertos de Bitrix24, consultando y registrando datos en tu CRM."
+    "title": "GPTThink — Asistentes de IA dentro de Bitrix24",
+    "description": "Crea, entrena y pon en marcha asistentes de IA que atienden en los canales abiertos de Bitrix24, consultando y registrando datos en tu CRM."
   },
   "nav": {
     "features": "Funcionalidades",
@@ -11,34 +11,34 @@
     "language": "Idioma"
   },
   "hero": {
-    "title": "Atiende a tus clientes con agentes de IA, sin salir de Bitrix24",
-    "subtitle": "Crea y entrena agentes que atienden a tus clientes en los canales abiertos, consultan y registran datos en el CRM y pasan la conversación a una persona cuando hace falta.",
+    "title": "Atiende a tus clientes con asistentes de IA, sin salir de Bitrix24",
+    "subtitle": "Crea y entrena asistentes que atienden a tus clientes en los canales abiertos, consultan y registran datos en el CRM y pasan la conversación a una persona cuando hace falta.",
     "ctaInstall": "Instalar en Bitrix24",
     "ctaStart": "Ver primeros pasos",
-    "eyebrow": "Agentes de IA dentro de Bitrix24"
+    "eyebrow": "Asistentes de IA dentro de Bitrix24"
   },
   "mock": {
     "contact": "Canal abierto · Negocio #1042",
     "customer": "¡Hola! ¿Hacen la instalación los fines de semana?",
     "agent": "¡Sí! Puedo agendarla para el sábado a las 9:00. ¿Te sirve ese horario?",
-    "note": "El agente actualizó el negocio en el CRM",
+    "note": "El asistente actualizó el negocio en el CRM",
     "name": "Carlos Mendes",
-    "agentLabel": "Ana · Agente de IA"
+    "agentLabel": "Ana · Asistente de IA"
   },
   "features": {
-    "title": "Todo lo que tu agente necesita para atender",
+    "title": "Todo lo que tu asistente necesita para atender",
     "items": {
       "agents": {
-        "title": "Agentes de IA",
-        "description": "Crea agentes con nombre, comportamiento y modelo de IA, y actívalos cuando estén listos."
+        "title": "Asistentes de IA",
+        "description": "Crea asistentes con nombre, comportamiento y modelo de IA, y actívalos cuando estén listos."
       },
       "training": {
         "title": "Entrenamiento",
-        "description": "Enseña al agente con textos, preguntas y respuestas y contenido de tu negocio."
+        "description": "Enseña al asistente con textos, preguntas y respuestas y contenido de tu negocio."
       },
       "intentions": {
         "title": "Intenciones",
-        "description": "Define qué debe hacer el agente en cada situación de la conversación."
+        "description": "Define qué debe hacer el asistente en cada situación de la conversación."
       },
       "functions": {
         "title": "Funciones listas",
@@ -46,7 +46,7 @@
       },
       "crm": {
         "title": "Acciones en el CRM",
-        "description": "El agente consulta y registra datos en Bitrix24 durante la atención."
+        "description": "El asistente consulta y registra datos en Bitrix24 durante la atención."
       },
       "handoff": {
         "title": "Traspaso a una persona",
@@ -58,7 +58,7 @@
       },
       "testChat": {
         "title": "Chat de prueba",
-        "description": "Conversa con el agente antes de ponerlo a atender clientes reales."
+        "description": "Conversa con el asistente antes de ponerlo a atender clientes reales."
       },
       "credits": {
         "title": "Créditos por uso",
@@ -99,71 +99,71 @@
         }
       },
       "create": {
-        "label": "Crear el agente",
-        "intro": "De la lista de agentes al primer agente creado.",
+        "label": "Crear el asistente",
+        "intro": "De la lista de asistentes al primer asistente creado.",
         "steps": {
           "1": {
-            "title": "Empieza un nuevo agente",
-            "text": "Abre GPTThink desde el menú de aplicaciones. En la lista de agentes, haz clic en Nuevo agente.",
-            "target": "Nuevo agente"
+            "title": "Empieza un nuevo asistente",
+            "text": "Abre GPTThink desde el menú de aplicaciones. En la lista de asistentes, haz clic en Nuevo asistente.",
+            "target": "Nuevo asistente"
           },
           "2": {
             "title": "Elige la función",
-            "text": "Cada agente tiene una función (Soporte, SDR, Agendamiento…). Elige la que encaje con tu atención y continúa.",
+            "text": "Cada asistente tiene una función (Soporte, SDR, Agendamiento…). Elige la que encaje con tu atención y continúa.",
             "target": "Continuar"
           },
           "3": {
             "title": "Revisa y crea",
             "text": "En la vista previa, mira lo que se creará y confirma. Después aún puedes ajustar todo.",
-            "target": "Crear agente"
+            "target": "Crear asistente"
           }
         }
       },
       "train": {
         "label": "Entrenar",
-        "intro": "Lo que el agente sabe sobre tu negocio.",
+        "intro": "Lo que el asistente sabe sobre tu negocio.",
         "steps": {
           "1": {
             "title": "Abre los Entrenamientos",
-            "text": "Dentro del agente, entra en la pestaña Entrenamientos.",
+            "text": "Dentro del asistente, entra en la pestaña Entrenamientos.",
             "target": "Entrenamientos"
           },
           "2": {
-            "title": "Agrega lo que el agente debe saber",
+            "title": "Agrega lo que el asistente debe saber",
             "text": "Los elementos de la base vienen del formulario de la función, y también puedes agregar los tuyos. Entrenar no consume créditos.",
             "target": "Agregar entrenamiento"
           },
           "3": {
             "title": "Prueba la conversación",
-            "text": "Con la base lista, haz clic en Probar y conversa con el agente antes de ponerlo a atender.",
+            "text": "Con la base lista, haz clic en Probar y conversa con el asistente antes de ponerlo a atender.",
             "target": "Probar"
           }
         }
       },
       "intentions": {
         "label": "Intenciones y funciones",
-        "intro": "Acciones que el agente ejecuta durante la conversación.",
+        "intro": "Acciones que el asistente ejecuta durante la conversación.",
         "steps": {
           "1": {
             "title": "Abre las Intenciones",
-            "text": "Las funciones listas ya traen intenciones. Para verlas y ajustarlas, entra en la pestaña Intenciones del agente.",
+            "text": "Las funciones listas ya traen intenciones. Para verlas y ajustarlas, entra en la pestaña Intenciones del asistente.",
             "target": "Intenciones"
           },
           "2": {
             "title": "Crea una intención",
-            "text": "Define el nombre, cuándo usarla y qué debe recopilar el agente del cliente. Haz clic en Nueva intención.",
+            "text": "Define el nombre, cuándo usarla y qué debe recopilar el asistente del cliente. Haz clic en Nueva intención.",
             "target": "Nueva intención"
           },
           "3": {
             "title": "Activa y haz seguimiento",
-            "text": "Mantén la intención activa para que el agente la use y consulta el Historial para ver cuándo se usó.",
+            "text": "Mantén la intención activa para que el asistente la use y consulta el Historial para ver cuándo se usó.",
             "target": "Activar"
           }
         }
       },
       "channel": {
         "label": "Canal abierto",
-        "intro": "Pon al agente a atender en Bitrix24.",
+        "intro": "Pon al asistente a atender en Bitrix24.",
         "steps": {
           "1": {
             "title": "Abre los Canales abiertos",
@@ -171,13 +171,13 @@
             "target": "Canales abiertos"
           },
           "2": {
-            "title": "Elige el agente",
-            "text": "En la configuración del canal, en Chatbot, selecciona el agente de GPTThink.",
+            "title": "Elige el asistente",
+            "text": "En la configuración del canal, en Chatbot, selecciona el asistente de GPTThink.",
             "target": "Chatbot"
           },
           "3": {
             "title": "Guarda y listo",
-            "text": "Guarda el canal. Las próximas conversaciones del canal las atenderá el agente.",
+            "text": "Guarda el canal. Las próximas conversaciones del canal las atenderá el asistente.",
             "target": "Guardar"
           }
         }
@@ -193,12 +193,12 @@
           },
           "2": {
             "title": "Activa la prueba gratuita",
-            "text": "Cuando haya una prueba gratuita disponible, actívala aquí para que el agente empiece a atender.",
+            "text": "Cuando haya una prueba gratuita disponible, actívala aquí para que el asistente empiece a atender.",
             "target": "Activar prueba gratuita"
           },
           "3": {
             "title": "Sigue el saldo",
-            "text": "Mira el total disponible y el consumo de tus agentes. Recibes avisos antes de que se acaben los créditos.",
+            "text": "Mira el total disponible y el consumo de tus asistentes. Recibes avisos antes de que se acaben los créditos.",
             "target": "Total disponible"
           }
         }
@@ -207,26 +207,26 @@
   },
   "faq": {
     "title": "Preguntas frecuentes",
-    "q1": "¿Necesito saber programar para crear un agente?",
-    "a1": "No. Creas el agente, describes su comportamiento y lo entrenas desde la propia aplicación, dentro de Bitrix24.",
-    "q2": "¿En qué canales atiende el agente?",
-    "a2": "En los canales abiertos de Bitrix24 que conectes al agente.",
-    "q3": "¿El agente puede usar los datos de mi CRM?",
+    "q1": "¿Necesito saber programar para crear un asistente?",
+    "a1": "No. Creas el asistente, describes su comportamiento y lo entrenas desde la propia aplicación, dentro de Bitrix24.",
+    "q2": "¿En qué canales atiende el asistente?",
+    "a2": "En los canales abiertos de Bitrix24 que conectes al asistente.",
+    "q3": "¿El asistente puede usar los datos de mi CRM?",
     "a3": "Sí. Puede consultar y registrar información en Bitrix24 durante la atención, según las acciones que habilites.",
-    "q4": "¿Puedo probar el agente antes de ponerlo a atender?",
-    "a4": "Sí. El chat de prueba permite conversar con el agente antes de activarlo en el canal.",
+    "q4": "¿Puedo probar el asistente antes de ponerlo a atender?",
+    "a4": "Sí. El chat de prueba permite conversar con el asistente antes de activarlo en el canal.",
     "q5": "¿Qué pasa cuando se acaban los créditos?",
     "a5": "El consumo se sigue dentro de la app y recibes avisos antes de que el saldo se acabe. Consulta tu saldo en el área del plan.",
     "q6": "¿Mi equipo puede tomar una conversación?",
     "a6": "Sí. Tú defines cuándo la conversación pasa a una persona de tu equipo, y el historial sigue en el canal."
   },
   "cta": {
-    "title": "Lleva agentes de IA a tu Bitrix24",
-    "text": "Instala desde el Market de Bitrix24 y sigue los primeros pasos para poner a tu agente a atender.",
+    "title": "Lleva asistentes de IA a tu Bitrix24",
+    "text": "Instala desde el Market de Bitrix24 y sigue los primeros pasos para poner a tu asistente a atender.",
     "button": "Instalar en Bitrix24"
   },
   "footer": {
-    "text": "Agentes de IA para Bitrix24 · © 2026"
+    "text": "Asistentes de IA para Bitrix24 · © 2026"
   },
   "screens": {
     "market": {
@@ -263,7 +263,7 @@
     },
     "plan": {
       "trialTitle": "Prueba gratuita",
-      "trialText": "Activa la prueba para que el agente empiece a atender."
+      "trialText": "Activa la prueba para que el asistente empiece a atender."
     }
   }
 }

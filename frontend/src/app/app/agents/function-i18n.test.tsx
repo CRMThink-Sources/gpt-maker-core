@@ -36,8 +36,8 @@ const assist = {
 
 describe('formulário da função em outros idiomas', () => {
   it.each([
-    ['en', 'AI help', 'How the agent responds', '(optional)'],
-    ['es', 'Ayuda de la IA', 'Cómo atiende el agente', '(opcional)'],
+    ['en', 'AI help', 'How the assistant responds', '(optional)'],
+    ['es', 'Ayuda de la IA', 'Cómo atiende el asistente', '(opcional)'],
   ])('mostra os textos em %s', (locale, button, title, optional) => {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
     render(
@@ -57,7 +57,7 @@ describe('formulário da função em outros idiomas', () => {
     expect(reviewCost(5, 3, false, es).label).toBe('15 créditos');
     expect(reviewCost(5, 3, true, en).label).toBe('no credits used');
     expect(impactMessage({ blocking: 2, polishOnly: 1 }, en)).toBe(
-      '2 items hinder the agent and 1 has improvements',
+      '2 items hinder the assistant and 1 has improvements',
     );
   });
 });

@@ -4,34 +4,34 @@
   "stepsTitle": "Primeiros passos",
   "steps": {
     "s1": {
-      "title": "Crie o agente",
-      "text": "Em Agentes, crie um agente e descreva como ele deve se comportar no atendimento."
+      "title": "Crie o atendente",
+      "text": "Em Atendentes de IA, crie um atendente e descreva como ele deve se comportar no atendimento."
     },
     "s2": {
       "title": "Treine com o seu conteúdo",
-      "text": "Na aba de treinamentos do agente, adicione textos, perguntas e respostas que ele deve conhecer."
+      "text": "Na aba de treinamentos do atendente, adicione textos, perguntas e respostas que ele deve conhecer."
     },
     "s3": {
       "title": "Teste e ative no canal",
-      "text": "Converse com o agente no chat de teste e, quando estiver bom, ative-o no canal aberto do Bitrix24."
+      "text": "Converse com o atendente no chat de teste e, quando estiver bom, ative-o no canal aberto do Bitrix24."
     }
   },
   "faqTitle": "Perguntas frequentes",
   "topics": {
     "agents": {
-      "title": "Criar e treinar o agente",
+      "title": "Criar e treinar o atendente",
       "items": {
         "create": {
-          "q": "Como criar um agente?",
-          "a": "Abra Agentes e use o botão de novo agente. Informe o nome e o comportamento esperado; você pode ajustar tudo depois."
+          "q": "Como criar um atendente?",
+          "a": "Abra Atendentes de IA e use o botão de novo atendente. Informe o nome e o comportamento esperado; você pode ajustar tudo depois."
         },
         "train": {
-          "q": "O que posso usar para treinar o agente?",
-          "a": "Textos, perguntas e respostas e outros conteúdos adicionados na aba de treinamentos do agente. Quanto mais claro o conteúdo, melhores as respostas."
+          "q": "O que posso usar para treinar o atendente?",
+          "a": "Textos, perguntas e respostas e outros conteúdos adicionados na aba de treinamentos do atendente. Quanto mais claro o conteúdo, melhores as respostas."
         },
         "test": {
-          "q": "Como sei se o agente está respondendo bem?",
-          "a": "Use o chat de teste do agente antes de ativá-lo. Se ele errar, complemente o treinamento e teste de novo."
+          "q": "Como sei se o atendente está respondendo bem?",
+          "a": "Use o chat de teste do atendente antes de ativá-lo. Se ele errar, complemente o treinamento e teste de novo."
         }
       }
     },
@@ -40,11 +40,11 @@
       "items": {
         "charge": {
           "q": "Como os créditos são consumidos?",
-          "a": "Cada resposta do agente consome créditos conforme o modelo de IA usado. O saldo e o histórico ficam em Créditos e plano."
+          "a": "Cada resposta do atendente consome créditos conforme o modelo de IA usado. O saldo e o histórico ficam em Créditos e plano."
         },
         "empty": {
           "q": "O que acontece se os créditos acabarem?",
-          "a": "O agente deixa de responder até o saldo ser reposto. Os administradores recebem avisos antes disso, nos destinatários definidos em Avisos."
+          "a": "O atendente deixa de responder até o saldo ser reposto. Os administradores recebem avisos antes disso, nos destinatários definidos em Avisos."
         },
         "plan": {
           "q": "Como mudo de plano?",
@@ -56,23 +56,23 @@
       "title": "Atendimento e transferência para humano",
       "items": {
         "connect": {
-          "q": "Como o agente atende no Bitrix24?",
+          "q": "Como o atendente atende no Bitrix24?",
           "a": "Ele responde nas conversas do canal aberto em que for ativado, e pode consultar e registrar dados no CRM quando essas ferramentas estiverem habilitadas."
         },
         "handoff": {
           "q": "Como o cliente fala com uma pessoa?",
-          "a": "Configure a transferência para humano no agente. Quando a regra é atingida, a conversa segue para a fila de atendentes do canal."
+          "a": "Configure a transferência para humano no atendente. Quando a regra é atingida, a conversa segue para a fila de atendentes do canal."
         },
         "offHours": {
           "q": "E fora do horário de atendimento?",
-          "a": "Defina o horário do agente. Fora dele, o agente avisa o cliente conforme a configuração escolhida."
+          "a": "Defina o horário do atendente. Fora dele, o atendente avisa o cliente conforme a configuração escolhida."
         }
       }
     }
   },
   "skill": {
     "title": "Tire dúvidas no seu Claude",
-    "description": "Baixe a skill e pergunte ao seu Claude como criar e configurar agentes. Ela só tira dúvidas: não acessa a sua conta nem altera nada.",
+    "description": "Baixe a skill e pergunte ao seu Claude como criar e configurar atendentes. Ela só tira dúvidas: não acessa a sua conta nem altera nada.",
     "download": "Baixar skill",
     "install": {
       "title": "Como instalar",

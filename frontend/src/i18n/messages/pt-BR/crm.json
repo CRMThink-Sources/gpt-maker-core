@@ -1,9 +1,9 @@
 {
-  "title": "CRM para o agente",
-  "description": "Escolha os campos do Bitrix24 que o agente pode ler e explique o que cada um significa no seu negócio.",
+  "title": "CRM para o atendente",
+  "description": "Escolha os campos do Bitrix24 que o atendente pode ler e explique o que cada um significa no seu negócio.",
   "refresh": "Atualizar do Bitrix24",
   "refreshing": "Atualizando…",
-  "off": "O acesso do agente ao CRM ainda não está disponível.",
+  "off": "O acesso do atendente ao CRM ainda não está disponível.",
   "retry": "Tentar de novo",
   "loading": "Lendo os campos do seu Bitrix24…",
   "readOnly": "Você pode consultar estas configurações. Para alterá-las, peça acesso a um administrador.",
@@ -20,28 +20,28 @@
   "steps": {
     "choose": {
       "title": "Escolha os campos",
-      "text": "Só os campos adicionados aqui chegam ao agente. O resto do Bitrix24 fica invisível para ele."
+      "text": "Só os campos adicionados aqui chegam ao atendente. O resto do Bitrix24 fica invisível para ele."
     },
     "explain": {
       "title": "Explique o que significam",
-      "text": "A descrição diz ao agente como interpretar o campo no seu negócio."
+      "text": "A descrição diz ao atendente como interpretar o campo no seu negócio."
     }
   },
   "usage": {
-    "contact": "O agente usa estes campos ao identificar o cliente da conversa.",
-    "deal": "O agente lê estes campos nos negócios do cliente (até 10, do mais recente para o mais antigo).",
+    "contact": "O atendente usa estes campos ao identificar o cliente da conversa.",
+    "deal": "O atendente lê estes campos nos negócios do cliente (até 10, do mais recente para o mais antigo).",
     "lead": "Usados quando a conversa está ligada a um lead e ainda não há contato.",
     "company": "Usados quando a conversa está ligada só a uma empresa."
   },
-  "reads": "{count, plural, one {O agente lê # campo} other {O agente lê # campos}} de {entity}.",
-  "noFields": "O agente ainda não lê nenhum campo de {entity}.",
+  "reads": "{count, plural, one {O atendente lê # campo} other {O atendente lê # campos}} de {entity}.",
+  "noFields": "O atendente ainda não lê nenhum campo de {entity}.",
   "noFieldsHint": "Use \"Adicionar campos\" para escolher.",
   "addFields": "Adicionar campos",
   "allAdded": "Todos os campos já foram adicionados",
   "preview": {
-    "title": "O que o agente recebe",
+    "title": "O que o atendente recebe",
     "note": "Exemplo com valores fictícios, não é um cliente real.",
-    "none": "O agente não recebe dados de {entity}.",
+    "none": "O atendente não recebe dados de {entity}.",
     "byField": {
       "NAME": "Maria",
       "SECOND_NAME": "Aparecida",
@@ -116,7 +116,7 @@
   "removing": "Removendo…",
   "cancel": "Cancelar",
   "save": "Salvar",
-  "descriptionOf": "Descrição de {label} para o agente",
+  "descriptionOf": "Descrição de {label} para o atendente",
   "descriptionPlaceholder": "Ex.: \"Plano contratado pelo cliente; Ouro dá direito a suporte 24h\"",
   "editDescriptionOf": "Editar a descrição de {label}",
   "editDescription": "Editar descrição",
@@ -126,14 +126,14 @@
   "addFailed": "{count, plural, one {Não foi possível adicionar # campo. Ele continua marcado; tente de novo.} other {Não foi possível adicionar # campos. Eles continuam marcados; tente de novo.}}",
   "modal": {
     "title": "Adicionar campos de {entity}",
-    "description": "Marque os campos do seu Bitrix24 que o agente pode ler.",
+    "description": "Marque os campos do seu Bitrix24 que o atendente pode ler.",
     "searchLabel": "Buscar campo",
     "searchPlaceholder": "Buscar pelo nome ou código do campo",
     "selected": "{count, plural, =0 {Nenhum selecionado} one {# selecionado} other {# selecionados}}",
     "adding": "Adicionando…",
     "addMany": "Adicionar {count} campos",
     "addOne": "Adicionar campo",
-    "note": "Depois de adicionar, descreva o que cada campo significa no seu negócio. Telefone e e-mail são dados pessoais: adicione só se o agente realmente precisar deles.",
+    "note": "Depois de adicionar, descreva o que cada campo significa no seu negócio. Telefone e e-mail são dados pessoais: adicione só se o atendente realmente precisar deles.",
     "allAdded": "Todos os campos já foram adicionados.",
     "noResults": "Nenhum campo encontrado com essa busca."
   },
@@ -143,7 +143,7 @@
     "saveField": "Não foi possível salvar este campo. Tente de novo.",
     "invalidDescription": "Revise a descrição.",
     "CRM_UNAVAILABLE": "O Bitrix24 não respondeu agora. Aguarde um pouco e tente de novo.",
-    "CRM_ACCESS_BUSY": "Outra alteração do acesso ao CRM deste agente está em andamento. Aguarde alguns segundos e tente de novo.",
+    "CRM_ACCESS_BUSY": "Outra alteração do acesso ao CRM deste atendente está em andamento. Aguarde alguns segundos e tente de novo.",
     "CRM_FIELD_NOT_FOUND": "Campo não encontrado no CRM"
   }
 }

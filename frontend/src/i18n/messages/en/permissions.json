@@ -4,8 +4,8 @@
   "authorize": "Authorize users",
   "adminOnly": "Only portal administrators manage permissions.",
   "empty": {
-    "title": "Only administrators manage agents",
-    "description": "Authorize other portal users so they can also create and edit agents."
+    "title": "Only administrators manage assistants",
+    "description": "Authorize other portal users so they can also create and edit assistants."
   },
   "userFallback": "User #{id}",
   "grantedBy": "Authorized by {name} on {date}",

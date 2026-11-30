@@ -17,19 +17,19 @@
     "unsaved": "Unsaved changes",
     "identity": {
       "title": "Identity",
-      "description": "How the agent introduces itself to customers in the chat."
+      "description": "How the assistant introduces itself to customers in the chat."
     },
     "model": {
       "title": "AI model",
-      "description": "Each agent response uses credits depending on the model."
+      "description": "Each assistant response uses credits depending on the model."
     },
     "service": {
       "title": "Service",
-      "description": "Conversation settings. Transfer, emojis and topics come from the agent's function (Function tab)."
+      "description": "Conversation settings. Transfer, emojis and topics come from the assistant's function (Function tab)."
     },
     "hours": {
       "title": "Business hours",
-      "description": "Days and times when the agent responds. Outside them, it does not respond."
+      "description": "Days and times when the assistant responds. Outside them, it does not respond."
     }
   },
   "grouping": {
@@ -59,7 +59,7 @@
     },
     "signMessages": {
       "label": "Sign messages",
-      "hint": "Includes the agent's name in every response."
+      "hint": "Includes the assistant's name in every response."
     }
   },
   "service": {
@@ -97,7 +97,7 @@
     "inside": "Within business hours now",
     "outside": "Outside business hours now",
     "enable": "Set business hours",
-    "disabledHint": "With no business hours set, the agent responds 24 hours a day, every day.",
+    "disabledHint": "With no business hours set, the assistant responds 24 hours a day, every day.",
     "timezone": "Time zone",
     "timezoneHint": "The hours below apply in this time zone (e.g.: America/Sao_Paulo, America/Manaus).",
     "closed": "No service",
@@ -108,10 +108,10 @@
     "to": "to",
     "add": "Add interval",
     "transfer": "Transfer to a human agent",
-    "transferHint": "Outside business hours, the conversation goes to the available operator of the Open Channel and the agent stops responding in it. For the service to happen, the Open Channel's working hours must be configured in Bitrix24. The conversation only returns to the agent when the operator closes it.",
+    "transferHint": "Outside business hours, the conversation goes to the available operator of the Open Channel and the assistant stops responding in it. For the service to happen, the Open Channel's working hours must be configured in Bitrix24. The conversation only returns to the assistant when the operator closes it.",
     "messageLabel": "Out-of-hours message (optional)",
     "messageHintTransfer": "Sent to the customer before the conversation goes to the human agent, without using credits. If blank, the conversation is transferred without notice.",
-    "messageHintSilent": "Sent once every 12 hours to anyone who writes outside business hours, without using credits. If blank, the agent stays silent. Messages sent outside business hours are not answered later."
+    "messageHintSilent": "Sent once every 12 hours to anyone who writes outside business hours, without using credits. If blank, the assistant stays silent. Messages sent outside business hours are not answered later."
   },
   "image": {
     "label": "Image (optional)",
@@ -122,7 +122,7 @@
     "replace": "Replace image",
     "add": "Add image",
     "remove": "Remove image",
-    "hint": "PNG, JPEG or WebP, up to {max} MB. The agent uses the image together with the text.",
+    "hint": "PNG, JPEG or WebP, up to {max} MB. The assistant uses the image together with the text.",
     "invalidType": "Only PNG, JPEG and WebP images are accepted.",
     "tooLarge": "The image exceeds the {max} MB limit."
   },
@@ -154,10 +154,10 @@
     "openLine": "Bitrix24 open channel",
     "openLineIdHint": "Enter the open channel ID in Bitrix24.",
     "chooseOpenLine": "Choose a channel",
-    "agent": "Agent",
-    "noOtherAgent": "Create another agent to be able to transfer to it.",
-    "chooseAgent": "Choose an agent",
-    "agentRemoved": "Agent removed: choose another"
+    "agent": "Assistant",
+    "noOtherAgent": "Create another assistant to be able to transfer to it.",
+    "chooseAgent": "Choose an assistant",
+    "agentRemoved": "Assistant removed: choose another"
   },
   "spa": {
     "type": "Smart process",
@@ -177,19 +177,19 @@
     "noResults": "No results"
   },
   "wizard": {
-    "title": "New agent",
+    "title": "New assistant",
     "steps": {
       "function": {
         "title": "Function",
-        "description": "What the agent will do. Each agent has one function."
+        "description": "What the assistant will do. Each assistant has one function."
       },
       "identity": {
         "title": "Identity",
-        "description": "How the agent introduces itself and which AI model it uses."
+        "description": "How the assistant introduces itself and which AI model it uses."
       },
       "form": {
         "title": "Form",
-        "description": "Tell us about your business; the agent's text is ours."
+        "description": "Tell us about your business; the assistant's text is ours."
       },
       "preview": {
         "title": "Preview",
@@ -203,28 +203,28 @@
     "back": "Back",
     "cancel": "Cancel",
     "busy": "Please wait…",
-    "create": "Create agent",
+    "create": "Create assistant",
     "viewPreview": "View preview",
     "next": "Next",
     "noFunctions": "No function available at the moment.",
     "singleModel": "Your plan includes only this model ({credits}).",
-    "pickFunction": "Choose the agent's function.",
+    "pickFunction": "Choose the assistant's function.",
     "reviewFields": "Review the highlighted fields in the form."
   },
   "failures": {
     "loadFunctions": "Could not load the functions.",
     "loadForm": "Could not load the function's form.",
     "preview": "Could not build the preview.",
-    "create": "Could not create the agent. Please try again.",
+    "create": "Could not create the assistant. Please try again.",
     "uploadImage": "Could not upload the image. Please try again."
   },
   "errors": {
     "VALIDATION_ERROR": "Some fields are invalid. Review them and try again.",
-    "TENANT_AGENT_LIMIT": "You have reached the agent limit. Remove an agent to create another.",
-    "AGENT_NOT_FOUND": "Agent not found",
+    "TENANT_AGENT_LIMIT": "You have reached the assistant limit. Remove an assistant to create another.",
+    "AGENT_NOT_FOUND": "Assistant not found",
     "FUNCTION_NOT_FOUND": "Function not found",
     "FUNCTION_ANSWERS_INVALID": "Review the form answers",
     "MODEL_NOT_ALLOWED": "Model inactive or not allowed by the plan",
-    "AGENT_CREATION_IN_PROGRESS": "Another agent is being created; wait and try again"
+    "AGENT_CREATION_IN_PROGRESS": "Another assistant is being created; wait and try again"
   }
 }

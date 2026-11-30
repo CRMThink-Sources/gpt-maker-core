@@ -55,11 +55,11 @@ describe('resumo do que atrapalha o agente', () => {
       { items: [item('polish'), item(), item('polish', 'polish')] },
     ]);
     expect(impact).toEqual({ blocking: 2, polishOnly: 3 });
-    expect(impactMessage(impact)).toBe('2 itens atrapalham o agente e 3 têm melhorias');
+    expect(impactMessage(impact)).toBe('2 itens atrapalham o atendente e 3 têm melhorias');
   });
 
   it('singular, só um dos grupos e nada a dizer', () => {
-    expect(impactMessage({ blocking: 1, polishOnly: 0 })).toBe('1 item atrapalha o agente');
+    expect(impactMessage({ blocking: 1, polishOnly: 0 })).toBe('1 item atrapalha o atendente');
     expect(impactMessage({ blocking: 0, polishOnly: 1 })).toBe('1 tem melhorias');
     expect(impactMessage({ blocking: 0, polishOnly: 0 })).toBeNull();
   });

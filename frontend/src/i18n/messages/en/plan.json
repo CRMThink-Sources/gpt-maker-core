@@ -1,6 +1,6 @@
 {
   "title": "Credits and plan",
-  "description": "Balance, plan, agent usage, and the app free trial.",
+  "description": "Balance, plan, assistant usage, and the app free trial.",
   "loadFailed": "Could not load.",
   "intervals": {
     "monthly": "month",
@@ -32,11 +32,11 @@
     "activate": "Start free trial",
     "privacy": "Your details stay with CRMThink to follow your trial.",
     "offerTitle": "14-day free trial",
-    "offerText": "Get 500 credits for your agents to serve customers on Bitrix24, no credit card required.",
+    "offerText": "Get 500 credits for your assistants to serve customers on Bitrix24, no credit card required.",
     "adminOnly": "Only the app administrator can start the free trial.",
     "activating": "Starting your free trial…",
     "activatingHint": "The credits will show up in a moment. You can keep using the app.",
-    "used": "The free trial has already been used on this portal. Choose a plan below so your agents can keep serving customers."
+    "used": "The free trial has already been used on this portal. Choose a plan below so your assistants can keep serving customers."
   },
   "balance": {
     "title": "Balance",
@@ -60,16 +60,16 @@
   },
   "usage": {
     "title": "Usage per day",
-    "description": "Credits and responses per agent. Periods of up to {days} days.",
+    "description": "Credits and responses per assistant. Periods of up to {days} days.",
     "from": "From",
     "to": "To",
-    "agent": "Agent",
+    "agent": "Assistant",
     "allAgents": "All",
     "empty": "No usage in the period.",
     "day": "Day",
     "responses": "Responses",
     "credits": "Credits",
-    "noAgent": "No agent",
+    "noAgent": "No assistant",
     "functionReview": "Function review",
     "hallucinationAnalysis": "Hallucination analysis",
     "analyses": "{count, plural, one {# analysis} other {# analyses}}",
@@ -127,7 +127,7 @@
     "upgradeAfter": "Your card is charged only for the prorated difference for the rest of the cycle, and you immediately receive the prorated portion of the additional credits.",
     "downgradeBefore": "The change takes effect at the",
     "nextRenewal": "next renewal",
-    "downgradeAfter": "Until then, your current plan and its credits remain in effect. If an agent uses an AI model that the new plan does not include, it will use the default model."
+    "downgradeAfter": "Until then, your current plan and its credits remain in effect. If an assistant uses an AI model that the new plan does not include, it will use the default model."
   },
   "offer": {
     "credits": "{count, plural, one {# credit} other {# credits}}",
@@ -136,10 +136,10 @@
   "section": {
     "title": "Plan",
     "current": "Current plan: {name}.",
-    "choose": "Choose a plan so your agents can keep serving customers.",
+    "choose": "Choose a plan so your assistants can keep serving customers.",
     "managePayment": "Manage payment",
-    "pastDue": "The last payment was not approved. Update your card in “Manage payment” to avoid interrupting your agents.",
-    "pastDueUntil": "The last payment was not approved. Update your card in “Manage payment” by {date}; after that, the agents will be paused until the payment is settled.",
+    "pastDue": "The last payment was not approved. Update your card in “Manage payment” to avoid interrupting your assistants.",
+    "pastDueUntil": "The last payment was not approved. Update your card in “Manage payment” by {date}; after that, the assistants will be paused until the payment is settled.",
     "nextPlanAt": "Change to {name} scheduled for {date}. Until then, your current plan remains in effect.",
     "nextPlanRenewal": "Change to {name} scheduled for the renewal. Until then, your current plan remains in effect.",
     "manual": "Your subscription was contracted through CRMThink: to change plans, contact the sales team.",

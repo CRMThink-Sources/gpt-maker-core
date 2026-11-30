@@ -1,9 +1,9 @@
 {
-  "title": "CRM for the agent",
-  "description": "Choose the Bitrix24 fields the agent can read and explain what each one means for your business.",
+  "title": "CRM for the assistant",
+  "description": "Choose the Bitrix24 fields the assistant can read and explain what each one means for your business.",
   "refresh": "Refresh from Bitrix24",
   "refreshing": "Refreshing…",
-  "off": "Agent access to the CRM is not available yet.",
+  "off": "Assistant access to the CRM is not available yet.",
   "retry": "Try again",
   "loading": "Reading your Bitrix24 fields…",
   "readOnly": "You can view these settings. To change them, ask an administrator for access.",
@@ -20,28 +20,28 @@
   "steps": {
     "choose": {
       "title": "Choose the fields",
-      "text": "Only the fields added here reach the agent. The rest of Bitrix24 stays invisible to it."
+      "text": "Only the fields added here reach the assistant. The rest of Bitrix24 stays invisible to it."
     },
     "explain": {
       "title": "Explain what they mean",
-      "text": "The description tells the agent how to interpret the field in your business."
+      "text": "The description tells the assistant how to interpret the field in your business."
     }
   },
   "usage": {
-    "contact": "The agent uses these fields to identify the customer in the conversation.",
-    "deal": "The agent reads these fields on the customer deals (up to 10, from newest to oldest).",
+    "contact": "The assistant uses these fields to identify the customer in the conversation.",
+    "deal": "The assistant reads these fields on the customer deals (up to 10, from newest to oldest).",
     "lead": "Used when the conversation is linked to a lead and there is no contact yet.",
     "company": "Used when the conversation is linked only to a company."
   },
-  "reads": "{count, plural, one {The agent reads # field} other {The agent reads # fields}} from {entity}.",
-  "noFields": "The agent does not read any {entity} fields yet.",
+  "reads": "{count, plural, one {The assistant reads # field} other {The assistant reads # fields}} from {entity}.",
+  "noFields": "The assistant does not read any {entity} fields yet.",
   "noFieldsHint": "Use \"Add fields\" to choose.",
   "addFields": "Add fields",
   "allAdded": "All fields have already been added",
   "preview": {
-    "title": "What the agent receives",
+    "title": "What the assistant receives",
     "note": "Example with fictional values, not a real customer.",
-    "none": "The agent does not receive any {entity} data.",
+    "none": "The assistant does not receive any {entity} data.",
     "byField": {
       "NAME": "Maria",
       "SECOND_NAME": "Aparecida",
@@ -116,7 +116,7 @@
   "removing": "Removing…",
   "cancel": "Cancel",
   "save": "Save",
-  "descriptionOf": "Description of {label} for the agent",
+  "descriptionOf": "Description of {label} for the assistant",
   "descriptionPlaceholder": "E.g.: \"Plan contracted by the customer; Gold includes 24h support\"",
   "editDescriptionOf": "Edit the description of {label}",
   "editDescription": "Edit description",
@@ -126,14 +126,14 @@
   "addFailed": "{count, plural, one {Could not add # field. It stays selected; try again.} other {Could not add # fields. They stay selected; try again.}}",
   "modal": {
     "title": "Add {entity} fields",
-    "description": "Select the fields in your Bitrix24 that the agent can read.",
+    "description": "Select the fields in your Bitrix24 that the assistant can read.",
     "searchLabel": "Search field",
     "searchPlaceholder": "Search by field name or code",
     "selected": "{count, plural, =0 {None selected} other {# selected}}",
     "adding": "Adding…",
     "addMany": "Add {count} fields",
     "addOne": "Add field",
-    "note": "After adding, describe what each field means in your business. Phone and email are personal data: add them only if the agent really needs them.",
+    "note": "After adding, describe what each field means in your business. Phone and email are personal data: add them only if the assistant really needs them.",
     "allAdded": "All fields have already been added.",
     "noResults": "No fields found for this search."
   },
@@ -143,7 +143,7 @@
     "saveField": "Could not save this field. Please try again.",
     "invalidDescription": "Review the description.",
     "CRM_UNAVAILABLE": "Bitrix24 did not respond right now. Wait a moment and try again.",
-    "CRM_ACCESS_BUSY": "Another change to this agent CRM access is in progress. Wait a few seconds and try again.",
+    "CRM_ACCESS_BUSY": "Another change to this assistant CRM access is in progress. Wait a few seconds and try again.",
     "CRM_FIELD_NOT_FOUND": "Field not found in the CRM"
   }
 }

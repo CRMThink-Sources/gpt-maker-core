@@ -1,26 +1,26 @@
 {
-  "title": "Agents",
-  "description": "AI agents that serve your customers on Bitrix24 open channels.",
-  "newAgent": "New agent",
+  "title": "AI Assistants",
+  "description": "AI Assistants that serve your customers on Bitrix24 open channels.",
+  "newAgent": "New assistant",
   "trial": {
     "title": "14-day free trial.",
-    "text": "Get 500 credits so your agents can start serving customers.",
+    "text": "Get 500 credits so your assistants can start serving customers.",
     "action": "Start trial"
   },
-  "readOnly": "You can view the agents. To change them, ask a portal administrator for access.",
+  "readOnly": "You can view the assistants. To change them, ask a portal administrator for access.",
   "stats": {
-    "agents": "Agents",
+    "agents": "AI Assistants",
     "active": "Active",
     "activeHint": "responding now",
     "inactive": "Inactive"
   },
   "empty": {
-    "title": "No agents yet",
-    "descriptionManage": "Create your first agent to start serving customers on open channels.",
-    "descriptionReadOnly": "When an agent is created, it will appear here."
+    "title": "No assistants yet",
+    "descriptionManage": "Create your first assistant to start serving customers on open channels.",
+    "descriptionReadOnly": "When an assistant is created, it will appear here."
   },
-  "outOfSync": "The agent was not found in GPTMaker. Contact support.",
-  "removeConfirm": "Remove this agent?",
+  "outOfSync": "The assistant was not found in GPTMaker. Contact support.",
+  "removeConfirm": "Remove this assistant?",
   "cancel": "Cancel",
   "remove": "Remove",
   "removing": "Removing…",
@@ -29,13 +29,13 @@
   "reactivate": "Reactivate",
   "edit": "Edit",
   "errors": {
-    "load": "Could not load the agents.",
+    "load": "Could not load the assistants.",
     "action": "Could not complete the action. Please try again.",
-    "AGENT_INACTIVE_BY_SYSTEM": "The agent was deactivated by the system and will come back on its own once the cause is resolved",
-    "TENANT_SUSPENDED": "The account is suspended; contact support to reactivate agents",
-    "SUBSCRIPTION_INACTIVE": "The subscription is not active; settle the payment to reactivate agents",
-    "AGENT_BUSY": "The agent is being changed; wait and try again",
-    "AGENT_OUT_OF_SYNC": "The agent was not found in GPTMaker; contact support",
+    "AGENT_INACTIVE_BY_SYSTEM": "The assistant was deactivated by the system and will come back on its own once the cause is resolved",
+    "TENANT_SUSPENDED": "The account is suspended; contact support to reactivate assistants",
+    "SUBSCRIPTION_INACTIVE": "The subscription is not active; settle the payment to reactivate assistants",
+    "AGENT_BUSY": "The assistant is being changed; wait and try again",
+    "AGENT_OUT_OF_SYNC": "The assistant was not found in GPTMaker; contact support",
     "GPTMAKER_UNAVAILABLE": "Could not complete the action in GPTMaker right now; nothing was changed. Try again in a moment"
   }
 }

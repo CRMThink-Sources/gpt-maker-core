@@ -22,7 +22,7 @@
     "expired": "Expirado"
   },
   "page": {
-    "heading": "O que o agente sabe",
+    "heading": "O que o atendente sabe",
     "intro": "Os itens da base vêm do formulário, na aba {link}. Você também pode acrescentar textos (com imagem) por aqui.",
     "functionTab": "Função",
     "mediaTakenOver": "Para treinar com sites e vídeos, volte ao formulário no modo avançado lá.",
@@ -30,7 +30,7 @@
     "mediaAdvanced": "No modo avançado, sites e vídeos entram por aqui.",
     "noCredits": "Treinar não consome créditos.",
     "add": "Adicionar treinamento",
-    "usageLabel": "Treinamentos (todos os agentes)",
+    "usageLabel": "Treinamentos (todos os atendentes)",
     "noLimit": " · sem limite",
     "ofLimit": " de {limit}",
     "searchPlaceholder": "Buscar no texto, endereço ou nome do arquivo",
@@ -53,7 +53,7 @@
     "exporting": "Exportando…",
     "import": "Importar",
     "exportEmpty": "Não há treinamentos manuais para exportar.",
-    "exportImages": "O arquivo guarda o link das imagens, não o arquivo delas. Quem tiver o arquivo consegue abri-las enquanto existirem neste agente.",
+    "exportImages": "O arquivo guarda o link das imagens, não o arquivo delas. Quem tiver o arquivo consegue abri-las enquanto existirem neste atendente.",
     "exportError": "Não foi possível exportar. Tente de novo.",
     "typeLabel": "Tipo",
     "statusLabel": "Estado",
@@ -70,11 +70,11 @@
     "tagsOnlyAction": "Tags",
     "expiresOn": "expira em {date}",
     "expiredOn": "expirou em {date}",
-    "expiredHint": "Retirado do agente; só o registro continua aqui."
+    "expiredHint": "Retirado do atendente; só o registro continua aqui."
   },
   "add": {
     "title": "Adicionar treinamento",
-    "description": "O agente aprende com o conteúdo e passa a usá-lo nas respostas.",
+    "description": "O atendente aprende com o conteúdo e passa a usá-lo nas respostas.",
     "typeLabel": "Tipo",
     "kinds": {
       "TEXT": {
@@ -96,7 +96,7 @@
     "videoLabel": "Link do vídeo",
     "videoHint": "Ex.: um vídeo do YouTube com a explicação do produto.",
     "subPagesLabel": "Ler também as páginas ligadas",
-    "subPagesHint": "O agente aprende com as páginas do site a partir deste endereço.",
+    "subPagesHint": "O atendente aprende com as páginas do site a partir deste endereço.",
     "refreshLabel": "Atualizar o conteúdo",
     "refreshHint": "Para sites que mudam com frequência, como catálogo e preços.",
     "submit": "Adicionar",
@@ -105,21 +105,21 @@
   },
   "edit": {
     "title": "Editar texto",
-    "description": "O agente passa a usar o texto e a imagem novos nas respostas.",
+    "description": "O atendente passa a usar o texto e a imagem novos nas respostas.",
     "saving": "Salvando…",
     "error": "Não foi possível salvar. Tente de novo."
   },
   "errors": {
     "VALIDATION_ERROR": "Alguns campos estão inválidos. Revise e tente de novo.",
-    "AGENT_NOT_FOUND": "Agente não encontrado.",
-    "AGENT_OUT_OF_SYNC": "O agente não foi encontrado no GPTMaker; fale com o suporte.",
+    "AGENT_NOT_FOUND": "Atendente não encontrado.",
+    "AGENT_OUT_OF_SYNC": "O atendente não foi encontrado no GPTMaker; fale com o suporte.",
     "TRAINING_NOT_FOUND": "Treinamento não encontrado.",
     "TRAINING_NOT_EDITABLE": "Só treinamentos de texto podem ser editados; remova este e crie outro.",
     "TRAINING_NOT_READY": "O treinamento ainda está sendo registrado no GPTMaker; tente de novo em instantes.",
     "TRAINING_NOT_FAILED": "Só treinamentos com falha podem ser reenviados.",
     "TRAINING_NOT_RETRYABLE": "O arquivo deste documento não está guardado aqui; remova e envie o documento de novo.",
-    "TRAINING_BUSY": "Outro treinamento deste agente está sendo enviado; tente de novo em instantes.",
-    "TRAINING_MANAGED_BY_FUNCTION": "Este treinamento vem do formulário da função do agente; altere o item por lá.",
+    "TRAINING_BUSY": "Outro treinamento deste atendente está sendo enviado; tente de novo em instantes.",
+    "TRAINING_MANAGED_BY_FUNCTION": "Este treinamento vem do formulário da função do atendente; altere o item por lá.",
     "TRAINING_IMAGE_NOT_FOUND": "Imagem não encontrada; envie a imagem de novo.",
     "TRAINING_IMAGE_INVALID": "Envie uma imagem.",
     "TRAINING_IMAGE_TOO_LARGE": "A imagem passa do tamanho máximo permitido.",
@@ -132,13 +132,13 @@
     "TRAINING_IMPORT_TOO_MANY": "O arquivo passa do limite de treinamentos por importação.",
     "TRAINING_IMPORT_INVALID_FILE": "O arquivo não é uma exportação de treinamentos válida.",
     "TRAINING_IMPORT_BUSY": "Outra importação está em andamento; tente de novo em instantes.",
-    "TRAINING_EXPIRED": "Este treinamento expirou e foi retirado do agente.",
+    "TRAINING_EXPIRED": "Este treinamento expirou e foi retirado do atendente.",
     "TRAINING_MANAGED_NO_SETTINGS": "Treinamento gerado pela função não aceita tags nem prazo.",
     "TRAINING_MANAGED_NO_EXPIRY": "Treinamento gerado pela função não aceita prazo, só tags."
   },
   "import": {
     "title": "Importar treinamentos",
-    "description": "Envie um arquivo exportado pelo app. Os treinamentos entram somados aos que o agente já tem; nada existente é alterado ou removido. As tags vão no arquivo; o prazo de expiração não.",
+    "description": "Envie um arquivo exportado pelo app. Os treinamentos entram somados aos que o atendente já tem; nada existente é alterado ou removido. As tags vão no arquivo; o prazo de expiração não.",
     "fileLabel": "Arquivo de treinamentos (.json)",
     "chosen": "Itens no arquivo: {count}",
     "notJson": "O arquivo não é uma exportação de treinamentos válida.",
@@ -157,7 +157,7 @@
     "item": "Item {position} ({type})",
     "reasons": {
       "PLAN_TRAINING_LIMIT": "Limite de treinamentos do plano atingido.",
-      "TRAINING_ADVANCED_ONLY": "Site e vídeo só no modo avançado do agente.",
+      "TRAINING_ADVANCED_ONLY": "Site e vídeo só no modo avançado do atendente.",
       "GPTMAKER_REJECTED": "O GPTMaker recusou este treinamento.",
       "GPTMAKER_UNAVAILABLE": "O GPTMaker não respondeu para este treinamento.",
       "IMPORT_ITEM_FAILED": "Não foi possível criar este treinamento agora.",
@@ -173,14 +173,14 @@
     "tagsHint": "Até {max} tags de {length} caracteres. Enter ou vírgula adiciona.",
     "tagsPlaceholder": "Ex.: preços",
     "tagRemove": "Remover a tag {tag}",
-    "tagSuggestions": "Já usadas neste agente:",
+    "tagSuggestions": "Já usadas neste atendente:",
     "expiresLabel": "Expira em",
-    "expiresHint": "Ao vencer, o treinamento é retirado do agente automaticamente. Deixe vazio para não expirar.",
+    "expiresHint": "Ao vencer, o treinamento é retirado do atendente automaticamente. Deixe vazio para não expirar.",
     "expiresPast": "Escolha uma data futura."
   },
   "settings": {
     "title": "Tags e prazo",
-    "description": "Organize o treinamento e defina quando ele deixa de valer. Não reenvia nada ao agente.",
+    "description": "Organize o treinamento e defina quando ele deixa de valer. Não reenvia nada ao atendente.",
     "save": "Salvar",
     "saving": "Salvando…",
     "error": "Não foi possível salvar. Tente de novo."

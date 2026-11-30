@@ -1,6 +1,6 @@
 {
   "title": "Créditos e plano",
-  "description": "Saldo, plano, consumo dos agentes e teste grátis do app.",
+  "description": "Saldo, plano, consumo dos atendentes e teste grátis do app.",
   "loadFailed": "Não foi possível carregar.",
   "intervals": {
     "monthly": "mês",
@@ -32,11 +32,11 @@
     "activate": "Ativar teste grátis",
     "privacy": "Os dados ficam com a CRMThink para acompanhar o seu teste.",
     "offerTitle": "Teste grátis por 14 dias",
-    "offerText": "Ganhe 500 créditos para seus agentes atenderem no Bitrix24, sem cartão de crédito.",
+    "offerText": "Ganhe 500 créditos para seus atendentes atenderem no Bitrix24, sem cartão de crédito.",
     "adminOnly": "Somente o administrador do app pode ativar o teste grátis.",
     "activating": "Ativando seu teste grátis…",
     "activatingHint": "Os créditos aparecem em instantes. Você pode continuar usando o app.",
-    "used": "O teste grátis já foi utilizado neste portal. Escolha um plano abaixo para seus agentes continuarem atendendo."
+    "used": "O teste grátis já foi utilizado neste portal. Escolha um plano abaixo para seus atendentes continuarem atendendo."
   },
   "balance": {
     "title": "Saldo",
@@ -60,16 +60,16 @@
   },
   "usage": {
     "title": "Consumo por dia",
-    "description": "Créditos e respostas por agente. Períodos de até {days} dias.",
+    "description": "Créditos e respostas por atendente. Períodos de até {days} dias.",
     "from": "De",
     "to": "Até",
-    "agent": "Agente",
+    "agent": "Atendente",
     "allAgents": "Todos",
     "empty": "Nenhum consumo no período.",
     "day": "Dia",
     "responses": "Respostas",
     "credits": "Créditos",
-    "noAgent": "Sem agente",
+    "noAgent": "Sem atendente",
     "functionReview": "Revisão da função",
     "hallucinationAnalysis": "Análise de alucinação",
     "analyses": "{count, plural, one {# análise} other {# análises}}",
@@ -127,7 +127,7 @@
     "upgradeAfter": "O cartão é cobrado só pela diferença proporcional ao que resta do ciclo, e você recebe na hora a parte proporcional dos créditos a mais.",
     "downgradeBefore": "A troca vale na",
     "nextRenewal": "próxima renovação",
-    "downgradeAfter": "Até lá, o plano atual e os créditos dele continuam valendo. Se algum agente usar um modelo de IA que o novo plano não inclui, ele passa a usar o modelo padrão."
+    "downgradeAfter": "Até lá, o plano atual e os créditos dele continuam valendo. Se algum atendente usar um modelo de IA que o novo plano não inclui, ele passa a usar o modelo padrão."
   },
   "offer": {
     "credits": "{count, plural, one {# crédito} other {# créditos}}",
@@ -136,10 +136,10 @@
   "section": {
     "title": "Plano",
     "current": "Plano atual: {name}.",
-    "choose": "Escolha um plano para seus agentes continuarem atendendo.",
+    "choose": "Escolha um plano para seus atendentes continuarem atendendo.",
     "managePayment": "Gerenciar pagamento",
-    "pastDue": "O último pagamento não foi aprovado. Atualize o cartão em “Gerenciar pagamento” para não interromper o atendimento dos agentes.",
-    "pastDueUntil": "O último pagamento não foi aprovado. Atualize o cartão em “Gerenciar pagamento” até {date}; depois disso, os agentes ficam pausados até a regularização.",
+    "pastDue": "O último pagamento não foi aprovado. Atualize o cartão em “Gerenciar pagamento” para não interromper o atendimento.",
+    "pastDueUntil": "O último pagamento não foi aprovado. Atualize o cartão em “Gerenciar pagamento” até {date}; depois disso, os atendentes ficam pausados até a regularização.",
     "nextPlanAt": "Troca para {name} agendada para {date}. Até lá, o plano atual continua valendo.",
     "nextPlanRenewal": "Troca para {name} agendada para a renovação. Até lá, o plano atual continua valendo.",
     "manual": "Sua assinatura foi contratada com a CRMThink: para trocar de plano, fale com o time comercial.",
