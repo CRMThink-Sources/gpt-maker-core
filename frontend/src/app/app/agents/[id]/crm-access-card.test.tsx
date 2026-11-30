@@ -97,7 +97,7 @@ describe('idioma da interface', () => {
       </I18nProvider>,
     );
     fireEvent.click(await screen.findByRole('switch', { name: 'CRM access' }));
-    expect(await screen.findByText(/Another change to this agent's CRM access/)).toBeTruthy();
+    expect(await screen.findByText(/Another change to this assistant's CRM access/)).toBeTruthy();
     expect(screen.getByText('Off')).toBeTruthy();
   });
 });

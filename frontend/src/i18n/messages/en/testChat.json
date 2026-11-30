@@ -1,5 +1,5 @@
 {
-  "title": "Test agent — {name}",
+  "title": "Test assistant — {name}",
   "notice": "Each test response uses credits like a real conversation. Triggers are not fired and CRM actions are only simulated.",
   "conversationsLabel": "Test conversations",
   "conversationLabel": "Test conversation",
@@ -10,9 +10,9 @@
   },
   "newConversation": "New conversation",
   "creating": "Creating…",
-  "simulateHint": "To simulate a CRM customer, turn on the agent's \"CRM access\".",
+  "simulateHint": "To simulate a CRM customer, turn on the assistant's \"CRM access\".",
   "loadingConversations": "Loading conversations…",
-  "emptyList": "No test conversations yet. Click \"New conversation\" and talk to the agent as if you were a customer.",
+  "emptyList": "No test conversations yet. Click \"New conversation\" and talk to the assistant as if you were a customer.",
   "confirmDelete": "Delete this conversation?",
   "deleting": "Deleting…",
   "delete": "Delete",
@@ -28,12 +28,12 @@
   "writeAsClient": "Write a message as if you were the customer.",
   "typing": "{name} is typing…",
   "noCreditTitle": "Out of credits",
-  "messageLabel": "Message to the agent",
+  "messageLabel": "Message to the assistant",
   "messagePlaceholder": "Write as if you were the customer… (Enter sends, Shift+Enter adds a line break)",
   "sendLabel": "Send message",
   "send": "Send",
   "counter": "{count}/{max} characters",
-  "noReply": "The agent did not reply",
+  "noReply": "The assistant did not reply",
   "retry": "Try again",
   "awaitingReply": "{time} · awaiting reply",
   "when": {
@@ -45,7 +45,7 @@
   "clientStep": {
     "title": "Simulate a CRM customer",
     "optional": "(optional)",
-    "description": "Choose a contact, lead or company from Bitrix24 for the agent to treat as the conversation's customer, or start without a customer.",
+    "description": "Choose a contact, lead or company from Bitrix24 for the assistant to treat as the conversation's customer, or start without a customer.",
     "searchLabel": "Search customer",
     "searchPlaceholder": "Name, phone or email",
     "minChars": "Type at least {count} characters.",
@@ -61,12 +61,12 @@
   "searchError": "Could not search customers in the CRM.",
   "errors": {
     "VALIDATION_ERROR": "Some fields are invalid. Review them and try again.",
-    "AGENT_NOT_FOUND": "Agent not found.",
+    "AGENT_NOT_FOUND": "Assistant not found.",
     "TEST_CONVERSATION_NOT_FOUND": "Test conversation not found.",
-    "TEST_REPLY_PENDING": "The agent is still answering the previous message. Wait for the reply before sending another.",
-    "NO_CREDIT": "Your account is out of credits for agent responses. Add credits to keep testing.",
-    "TEST_REPLY_FAILED": "The agent did not reply this time. Try sending the message again in a moment.",
-    "AGENT_NOT_ACTIVE": "The agent is not active. Activate the agent to test it.",
+    "TEST_REPLY_PENDING": "The assistant is still answering the previous message. Wait for the reply before sending another.",
+    "NO_CREDIT": "Your account is out of credits for assistant responses. Add credits to keep testing.",
+    "TEST_REPLY_FAILED": "The assistant did not reply this time. Try sending the message again in a moment.",
+    "AGENT_NOT_ACTIVE": "The assistant is not active. Activate the assistant to test it.",
     "CRM_UNAVAILABLE": "Bitrix24 did not respond. Wait a moment and try again."
   }
 }

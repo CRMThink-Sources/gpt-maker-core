@@ -4,9 +4,9 @@
     "actionFailed": "Não foi possível concluir. Tente de novo.",
     "new": "Nova intenção",
     "title": "Intenções",
-    "description": "Deixe o agente agir durante a conversa: registrar lead, negócio ou tarefa no Bitrix24, ou consultar seus sistemas (status de pedido, segunda via, agendamento).",
+    "description": "Deixe o atendente agir durante a conversa: registrar lead, negócio ou tarefa no Bitrix24, ou consultar seus sistemas (status de pedido, segunda via, agendamento).",
     "emptyTitle": "Nenhuma intenção ainda",
-    "emptyDescription": "Exemplo: quando o cliente perguntar pelo pedido, o agente pede o número, consulta a sua API e responde com o status e a previsão de entrega.",
+    "emptyDescription": "Exemplo: quando o cliente perguntar pelo pedido, o atendente pede o número, consulta a sua API e responde com o status e a previsão de entrega.",
     "active": "Ativa",
     "inactive": "Desativada",
     "fromFunction": "da função",
@@ -25,9 +25,9 @@
   "executions": {
     "loadFailed": "Não foi possível carregar o histórico.",
     "title": "Histórico: {name}",
-    "description": "Últimas vezes que o agente usou esta intenção.",
+    "description": "Últimas vezes que o atendente usou esta intenção.",
     "close": "Fechar",
-    "empty": "O agente ainda não usou esta intenção.",
+    "empty": "O atendente ainda não usou esta intenção.",
     "status": {
       "SUCCESS": "Concluída",
       "FAILED": "Com falha",
@@ -35,7 +35,7 @@
     },
     "dialog": "diálogo {id}",
     "ok": "ok",
-    "toAgent": "Ao agente: {message}"
+    "toAgent": "Ao atendente: {message}"
   },
   "fieldTypes": {
     "STRING": "Texto",
@@ -75,11 +75,11 @@
   "steps": {
     "intent": {
       "title": "Intenção",
-      "description": "Quando o agente deve usar esta intenção."
+      "description": "Quando o atendente deve usar esta intenção."
     },
     "info": {
       "title": "Informações",
-      "description": "O que o agente pergunta ao cliente antes de agir (opcional)."
+      "description": "O que o atendente pergunta ao cliente antes de agir (opcional)."
     },
     "action": {
       "title": "Ação",
@@ -87,19 +87,19 @@
     },
     "response": {
       "title": "Resposta",
-      "description": "Como o agente responde ao cliente depois da ação."
+      "description": "Como o atendente responde ao cliente depois da ação."
     }
   },
   "intent": {
     "name": "Nome",
-    "nameHint": "Curto e único neste agente. Ex.: Registrar interesse.",
+    "nameHint": "Curto e único neste atendente. Ex.: Registrar interesse.",
     "namePlaceholder": "Registrar interesse",
     "whenToUse": "Quando usar",
-    "whenToUseHint": "É o que o agente lê para decidir usar a intenção. Descreva a situação do cliente, não a ação. {count}/{max} caracteres.",
+    "whenToUseHint": "É o que o atendente lê para decidir usar a intenção. Descreva a situação do cliente, não a ação. {count}/{max} caracteres.",
     "whenToUsePlaceholder": "Quando o cliente quiser falar com um vendedor ou pedir um orçamento"
   },
   "fields": {
-    "empty": "Nenhuma informação: o agente age sem perguntar nada ao cliente.",
+    "empty": "Nenhuma informação: o atendente age sem perguntar nada ao cliente.",
     "namePlaceholder": "Ex.: Produto de interesse",
     "nameLabel": "Nome da informação {number}",
     "typeLabel": "Tipo da informação {number}",
@@ -122,8 +122,8 @@
     "method": "Método",
     "url": "URL",
     "urlPlaceholder": "https://sua-api.com/pedidos/'{{'numero_do_pedido'}}'",
-    "autoParams": "O agente monta os parâmetros sozinho",
-    "autoBody": "O agente monta o corpo sozinho",
+    "autoParams": "O atendente monta os parâmetros sozinho",
+    "autoBody": "O atendente monta o corpo sozinho",
     "bodyJson": "Corpo JSON",
     "bodyPlaceholder": "'{'\n  \"pedido\": \"'{{'numero_do_pedido'}}'\"\n'}'"
   },
@@ -134,18 +134,18 @@
     "noUrl": "(sem URL)",
     "byActions": "Pelo resultado das ações",
     "byApi": "Pelo retorno da API",
-    "byActionsDescription": "O agente confirma o que foi feito, ex.: \"registrei seu interesse\".",
-    "byApiDescription": "O agente interpreta o retorno e responde com as informações.",
+    "byActionsDescription": "O atendente confirma o que foi feito, ex.: \"registrei seu interesse\".",
+    "byApiDescription": "O atendente interpreta o retorno e responde com as informações.",
     "byInstruction": "Por uma instrução sua",
-    "byInstructionDescription": "Você escreve como o agente deve responder.",
+    "byInstructionDescription": "Você escreve como o atendente deve responder.",
     "instruction": "Instrução de resposta",
     "instructionPlaceholder": "Agradeça, diga que um vendedor vai continuar o atendimento e não prometa prazos",
     "summary": "Resumo",
     "whenPlaceholder": "Quando…",
-    "summaryAsksBitrix": "O agente pergunta {fields} e depois faz no Bitrix24: {what}.",
-    "summaryAsksApi": "O agente pergunta {fields} e depois chama {what}.",
-    "summaryNoAskBitrix": "O agente, sem perguntar nada, faz no Bitrix24: {what}.",
-    "summaryNoAskApi": "O agente, sem perguntar nada, chama {what}.",
+    "summaryAsksBitrix": "O atendente pergunta {fields} e depois faz no Bitrix24: {what}.",
+    "summaryAsksApi": "O atendente pergunta {fields} e depois chama {what}.",
+    "summaryNoAskBitrix": "O atendente, sem perguntar nada, faz no Bitrix24: {what}.",
+    "summaryNoAskApi": "O atendente, sem perguntar nada, chama {what}.",
     "noAction": "nenhuma ação",
     "active": "Intenção ativa"
   },
@@ -163,13 +163,13 @@
   "errors": {
     "VALIDATION_ERROR": "Alguns campos estão inválidos. Revise e tente de novo.",
     "INTENTION_NOT_FOUND": "Intenção não encontrada",
-    "INTENTION_MANAGED_BY_FUNCTION": "Esta intenção vem da função do agente; altere pelo formulário da função",
+    "INTENTION_MANAGED_BY_FUNCTION": "Esta intenção vem da função do atendente; altere pelo formulário da função",
     "INTENTION_NAME_RESERVED": "Esse nome é reservado para a consulta do cliente no CRM. Escolha outro nome",
-    "INTENTION_NAME_TAKEN": "Este agente já tem uma intenção com esse nome",
-    "AGENT_OUT_OF_SYNC": "O agente não foi encontrado no GPTMaker; fale com o suporte",
+    "INTENTION_NAME_TAKEN": "Este atendente já tem uma intenção com esse nome",
+    "AGENT_OUT_OF_SYNC": "O atendente não foi encontrado no GPTMaker; fale com o suporte",
     "INTENTION_NOT_SYNCED": "A intenção ainda não foi localizada no GPTMaker. Tente de novo em instantes",
-    "INTENTION_BUSY": "Outra intenção deste agente está sendo salva; tente de novo em instantes",
-    "GPTMAKER_TRAIN_FAILED": "O GPTMaker não conseguiu treinar o agente com esta intenção. Revise os textos: descrição de cada campo até 255 caracteres e \"quando usar\" até 512",
+    "INTENTION_BUSY": "Outra intenção deste atendente está sendo salva; tente de novo em instantes",
+    "GPTMAKER_TRAIN_FAILED": "O GPTMaker não conseguiu treinar o atendente com esta intenção. Revise os textos: descrição de cada campo até 255 caracteres e \"quando usar\" até 512",
     "GPTMAKER_REJECTED": "O GPTMaker recusou a intenção. Revise os dados e tente de novo",
     "GPTMAKER_UNAVAILABLE": "Não foi possível salvar a intenção no GPTMaker agora. Tente de novo em instantes"
   }

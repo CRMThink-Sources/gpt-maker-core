@@ -64,7 +64,7 @@ describe('item Suporte no menu (spec support-channel)', () => {
     // o grupo Suporte continua, pois a Ajuda não depende do canal
     expect(screen.getByRole('link', { name: 'Ajuda' })).toBeTruthy();
     // o resto do menu segue normal
-    expect(screen.getByRole('link', { name: 'Agentes' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Atendentes de IA' })).toBeTruthy();
   });
 
   it('no celular, acionar o item fecha a gaveta', () => {
@@ -96,7 +96,7 @@ describe('grupos do menu (spec app-navigation)', () => {
     renderShell();
     expect(groupTitles()).toEqual(['Configurações', 'Avançado', 'Suporte']);
     const advanced = screen.getByText('Avançado').parentElement!;
-    expect(within(advanced).getByRole('link', { name: 'CRM para o agente' })).toBeTruthy();
+    expect(within(advanced).getByRole('link', { name: 'CRM para o atendente' })).toBeTruthy();
     expect(within(advanced).getByRole('link', { name: 'Chave Vibecode' })).toBeTruthy();
     const settings = screen.getByText('Configurações').parentElement!;
     expect(within(settings).queryByRole('link', { name: 'Chave Vibecode' })).toBeNull();
@@ -107,14 +107,14 @@ describe('grupos do menu (spec app-navigation)', () => {
     crmTools = true;
     renderShell();
     const advanced = screen.getByText('Avançado').parentElement!;
-    expect(within(advanced).getByRole('link', { name: 'CRM para o agente' })).toBeTruthy();
+    expect(within(advanced).getByRole('link', { name: 'CRM para o atendente' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Chave Vibecode' })).toBeNull();
   });
 
   it('sem CRM e sem ser administrador, o grupo Avançado não aparece', () => {
     renderShell();
     expect(screen.queryByText('Avançado')).toBeNull();
-    expect(screen.queryByRole('link', { name: 'CRM para o agente' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'CRM para o atendente' })).toBeNull();
   });
 
   it('a Chave Vibecode fica marcada como página atual em /app/ai-key', () => {
@@ -150,5 +150,23 @@ describe('item Ajuda no menu (spec app-help)', () => {
     expect(links).toHaveLength(2);
     fireEvent.click(links[1]!);
     expect(screen.getAllByRole('link', { name: 'Ajuda' })).toHaveLength(1);
+  });
+});
+
+describe('rodapé do menu', () => {
+  it('mostra quem desenvolveu o app e as bandeiras de idioma', () => {
+    renderShell();
+    expect(screen.getByText(/Desenvolvido por/).textContent).toContain('CRMThink');
+    const flags = within(screen.getByRole('group', { name: 'Idioma' }));
+    expect(flags.getByRole('button', { name: 'Português' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+  });
+
+  it('clicar na bandeira troca o idioma do menu', () => {
+    renderShell();
+    fireEvent.click(screen.getByRole('button', { name: 'Español' }));
+    expect(screen.getByText(/Desarrollado por/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Hablar con soporte' })).toBeTruthy();
   });
 });

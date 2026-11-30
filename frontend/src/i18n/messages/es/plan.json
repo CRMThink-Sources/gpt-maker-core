@@ -1,6 +1,6 @@
 {
   "title": "Créditos y plan",
-  "description": "Saldo, plan, consumo de los agentes y prueba gratuita de la aplicación.",
+  "description": "Saldo, plan, consumo de los asistentes y prueba gratuita de la aplicación.",
   "loadFailed": "No fue posible cargar.",
   "intervals": {
     "monthly": "mes",
@@ -32,11 +32,11 @@
     "activate": "Activar prueba gratuita",
     "privacy": "Los datos quedan con CRMThink para dar seguimiento a su prueba.",
     "offerTitle": "Prueba gratuita por 14 días",
-    "offerText": "Reciba 500 créditos para que sus agentes atiendan en Bitrix24, sin tarjeta de crédito.",
+    "offerText": "Reciba 500 créditos para que sus asistentes atiendan en Bitrix24, sin tarjeta de crédito.",
     "adminOnly": "Solo el administrador de la aplicación puede activar la prueba gratuita.",
     "activating": "Activando su prueba gratuita…",
     "activatingHint": "Los créditos aparecerán en unos instantes. Puede seguir usando la aplicación.",
-    "used": "La prueba gratuita ya se utilizó en este portal. Elija un plan a continuación para que sus agentes sigan atendiendo."
+    "used": "La prueba gratuita ya se utilizó en este portal. Elija un plan a continuación para que sus asistentes sigan atendiendo."
   },
   "balance": {
     "title": "Saldo",
@@ -60,16 +60,16 @@
   },
   "usage": {
     "title": "Consumo por día",
-    "description": "Créditos y respuestas por agente. Períodos de hasta {days} días.",
+    "description": "Créditos y respuestas por asistente. Períodos de hasta {days} días.",
     "from": "Desde",
     "to": "Hasta",
-    "agent": "Agente",
+    "agent": "Asistente",
     "allAgents": "Todos",
     "empty": "Sin consumo en el período.",
     "day": "Día",
     "responses": "Respuestas",
     "credits": "Créditos",
-    "noAgent": "Sin agente",
+    "noAgent": "Sin asistente",
     "functionReview": "Revisión de la función",
     "hallucinationAnalysis": "Análisis de alucinación",
     "analyses": "{count, plural, one {# análisis} other {# análisis}}",
@@ -127,7 +127,7 @@
     "upgradeAfter": "A su tarjeta se le cobra solo la diferencia proporcional a lo que resta del ciclo, y usted recibe de inmediato la parte proporcional de los créditos adicionales.",
     "downgradeBefore": "El cambio se aplica en la",
     "nextRenewal": "próxima renovación",
-    "downgradeAfter": "Hasta entonces, el plan actual y sus créditos siguen vigentes. Si algún agente usa un modelo de IA que el nuevo plan no incluye, pasará a usar el modelo predeterminado."
+    "downgradeAfter": "Hasta entonces, el plan actual y sus créditos siguen vigentes. Si algún asistente usa un modelo de IA que el nuevo plan no incluye, pasará a usar el modelo predeterminado."
   },
   "offer": {
     "credits": "{count, plural, one {# crédito} other {# créditos}}",
@@ -136,10 +136,10 @@
   "section": {
     "title": "Plan",
     "current": "Plan actual: {name}.",
-    "choose": "Elija un plan para que sus agentes sigan atendiendo.",
+    "choose": "Elija un plan para que sus asistentes sigan atendiendo.",
     "managePayment": "Gestionar pago",
-    "pastDue": "El último pago no fue aprobado. Actualice la tarjeta en “Gestionar pago” para no interrumpir la atención de los agentes.",
-    "pastDueUntil": "El último pago no fue aprobado. Actualice la tarjeta en “Gestionar pago” hasta el {date}; después de esa fecha, los agentes quedarán en pausa hasta que se regularice.",
+    "pastDue": "El último pago no fue aprobado. Actualice la tarjeta en “Gestionar pago” para no interrumpir la atención de los asistentes.",
+    "pastDueUntil": "El último pago no fue aprobado. Actualice la tarjeta en “Gestionar pago” hasta el {date}; después de esa fecha, los asistentes quedarán en pausa hasta que se regularice.",
     "nextPlanAt": "Cambio a {name} programado para el {date}. Hasta entonces, el plan actual sigue vigente.",
     "nextPlanRenewal": "Cambio a {name} programado para la renovación. Hasta entonces, el plan actual sigue vigente.",
     "manual": "Su suscripción fue contratada con CRMThink: para cambiar de plan, comuníquese con el equipo comercial.",

@@ -73,7 +73,7 @@ describe('bloco Agenda do agente', () => {
     render(<CalendarCard />);
     expect(await screen.findByText('Não configurada')).toBeTruthy();
     expect(screen.getByText(/horários livres no Calendário do Bitrix24/)).toBeTruthy();
-    expect(screen.getByText('O agente ainda não oferece nem marca horários.')).toBeTruthy();
+    expect(screen.getByText('O atendente ainda não oferece nem marca horários.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Configurar agenda' })).toBeTruthy();
     expect(api).toHaveBeenCalledWith('/app/agents/ag1/calendar');
   });
@@ -110,12 +110,14 @@ describe('bloco Agenda do agente', () => {
     api.mockRejectedValueOnce(new Error('rede'));
     api.mockResolvedValue(view());
     render(<CalendarCard />);
-    expect(await screen.findByText('Não foi possível carregar a agenda do agente.')).toBeTruthy();
+    expect(
+      await screen.findByText('Não foi possível carregar a agenda do atendente.'),
+    ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Configurar agenda' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     expect(await screen.findByRole('button', { name: 'Configurar agenda' })).toBeTruthy();
-    expect(screen.queryByText('Não foi possível carregar a agenda do agente.')).toBeNull();
+    expect(screen.queryByText('Não foi possível carregar a agenda do atendente.')).toBeNull();
   });
 });
 
@@ -324,7 +326,7 @@ describe('avisos e permissões', () => {
     mockApi(view({ crmConnected: false }));
     render(<CalendarCard />);
     expect(
-      await screen.findByText(/só funciona com o acesso ao CRM deste agente ligado/),
+      await screen.findByText(/só funciona com o acesso ao CRM deste atendente ligado/),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Configurar agenda' })).toBeNull();
   });
@@ -344,7 +346,7 @@ describe('avisos e permissões', () => {
     expect(await screen.findByText('Não configurada')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Configurar agenda' })).toBeNull();
     // E explica por quê, em vez de só esconder o botão.
-    expect(screen.getByText(/O agente não foi encontrado no GPTMaker/)).toBeTruthy();
+    expect(screen.getByText(/O atendente não foi encontrado no GPTMaker/)).toBeTruthy();
   });
 
   it('quem não pode gerenciar não vê o aviso de agente fora de sincronia', async () => {
@@ -353,7 +355,7 @@ describe('avisos e permissões', () => {
     mockApi(view());
     render(<CalendarCard />);
     expect(await screen.findByText('Não configurada')).toBeTruthy();
-    expect(screen.queryByText(/O agente não foi encontrado no GPTMaker/)).toBeNull();
+    expect(screen.queryByText(/O atendente não foi encontrado no GPTMaker/)).toBeNull();
   });
 
   it('o acesso ao CRM foi ligado no bloco ao lado: relê o estado e libera a configuração', async () => {
@@ -416,7 +418,9 @@ describe('leituras que chegam atrasadas ou falham', () => {
     expect(await screen.findByText('Configurada')).toBeTruthy();
 
     act(() => void window.dispatchEvent(new Event(CRM_ACCESS_CHANGED_EVENT)));
-    expect(await screen.findByText(/Não foi possível carregar a agenda do agente./)).toBeTruthy();
+    expect(
+      await screen.findByText(/Não foi possível carregar a agenda do atendente./),
+    ).toBeTruthy();
     // O card continua na tela, com o aviso de que pode estar desatualizado.
     expect(screen.getByText(/pode estar desatualizado/)).toBeTruthy();
     expect(screen.getByText('Configurada')).toBeTruthy();

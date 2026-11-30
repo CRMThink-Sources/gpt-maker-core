@@ -1,8 +1,8 @@
 {
   "button": "Analizar alucinación",
   "panel": {
-    "title": "¿El agente inventó algo?",
-    "intro": "Elija una conversación en la que el agente se equivocó. La IA compara lo que dijo con la base y sugiere la corrección."
+    "title": "¿El asistente inventó algo?",
+    "intro": "Elija una conversación en la que el asistente se equivocó. La IA compara lo que dijo con la base y sugiere la corrección."
   },
   "modal": {
     "title": "Analizar alucinación",
@@ -25,17 +25,17 @@
   "messages": {
     "title": "Marque la respuesta que falló",
     "optional": "(opcional)",
-    "hint": "Sin marcar nada, la IA revisa todas las respuestas del agente.",
+    "hint": "Sin marcar nada, la IA revisa todas las respuestas del asistente.",
     "truncated": "{count, plural, one {Un mensaje anterior quedó} other {# mensajes anteriores quedaron}} fuera del análisis.",
     "attachment": "[adjunto]",
     "flag": "Marcar como sospechosa",
     "flagged": "Sospechosa",
     "loading": "Cargando la conversación…",
-    "noReply": "Esta conversación no tiene respuesta del agente para analizar."
+    "noReply": "Esta conversación no tiene respuesta del asistente para analizar."
   },
   "roles": {
     "CUSTOMER": "Cliente",
-    "AGENT": "Agente",
+    "AGENT": "Asistente",
     "OTHER": "Otro"
   },
   "note": {
@@ -61,13 +61,13 @@
   },
   "result": {
     "title": "Resultado del análisis",
-    "none": "La IA no encontró afirmaciones del agente para revisar.",
-    "claim": "El agente dijo",
+    "none": "La IA no encontró afirmaciones del asistente para revisar.",
+    "claim": "El asistente dijo",
     "source": "Origen en la base: {label}",
     "sourceItem": "Origen en la base: {label}, elemento {number}",
     "charged": "Costo: {cost}.",
     "again": "Analizar otra conversación",
-    "behaviorNote": "La causa está en el comportamiento del agente: no hay texto para aplicar."
+    "behaviorNote": "La causa está en el comportamiento del asistente: no hay texto para aplicar."
   },
   "verdict": {
     "SUPPORTED": "Respaldada por la base",

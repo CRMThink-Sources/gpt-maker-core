@@ -1,5 +1,5 @@
 {
-  "title": "Testar agente — {name}",
+  "title": "Testar atendente — {name}",
   "notice": "Cada resposta de teste consome créditos como uma conversa real. Gatilhos não são disparados e ações no CRM são apenas simuladas.",
   "conversationsLabel": "Conversas de teste",
   "conversationLabel": "Conversa de teste",
@@ -10,9 +10,9 @@
   },
   "newConversation": "Nova conversa",
   "creating": "Criando…",
-  "simulateHint": "Para simular um cliente do CRM, ligue o \"Acesso ao CRM\" do agente.",
+  "simulateHint": "Para simular um cliente do CRM, ligue o \"Acesso ao CRM\" do atendente.",
   "loadingConversations": "Carregando conversas…",
-  "emptyList": "Nenhuma conversa de teste ainda. Clique em \"Nova conversa\" e fale com o agente como se fosse um cliente.",
+  "emptyList": "Nenhuma conversa de teste ainda. Clique em \"Nova conversa\" e fale com o atendente como se fosse um cliente.",
   "confirmDelete": "Excluir esta conversa?",
   "deleting": "Excluindo…",
   "delete": "Excluir",
@@ -28,12 +28,12 @@
   "writeAsClient": "Escreva uma mensagem como se você fosse o cliente.",
   "typing": "{name} está digitando…",
   "noCreditTitle": "Sem créditos",
-  "messageLabel": "Mensagem para o agente",
+  "messageLabel": "Mensagem para o atendente",
   "messagePlaceholder": "Escreva como se fosse o cliente… (Enter envia, Shift+Enter quebra linha)",
   "sendLabel": "Enviar mensagem",
   "send": "Enviar",
   "counter": "{count}/{max} caracteres",
-  "noReply": "O agente não respondeu",
+  "noReply": "O atendente não respondeu",
   "retry": "Tentar de novo",
   "awaitingReply": "{time} · aguardando resposta",
   "when": {
@@ -45,7 +45,7 @@
   "clientStep": {
     "title": "Simular cliente do CRM",
     "optional": "(opcional)",
-    "description": "Escolha um contato, lead ou empresa do Bitrix24 para o agente tratar como o cliente da conversa, ou comece sem cliente.",
+    "description": "Escolha um contato, lead ou empresa do Bitrix24 para o atendente tratar como o cliente da conversa, ou comece sem cliente.",
     "searchLabel": "Buscar cliente",
     "searchPlaceholder": "Nome, telefone ou e-mail",
     "minChars": "Digite pelo menos {count} caracteres.",
@@ -61,12 +61,12 @@
   "searchError": "Não foi possível buscar clientes no CRM.",
   "errors": {
     "VALIDATION_ERROR": "Alguns campos estão inválidos. Revise e tente de novo.",
-    "AGENT_NOT_FOUND": "Agente não encontrado.",
+    "AGENT_NOT_FOUND": "Atendente não encontrado.",
     "TEST_CONVERSATION_NOT_FOUND": "Conversa de teste não encontrada.",
-    "TEST_REPLY_PENDING": "O agente ainda está respondendo a mensagem anterior. Aguarde a resposta antes de enviar outra.",
-    "NO_CREDIT": "Sua conta está sem créditos para respostas do agente. Adicione créditos para continuar testando.",
-    "TEST_REPLY_FAILED": "O agente não respondeu desta vez. Tente enviar a mensagem de novo em alguns instantes.",
-    "AGENT_NOT_ACTIVE": "O agente não está ativo. Ative o agente para testá-lo.",
+    "TEST_REPLY_PENDING": "O atendente ainda está respondendo a mensagem anterior. Aguarde a resposta antes de enviar outra.",
+    "NO_CREDIT": "Sua conta está sem créditos para respostas do atendente. Adicione créditos para continuar testando.",
+    "TEST_REPLY_FAILED": "O atendente não respondeu desta vez. Tente enviar a mensagem de novo em alguns instantes.",
+    "AGENT_NOT_ACTIVE": "O atendente não está ativo. Ative o atendente para testá-lo.",
     "CRM_UNAVAILABLE": "O Bitrix24 não respondeu agora. Aguarde um pouco e tente de novo."
   }
 }

@@ -2,18 +2,18 @@
   "title": "Agenda",
   "configured": "Configurada",
   "notConfigured": "Não configurada",
-  "intro": "Com a agenda configurada, o agente consulta horários livres no Calendário do Bitrix24, marca compromissos para o cliente e informa o que ele já tem marcado. Os horários seguem o horário de funcionamento do agente; sem ele, valem segunda a sexta, das 09:00 às 18:00 (horário de Brasília).",
+  "intro": "Com a agenda configurada, o atendente consulta horários livres no Calendário do Bitrix24, marca compromissos para o cliente e informa o que ele já tem marcado. Os horários seguem o horário de funcionamento do atendente; sem ele, valem segunda a sexta, das 09:00 às 18:00 (horário de Brasília).",
   "edit": "Editar agenda",
   "configure": "Configurar agenda",
-  "scopeMissing": "O Bitrix24 recusou o acesso ao Calendário. Um administrador do portal precisa reautorizar o aplicativo com a permissão de Calendário (reinstalar o aplicativo) para o agente poder usar a agenda.",
-  "crmRequired": "A agenda só funciona com o acesso ao CRM deste agente ligado. Ligue em \"Acesso ao CRM\" abaixo.",
+  "scopeMissing": "O Bitrix24 recusou o acesso ao Calendário. Um administrador do portal precisa reautorizar o aplicativo com a permissão de Calendário (reinstalar o aplicativo) para o atendente poder usar a agenda.",
+  "crmRequired": "A agenda só funciona com o acesso ao CRM deste atendente ligado. Ligue em \"Acesso ao CRM\" abaixo.",
   "staleLoadError": "{error} O que aparece abaixo pode estar desatualizado.",
-  "outOfSync": "O agente não foi encontrado no GPTMaker. Enquanto isso não for resolvido, não é possível alterar a agenda.",
+  "outOfSync": "O atendente não foi encontrado no GPTMaker. Enquanto isso não for resolvido, não é possível alterar a agenda.",
   "loading": "Carregando a agenda…",
   "removing": "Removendo a agenda…",
   "retry": "Tentar de novo",
   "ownerLabel": "Agenda de:",
-  "empty": "O agente ainda não oferece nem marca horários.",
+  "empty": "O atendente ainda não oferece nem marca horários.",
   "modes": {
     "FIXED_USER": "Usuário fixo",
     "CLIENT_OWNER": "Responsável do cliente no CRM",
@@ -22,7 +22,7 @@
   "modeHints": {
     "FIXED_USER": "Os compromissos entram na agenda de um usuário do Bitrix24.",
     "CLIENT_OWNER": "Os compromissos entram na agenda de quem é responsável pelo cliente da conversa no CRM.",
-    "USER_LIST": "O agente oferece os horários livres de qualquer um dos usuários e marca com o primeiro da lista que estiver livre."
+    "USER_LIST": "O atendente oferece os horários livres de qualquer um dos usuários e marca com o primeiro da lista que estiver livre."
   },
   "modeLegend": "De quem é a agenda",
   "attendant": "Quem atende",
@@ -30,7 +30,7 @@
   "slotLabel": "Duração do compromisso (minutos)",
   "slotHint": "De {min} a {max}, de {step} em {step}.",
   "noticeLabel": "Antecedência mínima (minutos)",
-  "noticeHint": "De {min} a {max}. O agente não oferece horário mais próximo que isso.",
+  "noticeHint": "De {min} a {max}. O atendente não oferece horário mais próximo que isso.",
   "daysLabel": "Procurar horários até (dias à frente)",
   "daysHint": "De {min} a {max} dias.",
   "save": "Salvar agenda",
@@ -38,8 +38,8 @@
   "remove": "Remover agenda",
   "confirmTitle": "Remover a agenda?",
   "confirmRemove": "Remover",
-  "confirmBody": "O agente deixa de oferecer e de marcar horários. Os compromissos que já foram marcados no Bitrix24 continuam na agenda. Você pode configurar a agenda de novo quando quiser.",
-  "loadError": "Não foi possível carregar a agenda do agente.",
+  "confirmBody": "O atendente deixa de oferecer e de marcar horários. Os compromissos que já foram marcados no Bitrix24 continuam na agenda. Você pode configurar a agenda de novo quando quiser.",
+  "loadError": "Não foi possível carregar a agenda do atendente.",
   "saveError": "Não foi possível salvar a agenda. Tente de novo.",
   "removeError": "Não foi possível remover a agenda. Tente de novo.",
   "fillNumbers": "Preencha a duração, a antecedência e a janela com números.",
@@ -71,8 +71,8 @@
   },
   "errors": {
     "VALIDATION_ERROR": "Alguns campos estão inválidos. Revise e tente de novo.",
-    "AGENT_NOT_FOUND": "Agente não encontrado.",
-    "CALENDAR_CRM_REQUIRED": "Ligue o acesso ao CRM deste agente para configurar a agenda.",
+    "AGENT_NOT_FOUND": "Atendente não encontrado.",
+    "CALENDAR_CRM_REQUIRED": "Ligue o acesso ao CRM deste atendente para configurar a agenda.",
     "CALENDAR_USER_INVALID": "Há usuários que não existem no Bitrix24 ou estão inativos. Escolha outros usuários.",
     "CALENDAR_PORTAL_UNAVAILABLE": "O Bitrix24 não respondeu agora. Aguarde um pouco e tente de novo."
   }

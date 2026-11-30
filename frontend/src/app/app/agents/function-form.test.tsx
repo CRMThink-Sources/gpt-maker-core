@@ -167,7 +167,7 @@ describe('vários usuários, canal aberto e agente (D15–D17)', () => {
       />,
     );
     const select = screen.getByRole('combobox', { name: /^Agente de vendas/ }) as HTMLSelectElement;
-    expect(select.selectedOptions[0]?.textContent).toBe('Agente removido: escolha outro');
+    expect(select.selectedOptions[0]?.textContent).toBe('Atendente removido: escolha outro');
   });
 
   it('lista de usuários respondida conta como respondida', () => {

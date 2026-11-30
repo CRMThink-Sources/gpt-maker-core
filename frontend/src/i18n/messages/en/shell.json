@@ -1,6 +1,6 @@
 {
-  "agents": "Agents",
-  "crm": "CRM for the agent",
+  "agents": "AI Assistants",
+  "crm": "CRM for the assistant",
   "plan": "Credits and plan",
   "settings": "Settings",
   "advanced": "Advanced",
@@ -10,13 +10,14 @@
   "closeMenu": "Close menu",
   "openMenu": "Open menu",
   "roleAdmin": "Administrator",
-  "roleManager": "Manages agents",
+  "roleManager": "Manages assistants",
   "roleReadOnly": "Read only",
   "portal": "{role} · portal {code}",
-  "authError": "Bitrix24 rejected the app authorization and the agents' service is paused. A portal administrator needs to reinstall the app to restore access.",
+  "authError": "Bitrix24 rejected the app authorization and the assistants' service is paused. A portal administrator needs to reinstall the app to restore access.",
   "soon": "Soon",
   "support": "Support",
   "help": "Help",
   "supportLink": "Talk to support",
-  "tagline": "AI agents for Bitrix24"
+  "tagline": "AI Assistants for Bitrix24",
+  "developedBy": "Developed by"
 }

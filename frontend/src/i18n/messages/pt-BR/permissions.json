@@ -4,8 +4,8 @@
   "authorize": "Autorizar usuários",
   "adminOnly": "Somente administradores do portal gerenciam permissões.",
   "empty": {
-    "title": "Só administradores gerenciam agentes",
-    "description": "Autorize outros usuários do portal para que também possam criar e editar agentes."
+    "title": "Só administradores gerenciam atendentes",
+    "description": "Autorize outros usuários do portal para que também possam criar e editar atendentes."
   },
   "userFallback": "Usuário #{id}",
   "grantedBy": "Autorizado por {name} em {date}",

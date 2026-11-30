@@ -2,7 +2,7 @@
   "events": {
     "onFirstInteraction": {
       "label": "Primera atención del cliente",
-      "description": "El cliente habla con el agente por primera vez."
+      "description": "El cliente habla con el asistente por primera vez."
     },
     "onStartInteraction": {
       "label": "Inicio de atención",
@@ -10,7 +10,7 @@
     },
     "onNewMessage": {
       "label": "Nuevo mensaje",
-      "description": "Cada mensaje del cliente o del agente."
+      "description": "Cada mensaje del cliente o del asistente."
     },
     "onFinishInteraction": {
       "label": "Fin de atención",
@@ -18,19 +18,19 @@
     },
     "onTransfer": {
       "label": "Transferencia a una persona",
-      "description": "El agente pasa la atención a un asistente."
+      "description": "El asistente pasa la atención a un asistente."
     },
     "onLackKnowLedge": {
-      "label": "Agente sin respuesta",
-      "description": "El agente no supo responder una pregunta."
+      "label": "Asistente sin respuesta",
+      "description": "El asistente no supo responder una pregunta."
     },
     "onCreateEvent": {
       "label": "Cita creada",
-      "description": "El agente agendó un compromiso."
+      "description": "El asistente agendó un compromiso."
     },
     "onCancelEvent": {
       "label": "Cita cancelada",
-      "description": "Se canceló un compromiso agendado por el agente."
+      "description": "Se canceló un compromiso agendado por el asistente."
     }
   },
   "actions": {
@@ -64,28 +64,28 @@
     },
     "TRANSFER_TO_HUMAN": {
       "label": "Transferir a un asistente",
-      "description": "Después de la respuesta del agente, la conversación pasa a una persona del equipo."
+      "description": "Después de la respuesta del asistente, la conversación pasa a una persona del equipo."
     }
   },
   "defaults": {
     "leadTitle": "Lead de '{{contact.name | \"cliente\"}}'",
     "dealTitle": "Negocio de '{{contact.name | \"cliente\"}}'",
-    "timelineText": "Atención del agente '{{agent.name}}': '{{event.name}}'",
+    "timelineText": "Atención del asistente '{{agent.name}}': '{{event.name}}'",
     "taskTitle": "Volver a contactar a '{{contact.name | \"cliente\"}}'",
     "spaTitle": "Solicitud de '{{contact.name}}'"
   },
   "sample": {
     "contactName": "Maria Souza",
     "messageText": "Quiero un presupuesto para 10 unidades",
-    "agentName": "Su agente"
+    "agentName": "Su asistente"
   },
   "variables": {
     "contact_name": "Nombre del cliente",
     "contact_phone": "Teléfono del cliente",
     "message_text": "Texto del mensaje (eventos de mensaje)",
-    "message_role": "Autor del mensaje: user (cliente) o assistant (agente)",
-    "agent_name": "Nombre del agente",
-    "agent_id": "Id del agente en la app",
+    "message_role": "Autor del mensaje: user (cliente) o assistant (asistente)",
+    "agent_name": "Nombre del asistente",
+    "agent_id": "Id del asistente en la app",
     "event_name": "Evento que activó el disparador",
     "event_date": "Fecha y hora del evento (ISO 8601)",
     "dialog_id": "Diálogo del Canal Abierto en Bitrix24 (chat9498)",
@@ -195,7 +195,7 @@
     "actionFailed": "No fue posible completar la operación. Inténtelo de nuevo.",
     "new": "Nuevo disparador",
     "title": "Disparadores",
-    "description": "Acciones automáticas en Bitrix24 cuando algo ocurre en la atención del agente: crear un lead, mover un negocio, registrar un comentario, abrir una tarea.",
+    "description": "Acciones automáticas en Bitrix24 cuando algo ocurre en la atención del asistente: crear un lead, mover un negocio, registrar un comentario, abrir una tarea.",
     "emptyTitle": "Aún no hay disparadores",
     "emptyDescription": "Ejemplo: al final de cada atención, crear un lead con el nombre del cliente y un comentario con el resumen.",
     "active": "Activo",
@@ -236,8 +236,8 @@
     "VALIDATION_ERROR": "Algunos campos no son válidos. Revíselos e inténtelo de nuevo.",
     "TRIGGER_NOT_FOUND": "Disparador no encontrado",
     "TRIGGER_ACTION_NOT_FOUND": "Esta acción no existe en el disparador",
-    "TRIGGER_LIMIT": "El agente ya tiene 50 disparadores",
+    "TRIGGER_LIMIT": "El asistente ya tiene 50 disparadores",
     "TRIGGER_ACTION_TYPE_CHANGED": "Para cambiar el tipo, quite la acción y cree otra",
-    "AGENT_OUT_OF_SYNC": "No se encontró el agente en GPTMaker; comuníquese con soporte"
+    "AGENT_OUT_OF_SYNC": "No se encontró el asistente en GPTMaker; comuníquese con soporte"
   }
 }

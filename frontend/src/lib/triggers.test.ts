@@ -56,7 +56,7 @@ describe('newAction', () => {
     }
     const comment = newAction(pt, 'TIMELINE_COMMENT');
     expect(comment.type === 'TIMELINE_COMMENT' && comment.config.text).toBe(
-      'Atendimento do agente {{agent.name}}: {{event.name}}',
+      'Atendimento do atendente {{agent.name}}: {{event.name}}',
     );
   });
 });
