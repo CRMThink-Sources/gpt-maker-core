@@ -231,8 +231,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
         <div className="mt-4 flex items-center justify-between gap-2 border-t border-zinc-100 pt-3">
-          <p className="text-[11px] text-zinc-500">
-            {t('developedBy')} <span className="font-semibold text-zinc-700">CRMThink</span>
+          <p className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+            {/* eslint-disable-next-line @next/next/no-img-element -- ícone estático pequeno */}
+            <img src="/brand/crmthink-icon.png" alt="" className="size-4 shrink-0" />
+            <span>
+              {t('developedBy')} <span className="font-semibold text-zinc-700">CRMThink</span>
+            </span>
           </p>
           <LanguageFlags onChange={saveTenantLocale} />
         </div>
