@@ -29,8 +29,8 @@ describe('página Ajuda (spec app-help)', () => {
   it('mostra o guia de primeiros passos e os temas das perguntas', () => {
     renderPage();
     expect(screen.getByRole('heading', { name: 'Ajuda' })).toBeTruthy();
-    expect(screen.getByText('Crie o agente')).toBeTruthy();
-    expect(screen.getByText('Criar e treinar o agente')).toBeTruthy();
+    expect(screen.getByText('Crie o atendente')).toBeTruthy();
+    expect(screen.getByText('Criar e treinar o atendente')).toBeTruthy();
     expect(screen.getByText('Créditos e plano')).toBeTruthy();
     expect(screen.getByText('Atendimento e transferência para humano')).toBeTruthy();
   });
@@ -42,9 +42,9 @@ describe('página Ajuda (spec app-help)', () => {
     expect(items).toHaveLength(9);
     expect(items.every((item) => !item.open)).toBe(true);
     // cada pergunta é o <summary> do seu <details>, com a resposta junto
-    const first = screen.getByText('Como criar um agente?');
+    const first = screen.getByText('Como criar um atendente?');
     expect(first.tagName).toBe('SUMMARY');
-    expect(first.parentElement?.textContent).toContain('Abra Agentes');
+    expect(first.parentElement?.textContent).toContain('Abra Atendentes de IA');
   });
 
   it('oferece o download da skill em nova aba, sem repassar a origem', () => {
@@ -77,14 +77,14 @@ describe('página Ajuda (spec app-help)', () => {
     renderPage();
     expect(screen.queryByRole('link', { name: 'Falar com o suporte' })).toBeNull();
     expect(screen.getByText('Primeiros passos')).toBeTruthy();
-    expect(screen.getByText('Como criar um agente?')).toBeTruthy();
+    expect(screen.getByText('Como criar um atendente?')).toBeTruthy();
   });
 
   it('em inglês, os textos seguem o idioma da interface', () => {
     window.localStorage.setItem('gptthink.locale', 'en');
     renderPage();
     expect(screen.getByText('Getting started')).toBeTruthy();
-    expect(screen.getByText('How do I create an agent?')).toBeTruthy();
+    expect(screen.getByText('How do I create an assistant?')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Contact support' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Download skill' })).toBeTruthy();
     expect(screen.getByText(/allow network access to the domain api\.exemplo\.com/)).toBeTruthy();

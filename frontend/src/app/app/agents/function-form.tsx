@@ -973,7 +973,7 @@ export function BehaviorMeter({
     return compileAgent({
       content: form,
       answers: valid,
-      agentName: agentName || 'Agente',
+      agentName: agentName || 'Atendente',
       mode,
       additionalInstructions,
     }).behavior.length;

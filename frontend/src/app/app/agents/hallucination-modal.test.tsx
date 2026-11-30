@@ -320,7 +320,7 @@ describe('marcar e enviar', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Escolher' }));
 
     expect(
-      await screen.findByText('Esta conversa não tem resposta do agente para analisar.'),
+      await screen.findByText('Esta conversa não tem resposta do atendente para analisar.'),
     ).toBeTruthy();
     expect((analyzeButton() as HTMLButtonElement).disabled).toBe(true);
   });
@@ -508,7 +508,9 @@ describe('resultado', () => {
 
   it('sem afirmações a conferir, avisa', async () => {
     await analyzeWith([], { credits: 0 });
-    expect(screen.getByText('A IA não encontrou afirmações do agente para conferir.')).toBeTruthy();
+    expect(
+      screen.getByText('A IA não encontrou afirmações do atendente para conferir.'),
+    ).toBeTruthy();
     expect(screen.queryByText(/^Custo:/)).toBeNull();
   });
 

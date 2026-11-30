@@ -14,7 +14,7 @@
   "when": {
     "credits80": "80% of the cycle credits used",
     "creditsOut": "Credits exhausted (messages go to human agents)",
-    "paymentFailed": "Subscription payment declined, with the deadline before agents are paused",
+    "paymentFailed": "Subscription payment declined, with the deadline before assistants are paused",
     "periodEnd": "End of the period for subscriptions contracted through CRMThink"
   },
   "whenNote": "Each notice is sent once per cycle or per occurrence. People deactivated in the portal are ignored; if none remain, the administrators receive it.",

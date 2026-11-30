@@ -14,7 +14,7 @@
   "when": {
     "credits80": "80% dos créditos do ciclo consumidos",
     "creditsOut": "Créditos esgotados (as mensagens vão para os atendentes)",
-    "paymentFailed": "Pagamento da assinatura recusado, com o prazo antes de pausar os agentes",
+    "paymentFailed": "Pagamento da assinatura recusado, com o prazo antes de pausar os atendentes",
     "periodEnd": "Fim do período de assinaturas contratadas com a CRMThink"
   },
   "whenNote": "Cada aviso sai uma vez por ciclo ou por ocorrência. Pessoas desativadas no portal são ignoradas; se nenhuma restar, os administradores recebem.",

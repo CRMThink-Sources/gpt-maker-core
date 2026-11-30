@@ -1,8 +1,8 @@
 {
   "button": "Analisar alucinação",
   "panel": {
-    "title": "O agente inventou algo?",
-    "intro": "Escolha uma conversa em que o agente errou. A IA confere o que ele disse com a base e sugere a correção."
+    "title": "O atendente inventou algo?",
+    "intro": "Escolha uma conversa em que o atendente errou. A IA confere o que ele disse com a base e sugere a correção."
   },
   "modal": {
     "title": "Analisar alucinação",
@@ -25,17 +25,17 @@
   "messages": {
     "title": "Marque a resposta que errou",
     "optional": "(opcional)",
-    "hint": "Sem marcação, a IA confere todas as respostas do agente.",
+    "hint": "Sem marcação, a IA confere todas as respostas do atendente.",
     "truncated": "{count, plural, one {Uma mensagem anterior ficou} other {# mensagens anteriores ficaram}} de fora da análise.",
     "attachment": "[anexo]",
     "flag": "Marcar como suspeita",
     "flagged": "Suspeita",
     "loading": "Carregando a conversa…",
-    "noReply": "Esta conversa não tem resposta do agente para analisar."
+    "noReply": "Esta conversa não tem resposta do atendente para analisar."
   },
   "roles": {
     "CUSTOMER": "Cliente",
-    "AGENT": "Agente",
+    "AGENT": "Atendente",
     "OTHER": "Outro"
   },
   "note": {
@@ -61,13 +61,13 @@
   },
   "result": {
     "title": "Resultado da análise",
-    "none": "A IA não encontrou afirmações do agente para conferir.",
-    "claim": "O agente disse",
+    "none": "A IA não encontrou afirmações do atendente para conferir.",
+    "claim": "O atendente disse",
     "source": "Origem na base: {label}",
     "sourceItem": "Origem na base: {label}, item {number}",
     "charged": "Custo: {cost}.",
     "again": "Analisar outra conversa",
-    "behaviorNote": "A causa está no comportamento do agente: não há texto para aplicar."
+    "behaviorNote": "A causa está no comportamento do atendente: não há texto para aplicar."
   },
   "verdict": {
     "SUPPORTED": "Sustentada pela base",

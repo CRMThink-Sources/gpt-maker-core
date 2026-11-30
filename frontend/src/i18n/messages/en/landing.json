@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "GPTThink — AI agents inside Bitrix24",
-    "description": "Create, train and deploy AI agents that handle your Bitrix24 open channels, reading and writing data in your CRM."
+    "title": "GPTThink — AI Assistants inside Bitrix24",
+    "description": "Create, train and deploy AI Assistants that handle your Bitrix24 open channels, reading and writing data in your CRM."
   },
   "nav": {
     "features": "Features",
@@ -11,34 +11,34 @@
     "language": "Language"
   },
   "hero": {
-    "title": "Serve your customers with AI agents, without leaving Bitrix24",
-    "subtitle": "Create and train agents that serve your customers on open channels, read and write CRM data, and hand the conversation to a person when needed.",
+    "title": "Serve your customers with AI Assistants, without leaving Bitrix24",
+    "subtitle": "Create and train assistants that serve your customers on open channels, read and write CRM data, and hand the conversation to a person when needed.",
     "ctaInstall": "Install on Bitrix24",
     "ctaStart": "See getting started",
-    "eyebrow": "AI agents inside Bitrix24"
+    "eyebrow": "AI Assistants inside Bitrix24"
   },
   "mock": {
     "contact": "Open channel · Deal #1042",
     "customer": "Hi! Do you do installations on weekends?",
     "agent": "We do! I can book it for Saturday at 9 AM. Does that time work for you?",
-    "note": "The agent updated the deal in the CRM",
+    "note": "The assistant updated the deal in the CRM",
     "name": "Carlos Mendes",
-    "agentLabel": "Ana · AI agent"
+    "agentLabel": "Ana · AI assistant"
   },
   "features": {
-    "title": "Everything your agent needs to serve customers",
+    "title": "Everything your assistant needs to serve customers",
     "items": {
       "agents": {
-        "title": "AI agents",
-        "description": "Create agents with a name, behavior and AI model, and switch them on when they are ready."
+        "title": "AI Assistants",
+        "description": "Create assistants with a name, behavior and AI model, and switch them on when they are ready."
       },
       "training": {
         "title": "Training",
-        "description": "Teach the agent with texts, questions and answers, and content from your business."
+        "description": "Teach the assistant with texts, questions and answers, and content from your business."
       },
       "intentions": {
         "title": "Intents",
-        "description": "Define what the agent should do in each situation of the conversation."
+        "description": "Define what the assistant should do in each situation of the conversation."
       },
       "functions": {
         "title": "Ready-made functions",
@@ -46,7 +46,7 @@
       },
       "crm": {
         "title": "CRM actions",
-        "description": "The agent reads and writes data in Bitrix24 while it serves the customer."
+        "description": "The assistant reads and writes data in Bitrix24 while it serves the customer."
       },
       "handoff": {
         "title": "Handoff to a human",
@@ -58,7 +58,7 @@
       },
       "testChat": {
         "title": "Test chat",
-        "description": "Talk to the agent before putting it in front of real customers."
+        "description": "Talk to the assistant before putting it in front of real customers."
       },
       "credits": {
         "title": "Usage-based credits",
@@ -99,71 +99,71 @@
         }
       },
       "create": {
-        "label": "Create the agent",
-        "intro": "From the list of agents to your first agent.",
+        "label": "Create the assistant",
+        "intro": "From the list of assistants to your first assistant.",
         "steps": {
           "1": {
-            "title": "Start a new agent",
-            "text": "Open GPTThink from the applications menu. In the list of agents, click New agent.",
-            "target": "New agent"
+            "title": "Start a new assistant",
+            "text": "Open GPTThink from the applications menu. In the list of assistants, click New assistant.",
+            "target": "New assistant"
           },
           "2": {
             "title": "Choose the function",
-            "text": "Each agent has a function (Support, SDR, Scheduling…). Pick the one that fits your service and move on.",
+            "text": "Each assistant has a function (Support, SDR, Scheduling…). Pick the one that fits your service and move on.",
             "target": "Next"
           },
           "3": {
             "title": "Review and create",
             "text": "In the preview, see what will be created and confirm. You can still adjust everything later.",
-            "target": "Create agent"
+            "target": "Create assistant"
           }
         }
       },
       "train": {
         "label": "Train",
-        "intro": "What the agent knows about your business.",
+        "intro": "What the assistant knows about your business.",
         "steps": {
           "1": {
             "title": "Open Trainings",
-            "text": "Inside the agent, go to the Trainings tab.",
+            "text": "Inside the assistant, go to the Trainings tab.",
             "target": "Trainings"
           },
           "2": {
-            "title": "Add what the agent should know",
+            "title": "Add what the assistant should know",
             "text": "The knowledge base items come from the function form, and you can add your own. Training does not use credits.",
             "target": "Add training"
           },
           "3": {
             "title": "Test the conversation",
-            "text": "With the base ready, click Test and talk to the agent before putting it to work.",
+            "text": "With the base ready, click Test and talk to the assistant before putting it to work.",
             "target": "Test"
           }
         }
       },
       "intentions": {
         "label": "Intents and functions",
-        "intro": "Actions the agent performs during the conversation.",
+        "intro": "Actions the assistant performs during the conversation.",
         "steps": {
           "1": {
             "title": "Open Intents",
-            "text": "Ready-made functions already bring intents. To see and adjust them, go to the agent’s Intents tab.",
+            "text": "Ready-made functions already bring intents. To see and adjust them, go to the assistant’s Intents tab.",
             "target": "Intents"
           },
           "2": {
             "title": "Create an intent",
-            "text": "Define the name, when to use it and what the agent should collect from the customer. Click New intent.",
+            "text": "Define the name, when to use it and what the assistant should collect from the customer. Click New intent.",
             "target": "New intent"
           },
           "3": {
             "title": "Activate and follow up",
-            "text": "Keep the intent active so the agent can use it, and check History to see when it was used.",
+            "text": "Keep the intent active so the assistant can use it, and check History to see when it was used.",
             "target": "Activate"
           }
         }
       },
       "channel": {
         "label": "Open channel",
-        "intro": "Put the agent to work in Bitrix24.",
+        "intro": "Put the assistant to work in Bitrix24.",
         "steps": {
           "1": {
             "title": "Open the Open channels",
@@ -171,13 +171,13 @@
             "target": "Open channels"
           },
           "2": {
-            "title": "Choose the agent",
-            "text": "In the channel settings, under Chatbot, select the GPTThink agent.",
+            "title": "Choose the assistant",
+            "text": "In the channel settings, under Chatbot, select the GPTThink assistant.",
             "target": "Chatbot"
           },
           "3": {
             "title": "Save and you are done",
-            "text": "Save the channel. The next conversations on it are handled by the agent.",
+            "text": "Save the channel. The next conversations on it are handled by the assistant.",
             "target": "Save"
           }
         }
@@ -193,12 +193,12 @@
           },
           "2": {
             "title": "Start the free trial",
-            "text": "When a free trial is available, start it here so the agent can begin serving.",
+            "text": "When a free trial is available, start it here so the assistant can begin serving.",
             "target": "Start free trial"
           },
           "3": {
             "title": "Follow the balance",
-            "text": "See the total available and your agents’ usage. You get warnings before credits run out.",
+            "text": "See the total available and your assistants’ usage. You get warnings before credits run out.",
             "target": "Total available"
           }
         }
@@ -207,26 +207,26 @@
   },
   "faq": {
     "title": "Frequently asked questions",
-    "q1": "Do I need to know how to code to create an agent?",
-    "a1": "No. You create the agent, describe its behavior and train it in the app itself, inside Bitrix24.",
-    "q2": "On which channels does the agent respond?",
-    "a2": "On the Bitrix24 open channels you connect to the agent.",
-    "q3": "Can the agent use my CRM data?",
+    "q1": "Do I need to know how to code to create an assistant?",
+    "a1": "No. You create the assistant, describe its behavior and train it in the app itself, inside Bitrix24.",
+    "q2": "On which channels does the assistant respond?",
+    "a2": "On the Bitrix24 open channels you connect to the assistant.",
+    "q3": "Can the assistant use my CRM data?",
     "a3": "Yes. It can read and write information in Bitrix24 while serving the customer, according to the actions you enable.",
-    "q4": "Can I test the agent before putting it to work?",
-    "a4": "Yes. The test chat lets you talk to the agent before activating it on the channel.",
+    "q4": "Can I test the assistant before putting it to work?",
+    "a4": "Yes. The test chat lets you talk to the assistant before activating it on the channel.",
     "q5": "What happens when credits run out?",
     "a5": "Consumption is tracked inside the app, and you get warnings before the balance runs out. Check your balance in the plan area.",
     "q6": "Can my team take over a conversation?",
     "a6": "Yes. You define when the conversation goes to a person on your team, and the history stays on the channel."
   },
   "cta": {
-    "title": "Bring AI agents into your Bitrix24",
-    "text": "Install from the Bitrix24 Market and follow the getting-started steps to put your agent to work.",
+    "title": "Bring AI Assistants into your Bitrix24",
+    "text": "Install from the Bitrix24 Market and follow the getting-started steps to put your assistant to work.",
     "button": "Install on Bitrix24"
   },
   "footer": {
-    "text": "AI agents for Bitrix24 · © 2026"
+    "text": "AI Assistants for Bitrix24 · © 2026"
   },
   "screens": {
     "market": {
@@ -263,7 +263,7 @@
     },
     "plan": {
       "trialTitle": "Free trial",
-      "trialText": "Start the trial so the agent can begin serving."
+      "trialText": "Start the trial so the assistant can begin serving."
     }
   }
 }

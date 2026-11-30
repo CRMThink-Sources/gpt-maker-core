@@ -16,7 +16,7 @@ import {
 } from '@/components/icons';
 import { Logo } from '@/components/logo';
 import { Alert, Avatar } from '@/components/ui';
-import { LanguageSwitcher } from '@/components/language-switcher';
+import { LanguageFlags } from '@/components/language-flags';
 import { useT } from '@/i18n';
 import type { Locale } from '@gptmaker/contracts';
 import { useAppSession } from './session-provider';
@@ -221,9 +221,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
 
       <div className="border-t border-zinc-200 p-4">
-        <div className="mb-3">
-          <LanguageSwitcher onChange={saveTenantLocale} />
-        </div>
         <div className="flex items-center gap-3">
           <Avatar name={session.user.name} />
           <div className="min-w-0 text-sm">
@@ -232,6 +229,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               {t('portal', { role: t(roleKey(session)), code: session.tenant.code })}
             </p>
           </div>
+        </div>
+        <div className="mt-4 flex items-center justify-between gap-2 border-t border-zinc-100 pt-3">
+          <p className="text-[11px] text-zinc-500">
+            {t('developedBy')} <span className="font-semibold text-zinc-700">CRMThink</span>
+          </p>
+          <LanguageFlags onChange={saveTenantLocale} />
         </div>
       </div>
     </div>

@@ -17,19 +17,19 @@
     "unsaved": "Alterações não salvas",
     "identity": {
       "title": "Identidade",
-      "description": "Como o agente se apresenta aos clientes no chat."
+      "description": "Como o atendente se apresenta aos clientes no chat."
     },
     "model": {
       "title": "Modelo de IA",
-      "description": "Cada resposta do agente consome créditos conforme o modelo."
+      "description": "Cada resposta do atendente consome créditos conforme o modelo."
     },
     "service": {
       "title": "Atendimento",
-      "description": "Ajustes da conversa. Transferência, emojis e assuntos vêm da função do agente (aba Função)."
+      "description": "Ajustes da conversa. Transferência, emojis e assuntos vêm da função do atendente (aba Função)."
     },
     "hours": {
       "title": "Horário de funcionamento",
-      "description": "Dias e horários em que o agente responde. Fora deles, ele não atende."
+      "description": "Dias e horários em que o atendente responde. Fora deles, ele não atende."
     }
   },
   "grouping": {
@@ -59,7 +59,7 @@
     },
     "signMessages": {
       "label": "Assinar as mensagens",
-      "hint": "Inclui o nome do agente em cada resposta."
+      "hint": "Inclui o nome do atendente em cada resposta."
     }
   },
   "service": {
@@ -97,7 +97,7 @@
     "inside": "Dentro do horário agora",
     "outside": "Fora do horário agora",
     "enable": "Definir horário de funcionamento",
-    "disabledHint": "Sem horário definido, o agente responde 24 horas por dia, todos os dias.",
+    "disabledHint": "Sem horário definido, o atendente responde 24 horas por dia, todos os dias.",
     "timezone": "Fuso horário",
     "timezoneHint": "O horário abaixo vale neste fuso (ex.: America/Sao_Paulo, America/Manaus).",
     "closed": "Sem atendimento",
@@ -108,10 +108,10 @@
     "to": "às",
     "add": "Adicionar intervalo",
     "transfer": "Transferir para um atendente",
-    "transferHint": "Fora do horário, a conversa vai para o operador livre da Linha Aberta e o agente deixa de responder nela. Para o atendimento acontecer, o expediente da Linha Aberta precisa estar configurado no Bitrix24. A conversa só volta para o agente quando o atendente a encerra.",
+    "transferHint": "Fora do horário, a conversa vai para o operador livre da Linha Aberta e o atendente deixa de responder nela. Para o atendimento acontecer, o expediente da Linha Aberta precisa estar configurado no Bitrix24. A conversa só volta para o atendente quando o atendente a encerra.",
     "messageLabel": "Mensagem fora do horário (opcional)",
     "messageHintTransfer": "Enviada ao cliente antes de a conversa ir para o atendente, sem consumir créditos. Em branco, a conversa é transferida sem aviso.",
-    "messageHintSilent": "Enviada uma vez a cada 12 horas para quem escrever fora do horário, sem consumir créditos. Em branco, o agente fica em silêncio. Mensagens fora do horário não são respondidas depois."
+    "messageHintSilent": "Enviada uma vez a cada 12 horas para quem escrever fora do horário, sem consumir créditos. Em branco, o atendente fica em silêncio. Mensagens fora do horário não são respondidas depois."
   },
   "image": {
     "label": "Imagem (opcional)",
@@ -122,7 +122,7 @@
     "replace": "Trocar imagem",
     "add": "Adicionar imagem",
     "remove": "Remover imagem",
-    "hint": "PNG, JPEG ou WebP, até {max} MB. O agente usa a imagem junto com o texto.",
+    "hint": "PNG, JPEG ou WebP, até {max} MB. O atendente usa a imagem junto com o texto.",
     "invalidType": "Só imagens PNG, JPEG e WebP são aceitas.",
     "tooLarge": "A imagem passa do limite de {max} MB."
   },
@@ -154,10 +154,10 @@
     "openLine": "Canal aberto do Bitrix24",
     "openLineIdHint": "Informe o id do canal aberto no Bitrix24.",
     "chooseOpenLine": "Escolha um canal",
-    "agent": "Agente",
-    "noOtherAgent": "Crie outro agente para poder transferir para ele.",
-    "chooseAgent": "Escolha um agente",
-    "agentRemoved": "Agente removido: escolha outro"
+    "agent": "Atendente",
+    "noOtherAgent": "Crie outro atendente para poder transferir para ele.",
+    "chooseAgent": "Escolha um atendente",
+    "agentRemoved": "Atendente removido: escolha outro"
   },
   "spa": {
     "type": "Processo inteligente",
@@ -177,19 +177,19 @@
     "noResults": "Nenhum resultado"
   },
   "wizard": {
-    "title": "Novo agente",
+    "title": "Novo atendente",
     "steps": {
       "function": {
         "title": "Função",
-        "description": "O que o agente vai fazer. Cada agente tem uma função."
+        "description": "O que o atendente vai fazer. Cada atendente tem uma função."
       },
       "identity": {
         "title": "Identidade",
-        "description": "Como o agente se apresenta e qual modelo de IA usa."
+        "description": "Como o atendente se apresenta e qual modelo de IA usa."
       },
       "form": {
         "title": "Formulário",
-        "description": "Conte sobre o seu negócio; o texto do agente é nosso."
+        "description": "Conte sobre o seu negócio; o texto do atendente é nosso."
       },
       "preview": {
         "title": "Prévia",
@@ -203,28 +203,28 @@
     "back": "Voltar",
     "cancel": "Cancelar",
     "busy": "Aguarde…",
-    "create": "Criar agente",
+    "create": "Criar atendente",
     "viewPreview": "Ver prévia",
     "next": "Avançar",
     "noFunctions": "Nenhuma função disponível no momento.",
     "singleModel": "Seu plano libera só este modelo ({credits}).",
-    "pickFunction": "Escolha a função do agente.",
+    "pickFunction": "Escolha a função do atendente.",
     "reviewFields": "Revise os campos destacados no formulário."
   },
   "failures": {
     "loadFunctions": "Não foi possível carregar as funções.",
     "loadForm": "Não foi possível carregar o formulário da função.",
     "preview": "Não foi possível montar a prévia.",
-    "create": "Não foi possível criar o agente. Tente de novo.",
+    "create": "Não foi possível criar o atendente. Tente de novo.",
     "uploadImage": "Não foi possível enviar a imagem. Tente de novo."
   },
   "errors": {
     "VALIDATION_ERROR": "Alguns campos estão inválidos. Revise e tente de novo.",
-    "TENANT_AGENT_LIMIT": "Você atingiu o limite de agentes. Remova um agente para criar outro.",
-    "AGENT_NOT_FOUND": "Agente não encontrado",
+    "TENANT_AGENT_LIMIT": "Você atingiu o limite de atendentes. Remova um atendente para criar outro.",
+    "AGENT_NOT_FOUND": "Atendente não encontrado",
     "FUNCTION_NOT_FOUND": "Função não encontrada",
     "FUNCTION_ANSWERS_INVALID": "Revise as respostas do formulário",
     "MODEL_NOT_ALLOWED": "Modelo inativo ou não permitido pelo plano",
-    "AGENT_CREATION_IN_PROGRESS": "Outro agente está sendo criado; aguarde e tente de novo"
+    "AGENT_CREATION_IN_PROGRESS": "Outro atendente está sendo criado; aguarde e tente de novo"
   }
 }

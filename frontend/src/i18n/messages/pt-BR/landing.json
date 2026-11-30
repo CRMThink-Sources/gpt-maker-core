@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "GPTThink — Agentes de IA dentro do Bitrix24",
-    "description": "Crie, treine e coloque agentes de IA para atender nos canais abertos do Bitrix24, consultando e registrando dados no seu CRM."
+    "title": "GPTThink — Atendentes de IA dentro do Bitrix24",
+    "description": "Crie, treine e coloque atendentes de IA para atender nos canais abertos do Bitrix24, consultando e registrando dados no seu CRM."
   },
   "nav": {
     "features": "Funcionalidades",
@@ -11,34 +11,34 @@
     "language": "Idioma"
   },
   "hero": {
-    "title": "Atenda seus clientes com agentes de IA, sem sair do Bitrix24",
-    "subtitle": "Crie e treine agentes que atendem seus clientes nos canais abertos, consultam e registram dados no CRM e passam a conversa para uma pessoa quando precisa.",
+    "title": "Atenda seus clientes com atendentes de IA, sem sair do Bitrix24",
+    "subtitle": "Crie e treine atendentes que atendem seus clientes nos canais abertos, consultam e registram dados no CRM e passam a conversa para uma pessoa quando precisa.",
     "ctaInstall": "Instalar no Bitrix24",
     "ctaStart": "Ver primeiros passos",
-    "eyebrow": "Agentes de IA dentro do Bitrix24"
+    "eyebrow": "Atendentes de IA dentro do Bitrix24"
   },
   "mock": {
     "contact": "Canal aberto · Negócio #1042",
     "customer": "Oi! Vocês fazem a instalação no fim de semana?",
     "agent": "Fazemos, sim! Posso agendar para sábado às 9h. Prefere esse horário?",
-    "note": "O agente atualizou o negócio no CRM",
+    "note": "O atendente atualizou o negócio no CRM",
     "name": "Carlos Mendes",
-    "agentLabel": "Ana · Agente de IA"
+    "agentLabel": "Ana · Atendente de IA"
   },
   "features": {
-    "title": "Tudo o que o seu agente precisa para atender",
+    "title": "Tudo o que o seu atendente precisa para atender",
     "items": {
       "agents": {
-        "title": "Agentes de IA",
-        "description": "Crie agentes com nome, comportamento e modelo de IA, e ative quando estiverem prontos."
+        "title": "Atendentes de IA",
+        "description": "Crie atendentes com nome, comportamento e modelo de IA, e ative quando estiverem prontos."
       },
       "training": {
         "title": "Treinamento",
-        "description": "Ensine o agente com textos, perguntas e respostas e conteúdo do seu negócio."
+        "description": "Ensine o atendente com textos, perguntas e respostas e conteúdo do seu negócio."
       },
       "intentions": {
         "title": "Intenções",
-        "description": "Defina o que o agente deve fazer em cada situação da conversa."
+        "description": "Defina o que o atendente deve fazer em cada situação da conversa."
       },
       "functions": {
         "title": "Funções prontas",
@@ -46,7 +46,7 @@
       },
       "crm": {
         "title": "Ações no CRM",
-        "description": "O agente consulta e registra dados no Bitrix24 durante o atendimento."
+        "description": "O atendente consulta e registra dados no Bitrix24 durante o atendimento."
       },
       "handoff": {
         "title": "Transferência para humano",
@@ -58,7 +58,7 @@
       },
       "testChat": {
         "title": "Chat de teste",
-        "description": "Converse com o agente antes de colocá-lo para atender clientes de verdade."
+        "description": "Converse com o atendente antes de colocá-lo para atender clientes de verdade."
       },
       "credits": {
         "title": "Créditos por uso",
@@ -99,71 +99,71 @@
         }
       },
       "create": {
-        "label": "Criar o agente",
-        "intro": "Da lista de agentes ao primeiro agente criado.",
+        "label": "Criar o atendente",
+        "intro": "Da lista de atendentes ao primeiro atendente criado.",
         "steps": {
           "1": {
-            "title": "Comece um novo agente",
-            "text": "Abra o GPTThink no menu de aplicativos. Na lista de agentes, clique em Novo agente.",
-            "target": "Novo agente"
+            "title": "Comece um novo atendente",
+            "text": "Abra o GPTThink no menu de aplicativos. Na lista de atendentes, clique em Novo atendente.",
+            "target": "Novo atendente"
           },
           "2": {
             "title": "Escolha a função",
-            "text": "Cada agente tem uma função (Suporte, SDR, Agendamento…). Escolha a que combina com o seu atendimento e avance.",
+            "text": "Cada atendente tem uma função (Suporte, SDR, Agendamento…). Escolha a que combina com o seu atendimento e avance.",
             "target": "Avançar"
           },
           "3": {
             "title": "Confira e crie",
             "text": "Na prévia, veja o que será criado e confirme. Depois você ainda pode ajustar tudo.",
-            "target": "Criar agente"
+            "target": "Criar atendente"
           }
         }
       },
       "train": {
         "label": "Treinar",
-        "intro": "O que o agente sabe sobre o seu negócio.",
+        "intro": "O que o atendente sabe sobre o seu negócio.",
         "steps": {
           "1": {
             "title": "Abra os Treinamentos",
-            "text": "Dentro do agente, entre na aba Treinamentos.",
+            "text": "Dentro do atendente, entre na aba Treinamentos.",
             "target": "Treinamentos"
           },
           "2": {
-            "title": "Adicione o que o agente deve saber",
+            "title": "Adicione o que o atendente deve saber",
             "text": "Os itens da base vêm do formulário da função, e você também pode adicionar os seus. Treinar não consome créditos.",
             "target": "Adicionar treinamento"
           },
           "3": {
             "title": "Teste a conversa",
-            "text": "Com a base pronta, clique em Testar e converse com o agente antes de colocá-lo para atender.",
+            "text": "Com a base pronta, clique em Testar e converse com o atendente antes de colocá-lo para atender.",
             "target": "Testar"
           }
         }
       },
       "intentions": {
         "label": "Intenções e funções",
-        "intro": "Ações que o agente executa durante a conversa.",
+        "intro": "Ações que o atendente executa durante a conversa.",
         "steps": {
           "1": {
             "title": "Abra as Intenções",
-            "text": "As funções prontas já trazem intenções. Para ver e ajustar, entre na aba Intenções do agente.",
+            "text": "As funções prontas já trazem intenções. Para ver e ajustar, entre na aba Intenções do atendente.",
             "target": "Intenções"
           },
           "2": {
             "title": "Crie uma intenção",
-            "text": "Defina o nome, quando usar e o que o agente deve coletar do cliente. Clique em Nova intenção.",
+            "text": "Defina o nome, quando usar e o que o atendente deve coletar do cliente. Clique em Nova intenção.",
             "target": "Nova intenção"
           },
           "3": {
             "title": "Ative e acompanhe",
-            "text": "Mantenha a intenção ativa para o agente usá-la e consulte o Histórico para ver quando ela foi usada.",
+            "text": "Mantenha a intenção ativa para o atendente usá-la e consulte o Histórico para ver quando ela foi usada.",
             "target": "Ativar"
           }
         }
       },
       "channel": {
         "label": "Canal aberto",
-        "intro": "Coloque o agente para atender no Bitrix24.",
+        "intro": "Coloque o atendente para atender no Bitrix24.",
         "steps": {
           "1": {
             "title": "Abra os Canais abertos",
@@ -171,13 +171,13 @@
             "target": "Canais abertos"
           },
           "2": {
-            "title": "Escolha o agente",
-            "text": "Nas configurações do canal, em Chatbot, selecione o agente do GPTThink.",
+            "title": "Escolha o atendente",
+            "text": "Nas configurações do canal, em Chatbot, selecione o atendente do GPTThink.",
             "target": "Chatbot"
           },
           "3": {
             "title": "Salve e pronto",
-            "text": "Salve o canal. As próximas conversas dele passam a ser atendidas pelo agente.",
+            "text": "Salve o canal. As próximas conversas dele passam a ser atendidas pelo atendente.",
             "target": "Salvar"
           }
         }
@@ -193,12 +193,12 @@
           },
           "2": {
             "title": "Ative o teste grátis",
-            "text": "Quando houver teste grátis disponível, ative por aqui para o agente começar a atender.",
+            "text": "Quando houver teste grátis disponível, ative por aqui para o atendente começar a atender.",
             "target": "Ativar teste grátis"
           },
           "3": {
             "title": "Acompanhe o saldo",
-            "text": "Veja o total disponível e o consumo dos seus agentes. Você recebe avisos antes de os créditos acabarem.",
+            "text": "Veja o total disponível e o consumo dos seus atendentes. Você recebe avisos antes de os créditos acabarem.",
             "target": "Total disponível"
           }
         }
@@ -207,26 +207,26 @@
   },
   "faq": {
     "title": "Dúvidas frequentes",
-    "q1": "Preciso saber programar para criar um agente?",
-    "a1": "Não. Você cria o agente, descreve o comportamento e o treina pelo próprio aplicativo, dentro do Bitrix24.",
-    "q2": "Em quais canais o agente atende?",
-    "a2": "Nos canais abertos do Bitrix24 que você conectar ao agente.",
-    "q3": "O agente consegue usar os dados do meu CRM?",
+    "q1": "Preciso saber programar para criar um atendente?",
+    "a1": "Não. Você cria o atendente, descreve o comportamento e o treina pelo próprio aplicativo, dentro do Bitrix24.",
+    "q2": "Em quais canais o atendente atende?",
+    "a2": "Nos canais abertos do Bitrix24 que você conectar ao atendente.",
+    "q3": "O atendente consegue usar os dados do meu CRM?",
     "a3": "Sim. Ele pode consultar e registrar informações no Bitrix24 durante o atendimento, de acordo com as ações que você habilitar.",
-    "q4": "Posso testar o agente antes de colocá-lo para atender?",
-    "a4": "Sim. O chat de teste permite conversar com o agente antes de ativá-lo no canal.",
+    "q4": "Posso testar o atendente antes de colocá-lo para atender?",
+    "a4": "Sim. O chat de teste permite conversar com o atendente antes de ativá-lo no canal.",
     "q5": "O que acontece quando os créditos acabam?",
     "a5": "O consumo é acompanhado dentro do app, e você recebe avisos antes de o saldo acabar. Veja o seu saldo na área de plano.",
     "q6": "Minha equipe consegue assumir uma conversa?",
     "a6": "Sim. Você define quando a conversa passa para uma pessoa da sua equipe, e o histórico continua no canal."
   },
   "cta": {
-    "title": "Leve agentes de IA para dentro do seu Bitrix24",
-    "text": "Instale pelo Market do Bitrix24 e siga os primeiros passos para colocar o seu agente para atender.",
+    "title": "Leve atendentes de IA para dentro do seu Bitrix24",
+    "text": "Instale pelo Market do Bitrix24 e siga os primeiros passos para colocar o seu atendente para atender.",
     "button": "Instalar no Bitrix24"
   },
   "footer": {
-    "text": "Agentes de IA para Bitrix24 · © 2026"
+    "text": "Atendentes de IA para Bitrix24 · © 2026"
   },
   "screens": {
     "market": {
@@ -263,7 +263,7 @@
     },
     "plan": {
       "trialTitle": "Teste grátis",
-      "trialText": "Ative o teste para o agente começar a atender."
+      "trialText": "Ative o teste para o atendente começar a atender."
     }
   }
 }

@@ -597,6 +597,6 @@ describe('problemas com categoria e gravidade', () => {
         onReview={() => undefined}
       />,
     );
-    expect(screen.getByText('1 item atrapalha o agente e 2 têm melhorias.')).toBeTruthy();
+    expect(screen.getByText('1 item atrapalha o atendente e 2 têm melhorias.')).toBeTruthy();
   });
 });

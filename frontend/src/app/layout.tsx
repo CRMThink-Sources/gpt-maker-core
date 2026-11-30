@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'GPT Think AI para Bitrix24',
-  description: 'Agentes de IA do GPTMaker integrados ao Bitrix24',
+  description: 'Atendentes de IA do GPTMaker integrados ao Bitrix24',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

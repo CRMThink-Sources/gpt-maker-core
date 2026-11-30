@@ -88,7 +88,7 @@ describe('useErrorMessage', () => {
       </I18nProvider>,
     );
     expect((await screen.findByTestId('erro')).textContent).toBe(
-      'Another agent is being created; wait and try again',
+      'Another assistant is being created; wait and try again',
     );
   });
 

@@ -2,18 +2,18 @@
   "title": "Calendar",
   "configured": "Configured",
   "notConfigured": "Not configured",
-  "intro": "With the calendar configured, the agent checks free slots in the Bitrix24 Calendar, books appointments for the customer and tells them what they already have scheduled. Slots follow the agent's business hours; without them, Monday to Friday, 9:00 AM to 6:00 PM (Brasília time) applies.",
+  "intro": "With the calendar configured, the assistant checks free slots in the Bitrix24 Calendar, books appointments for the customer and tells them what they already have scheduled. Slots follow the assistant's business hours; without them, Monday to Friday, 9:00 AM to 6:00 PM (Brasília time) applies.",
   "edit": "Edit calendar",
   "configure": "Configure calendar",
-  "scopeMissing": "Bitrix24 denied access to the Calendar. A portal administrator needs to reauthorize the app with the Calendar permission (reinstall the app) so the agent can use the calendar.",
-  "crmRequired": "The calendar only works with this agent's CRM access turned on. Turn it on in \"CRM access\" below.",
+  "scopeMissing": "Bitrix24 denied access to the Calendar. A portal administrator needs to reauthorize the app with the Calendar permission (reinstall the app) so the assistant can use the calendar.",
+  "crmRequired": "The calendar only works with this assistant's CRM access turned on. Turn it on in \"CRM access\" below.",
   "staleLoadError": "{error} What appears below may be outdated.",
-  "outOfSync": "The agent was not found in GPTMaker. Until this is resolved, the calendar cannot be changed.",
+  "outOfSync": "The assistant was not found in GPTMaker. Until this is resolved, the calendar cannot be changed.",
   "loading": "Loading the calendar…",
   "removing": "Removing the calendar…",
   "retry": "Try again",
   "ownerLabel": "Calendar of:",
-  "empty": "The agent does not offer or book appointments yet.",
+  "empty": "The assistant does not offer or book appointments yet.",
   "modes": {
     "FIXED_USER": "Fixed user",
     "CLIENT_OWNER": "Customer's owner in the CRM",
@@ -22,7 +22,7 @@
   "modeHints": {
     "FIXED_USER": "Appointments go on the calendar of a Bitrix24 user.",
     "CLIENT_OWNER": "Appointments go on the calendar of whoever owns the conversation's customer in the CRM.",
-    "USER_LIST": "The agent offers the free slots of any of the users and books with the first one on the list who is free."
+    "USER_LIST": "The assistant offers the free slots of any of the users and books with the first one on the list who is free."
   },
   "modeLegend": "Whose calendar it is",
   "attendant": "Who attends",
@@ -30,7 +30,7 @@
   "slotLabel": "Appointment duration (minutes)",
   "slotHint": "From {min} to {max}, in steps of {step}.",
   "noticeLabel": "Minimum notice (minutes)",
-  "noticeHint": "From {min} to {max}. The agent does not offer slots sooner than this.",
+  "noticeHint": "From {min} to {max}. The assistant does not offer slots sooner than this.",
   "daysLabel": "Look for slots up to (days ahead)",
   "daysHint": "From {min} to {max} days.",
   "save": "Save calendar",
@@ -38,8 +38,8 @@
   "remove": "Remove calendar",
   "confirmTitle": "Remove the calendar?",
   "confirmRemove": "Remove",
-  "confirmBody": "The agent stops offering and booking appointments. Appointments already booked in Bitrix24 stay on the calendar. You can configure the calendar again whenever you want.",
-  "loadError": "Could not load the agent's calendar.",
+  "confirmBody": "The assistant stops offering and booking appointments. Appointments already booked in Bitrix24 stay on the calendar. You can configure the calendar again whenever you want.",
+  "loadError": "Could not load the assistant's calendar.",
   "saveError": "Could not save the calendar. Try again.",
   "removeError": "Could not remove the calendar. Try again.",
   "fillNumbers": "Fill in the duration, the notice and the window with numbers.",
@@ -71,8 +71,8 @@
   },
   "errors": {
     "VALIDATION_ERROR": "Some fields are invalid. Review them and try again.",
-    "AGENT_NOT_FOUND": "Agent not found.",
-    "CALENDAR_CRM_REQUIRED": "Turn on this agent's CRM access to configure the calendar.",
+    "AGENT_NOT_FOUND": "Assistant not found.",
+    "CALENDAR_CRM_REQUIRED": "Turn on this assistant's CRM access to configure the calendar.",
     "CALENDAR_USER_INVALID": "Some users do not exist in Bitrix24 or are inactive. Choose other users.",
     "CALENDAR_PORTAL_UNAVAILABLE": "Bitrix24 did not respond. Wait a moment and try again."
   }
