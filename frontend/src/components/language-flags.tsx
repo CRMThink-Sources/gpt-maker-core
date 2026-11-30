@@ -1,36 +1,14 @@
 'use client';
 
-import type { ReactNode } from 'react';
 import { LOCALES, isLocale, type Locale } from '@gptmaker/contracts';
 import { LOCALE_LABELS } from '@/i18n/config';
 import { useLocale, useT } from '@/i18n';
 
-/** Bandeiras redondas (SVG inline, sem requisição extra dentro do iframe do Bitrix). */
-const FLAGS: Record<Locale, ReactNode> = {
-  'pt-BR': (
-    <>
-      <rect width="24" height="24" fill="#009C3B" />
-      <path d="M12 4.5 21.5 12 12 19.5 2.5 12Z" fill="#FFDF00" />
-      <circle cx="12" cy="12" r="4.2" fill="#002776" />
-    </>
-  ),
-  en: (
-    <>
-      <rect width="24" height="24" fill="#fff" />
-      <path
-        d="M0 1.8h24M0 5.5h24M0 9.2h24M0 12.9h24M0 16.6h24M0 20.3h24"
-        stroke="#B22234"
-        strokeWidth="1.85"
-      />
-      <rect width="11" height="12.9" fill="#3C3B6E" />
-    </>
-  ),
-  es: (
-    <>
-      <rect width="24" height="24" fill="#AA151B" />
-      <rect y="6" width="24" height="12" fill="#F1BF00" />
-    </>
-  ),
+/** Arquivos em `public/flags` (proporção 4:3), um por idioma. */
+const FLAG_FILES: Record<Locale, string> = {
+  'pt-BR': '/flags/br.svg',
+  en: '/flags/us.svg',
+  es: '/flags/es.svg',
 };
 
 /**
@@ -56,13 +34,12 @@ export function LanguageFlags({ onChange }: { onChange?: (locale: Locale) => voi
               setLocale(value);
               onChange?.(value);
             }}
-            className={`size-6 overflow-hidden rounded-full ring-offset-1 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
-              active ? 'ring-2 ring-brand-600' : 'opacity-60 ring-1 ring-zinc-200 hover:opacity-100'
+            className={`h-4 w-[22px] overflow-hidden rounded transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+              active ? 'ring-2 ring-brand-600 ring-offset-1' : 'opacity-60 hover:opacity-100'
             }`}
           >
-            <svg viewBox="0 0 24 24" className="size-full" aria-hidden="true">
-              {FLAGS[value]}
-            </svg>
+            {/* eslint-disable-next-line @next/next/no-img-element -- SVG estático pequeno, sem otimização */}
+            <img src={FLAG_FILES[value]} alt="" className="size-full object-cover" />
           </button>
         );
       })}
