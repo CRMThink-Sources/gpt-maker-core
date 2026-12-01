@@ -1,20 +1,20 @@
 {
   "bar": {
     "title": "Canal de atención",
-    "loading": "Verificando dónde atiende el agente…",
+    "loading": "Verificando dónde atiende el asistente de IA…",
     "attending": "Atendiendo en el canal {name}",
     "attendingMany": "Atendiendo en {count} canales",
-    "none": "Sin canal: este agente aún no responde a clientes",
+    "none": "Sin canal: este asistente de IA aún no responde a clientes",
     "noneHint": "Elija el canal de Bitrix24 en el que conversará con sus clientes.",
     "noneReadOnly": "Pida a quien administra la app que lo ponga en un canal.",
-    "inactiveHint": "Active el agente para ponerlo a atender.",
+    "inactiveHint": "Active el asistente de IA para ponerlo a atender.",
     "attach": "Poner a atender",
     "manage": "Gestionar canales",
     "retry": "Intentar de nuevo",
     "unavailable": {
       "BITRIX_UNAVAILABLE": "No pudimos consultar Bitrix24 ahora.",
       "NO_PERMISSION": "Su usuario no puede ver los canales de Bitrix24. Pida ayuda a un administrador.",
-      "BOT_NOT_READY": "Estamos preparando el agente en Bitrix24. Intente de nuevo en unos instantes."
+      "BOT_NOT_READY": "Estamos preparando el asistente de IA en Bitrix24. Intente de nuevo en unos instantes."
     }
   },
   "dialog": {
@@ -22,7 +22,7 @@
     "manageTitle": "Canales de {agent}",
     "stepPick": "Elija el canal",
     "stepConfirm": "Confirme",
-    "pickIntro": "¿En qué canal de Bitrix24 conversará el agente con sus clientes?",
+    "pickIntro": "¿En qué canal de Bitrix24 conversará el asistente de IA con sus clientes?",
     "attendingNow": "Atendiendo ahora",
     "addAnother": "Poner en otro canal",
     "loading": "Buscando los canales de su Bitrix24…",
@@ -32,8 +32,8 @@
     "inactive": "Inactivo",
     "inactiveHint": "Active el canal en Bitrix24 para usarlo.",
     "current": {
-      "none": "Sin agente de IA",
-      "this": "Este agente ya atiende aquí",
+      "none": "Sin asistente de IA",
+      "this": "Este asistente de IA ya atiende aquí",
       "otherAgent": "Hoy lo atiende {name}",
       "external": "Hoy lo atiende otro chatbot"
     },
@@ -47,7 +47,7 @@
     "close": "Cerrar",
     "confirmSummary": "Las próximas conversaciones del canal {channel} pasarán a ser atendidas por {agent}. La cola, el horario y el CRM del canal no cambian.",
     "replaceOtherAgent": "Atención: hoy este canal lo atiende {name}. Dejará de atender aquí.",
-    "replaceExternal": "Atención: hoy este canal usa otro chatbot. Será reemplazado por este agente.",
+    "replaceExternal": "Atención: hoy este canal usa otro chatbot. Será reemplazado por este asistente de IA.",
     "submit": "Poner a atender",
     "submitting": "Aplicando…",
     "detach": "Desactivar",
@@ -58,21 +58,21 @@
     "attachedOk": "¡Listo! {agent} ahora atiende en el canal {channel}.",
     "detachedOk": "{agent} dejó de atender en el canal {channel}.",
     "manualPath": "Ruta manual en Bitrix24: Contact Center → Canales abiertos → su canal → Chatbot → elija {agent}.",
-    "attachError": "No fue posible poner el agente en el canal.",
-    "detachError": "No fue posible desactivar el agente en el canal."
+    "attachError": "No fue posible poner el asistente de IA en el canal.",
+    "detachError": "No fue posible desactivar el asistente de IA en el canal."
   },
   "list": {
     "attending": "Atendiendo",
     "none": "Sin canal"
   },
   "errors": {
-    "CHANNEL_HAS_OTHER_BOT": "Ese canal ya lo atiende otro agente. Elija de nuevo para confirmar el reemplazo.",
+    "CHANNEL_HAS_OTHER_BOT": "Ese canal ya lo atiende otro asistente de IA. Elija de nuevo para confirmar el reemplazo.",
     "CHANNEL_NO_PERMISSION": "Su usuario no puede cambiar canales en Bitrix24. Pida ayuda a un administrador o use la ruta manual.",
-    "CHANNEL_BOT_NOT_READY": "Aún estamos preparando el agente en Bitrix24. Intente de nuevo en unos instantes.",
-    "CHANNEL_AGENT_INACTIVE": "Active el agente antes de ponerlo a atender en un canal.",
+    "CHANNEL_BOT_NOT_READY": "Aún estamos preparando el asistente de IA en Bitrix24. Intente de nuevo en unos instantes.",
+    "CHANNEL_AGENT_INACTIVE": "Active el asistente de IA antes de ponerlo a atender en un canal.",
     "CHANNEL_NOT_FOUND": "Ese canal ya no existe en Bitrix24. Actualice la lista y elija otro.",
     "CHANNEL_NOT_CONFIRMED": "No pudimos confirmar el cambio en el canal. Revise Bitrix24 o use la ruta manual.",
     "CHANNEL_UNAVAILABLE": "No pudimos comunicarnos con Bitrix24 ahora. Intente de nuevo en unos instantes.",
-    "CHANNEL_NOT_ATTACHED": "Ese agente no está atendiendo en ese canal. Actualice la pantalla."
+    "CHANNEL_NOT_ATTACHED": "Ese asistente de IA no está atendiendo en ese canal. Actualice la pantalla."
   }
 }
