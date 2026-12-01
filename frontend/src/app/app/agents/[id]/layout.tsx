@@ -10,6 +10,7 @@ import { useErrorMessage, useFormat, useT } from '@/i18n';
 import { agentStatus, agentTypeLabel, errorMessage } from '@/lib/agents';
 import { useAppSession } from '../../session-provider';
 import { AgentContext } from './agent-context';
+import { ChannelBar } from './channel-bar';
 import { TestChatModal } from './test-chat-modal';
 
 /** Cabeçalho e abas do agente; as páginas recebem o agente já carregado pelo contexto. */
@@ -131,6 +132,7 @@ export default function AgentLayout({ params, children }: LayoutProps<'/app/agen
           {t('layout.outOfSync')}
         </Alert>
       )}
+      <ChannelBar />
       {children}
       {testing && canTest && <TestChatModal onClose={() => setTesting(false)} />}
     </AgentContext.Provider>

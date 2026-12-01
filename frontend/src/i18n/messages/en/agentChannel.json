@@ -1,0 +1,78 @@
+{
+  "bar": {
+    "title": "Service channel",
+    "loading": "Checking where the agent is working…",
+    "attending": "Answering in the {name} channel",
+    "attendingMany": "Answering in {count} channels",
+    "none": "No channel: this agent doesn't answer customers yet",
+    "noneHint": "Choose the Bitrix24 channel where it will talk to your customers.",
+    "noneReadOnly": "Ask whoever administers the app to put it in a channel.",
+    "inactiveHint": "Activate the agent to put it to work.",
+    "attach": "Put to work",
+    "manage": "Manage channels",
+    "retry": "Try again",
+    "unavailable": {
+      "BITRIX_UNAVAILABLE": "We couldn't check Bitrix24 right now.",
+      "NO_PERMISSION": "Your user can't see Bitrix24 channels. Ask an administrator.",
+      "BOT_NOT_READY": "We're setting the agent up in Bitrix24. Try again in a moment."
+    }
+  },
+  "dialog": {
+    "title": "Put {agent} to work",
+    "manageTitle": "{agent}'s channels",
+    "stepPick": "Choose the channel",
+    "stepConfirm": "Confirm",
+    "pickIntro": "In which Bitrix24 channel will the agent talk to your customers?",
+    "attendingNow": "Answering now",
+    "addAnother": "Add to another channel",
+    "loading": "Fetching your Bitrix24 channels…",
+    "loadError": "Couldn't fetch the channels.",
+    "channelsList": "Bitrix24 channels",
+    "active": "Active",
+    "inactive": "Inactive",
+    "inactiveHint": "Activate the channel in Bitrix24 to use it.",
+    "current": {
+      "none": "No AI agent",
+      "this": "This agent already answers here",
+      "otherAgent": "Currently answered by {name}",
+      "external": "Currently answered by another chatbot"
+    },
+    "empty": {
+      "title": "You don't have any open channels yet",
+      "body": "Create a channel in Bitrix24 (Contact Center → Open channels) and come back to choose it.",
+      "refresh": "Refresh list"
+    },
+    "continue": "Continue",
+    "back": "Back",
+    "close": "Close",
+    "confirmSummary": "The next conversations in the {channel} channel will be answered by {agent}. The channel's queue, hours and CRM settings don't change.",
+    "replaceOtherAgent": "Heads up: this channel is currently answered by {name}. It will stop answering here.",
+    "replaceExternal": "Heads up: this channel currently uses another chatbot. It will be replaced by this agent.",
+    "submit": "Put to work",
+    "submitting": "Applying…",
+    "detach": "Turn off",
+    "detachTitle": "Turn off in the {channel} channel?",
+    "detachBody": "The next conversations in the channel will no longer be answered by the AI and will go to the agents' queue. Ongoing conversations stay as they are in Bitrix24.",
+    "detachSubmit": "Turn off in channel",
+    "detaching": "Turning off…",
+    "attachedOk": "Done! {agent} now answers in the {channel} channel.",
+    "detachedOk": "{agent} no longer answers in the {channel} channel.",
+    "manualPath": "Manual path in Bitrix24: Contact Center → Open channels → your channel → Chatbot → choose {agent}.",
+    "attachError": "Couldn't put the agent in the channel.",
+    "detachError": "Couldn't turn the agent off in the channel."
+  },
+  "list": {
+    "attending": "Answering",
+    "none": "No channel"
+  },
+  "errors": {
+    "CHANNEL_HAS_OTHER_BOT": "This channel is already answered by another agent. Choose again to confirm the replacement.",
+    "CHANNEL_NO_PERMISSION": "Your user can't change channels in Bitrix24. Ask an administrator or use the manual path.",
+    "CHANNEL_BOT_NOT_READY": "We're still setting the agent up in Bitrix24. Try again in a moment.",
+    "CHANNEL_AGENT_INACTIVE": "Activate the agent before putting it to work in a channel.",
+    "CHANNEL_NOT_FOUND": "This channel no longer exists in Bitrix24. Refresh the list and choose another.",
+    "CHANNEL_NOT_CONFIRMED": "We couldn't confirm the change in the channel. Check Bitrix24 or use the manual path.",
+    "CHANNEL_UNAVAILABLE": "We couldn't reach Bitrix24 right now. Try again in a moment.",
+    "CHANNEL_NOT_ATTACHED": "This agent isn't answering in that channel. Refresh the screen."
+  }
+}

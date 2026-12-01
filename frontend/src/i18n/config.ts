@@ -5,6 +5,7 @@ import ptBR_shell from './messages/pt-BR/shell.json';
 import ptBR_session from './messages/pt-BR/session.json';
 import ptBR_agentForm from './messages/pt-BR/agentForm.json';
 import ptBR_agentDetail from './messages/pt-BR/agentDetail.json';
+import ptBR_agentChannel from './messages/pt-BR/agentChannel.json';
 import ptBR_agentFunction from './messages/pt-BR/agentFunction.json';
 import ptBR_intentions from './messages/pt-BR/intentions.json';
 import ptBR_trainings from './messages/pt-BR/trainings.json';
@@ -27,6 +28,7 @@ import en_shell from './messages/en/shell.json';
 import en_session from './messages/en/session.json';
 import en_agentForm from './messages/en/agentForm.json';
 import en_agentDetail from './messages/en/agentDetail.json';
+import en_agentChannel from './messages/en/agentChannel.json';
 import en_agentFunction from './messages/en/agentFunction.json';
 import en_intentions from './messages/en/intentions.json';
 import en_trainings from './messages/en/trainings.json';
@@ -49,6 +51,7 @@ import es_shell from './messages/es/shell.json';
 import es_session from './messages/es/session.json';
 import es_agentForm from './messages/es/agentForm.json';
 import es_agentDetail from './messages/es/agentDetail.json';
+import es_agentChannel from './messages/es/agentChannel.json';
 import es_agentFunction from './messages/es/agentFunction.json';
 import es_intentions from './messages/es/intentions.json';
 import es_trainings from './messages/es/trainings.json';
@@ -74,6 +77,7 @@ const ptBR = {
   session: ptBR_session,
   agentForm: ptBR_agentForm,
   agentDetail: ptBR_agentDetail,
+  agentChannel: ptBR_agentChannel,
   agentFunction: ptBR_agentFunction,
   intentions: ptBR_intentions,
   trainings: ptBR_trainings,
@@ -99,6 +103,7 @@ const en = {
   session: en_session,
   agentForm: en_agentForm,
   agentDetail: en_agentDetail,
+  agentChannel: en_agentChannel,
   agentFunction: en_agentFunction,
   intentions: en_intentions,
   trainings: en_trainings,
@@ -124,6 +129,7 @@ const es = {
   session: es_session,
   agentForm: es_agentForm,
   agentDetail: es_agentDetail,
+  agentChannel: es_agentChannel,
   agentFunction: es_agentFunction,
   intentions: es_intentions,
   trainings: es_trainings,

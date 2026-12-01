@@ -1,0 +1,78 @@
+{
+  "bar": {
+    "title": "Canal de atendimento",
+    "loading": "Verificando onde o agente atende…",
+    "attending": "Atendendo no canal {name}",
+    "attendingMany": "Atendendo em {count} canais",
+    "none": "Sem canal: este agente ainda não responde clientes",
+    "noneHint": "Escolha o canal do Bitrix24 em que ele vai conversar com seus clientes.",
+    "noneReadOnly": "Peça a quem administra o app para colocá-lo em um canal.",
+    "inactiveHint": "Ative o agente para colocá-lo para atender.",
+    "attach": "Colocar para atender",
+    "manage": "Gerenciar canais",
+    "retry": "Tentar de novo",
+    "unavailable": {
+      "BITRIX_UNAVAILABLE": "Não conseguimos consultar o Bitrix24 agora.",
+      "NO_PERMISSION": "Seu usuário não pode ver os canais do Bitrix24. Peça a um administrador.",
+      "BOT_NOT_READY": "Estamos preparando o agente no Bitrix24. Tente de novo em instantes."
+    }
+  },
+  "dialog": {
+    "title": "Colocar {agent} para atender",
+    "manageTitle": "Canais de {agent}",
+    "stepPick": "Escolha o canal",
+    "stepConfirm": "Confirme",
+    "pickIntro": "Em qual canal do Bitrix24 o agente vai conversar com seus clientes?",
+    "attendingNow": "Atendendo agora",
+    "addAnother": "Colocar em outro canal",
+    "loading": "Buscando os canais do seu Bitrix24…",
+    "loadError": "Não foi possível buscar os canais.",
+    "channelsList": "Canais do Bitrix24",
+    "active": "Ativo",
+    "inactive": "Inativo",
+    "inactiveHint": "Ative o canal no Bitrix24 para usá-lo.",
+    "current": {
+      "none": "Sem atendente de IA",
+      "this": "Este agente já atende aqui",
+      "otherAgent": "Hoje atendido por {name}",
+      "external": "Hoje atendido por outro chatbot"
+    },
+    "empty": {
+      "title": "Você ainda não tem canais abertos",
+      "body": "Crie um canal no Bitrix24 (Contact Center → Canais abertos) e volte aqui para escolhê-lo.",
+      "refresh": "Atualizar lista"
+    },
+    "continue": "Continuar",
+    "back": "Voltar",
+    "close": "Fechar",
+    "confirmSummary": "As próximas conversas do canal {channel} passam a ser atendidas por {agent}. A fila, o horário e o CRM do canal não mudam.",
+    "replaceOtherAgent": "Atenção: hoje este canal é atendido por {name}. Ele deixa de atender aqui.",
+    "replaceExternal": "Atenção: hoje este canal usa outro chatbot. Ele será substituído por este agente.",
+    "submit": "Colocar para atender",
+    "submitting": "Aplicando…",
+    "detach": "Desligar",
+    "detachTitle": "Desligar do canal {channel}?",
+    "detachBody": "As próximas conversas do canal deixam de ser atendidas pela IA e vão para a fila de atendentes. Conversas em andamento seguem como estão no Bitrix24.",
+    "detachSubmit": "Desligar do canal",
+    "detaching": "Desligando…",
+    "attachedOk": "Pronto! {agent} agora atende no canal {channel}.",
+    "detachedOk": "{agent} deixou de atender no canal {channel}.",
+    "manualPath": "Caminho manual no Bitrix24: Contact Center → Canais abertos → seu canal → Chatbot → escolha {agent}.",
+    "attachError": "Não foi possível colocar o agente no canal.",
+    "detachError": "Não foi possível desligar o agente do canal."
+  },
+  "list": {
+    "attending": "Atendendo",
+    "none": "Sem canal"
+  },
+  "errors": {
+    "CHANNEL_HAS_OTHER_BOT": "Esse canal já é atendido por outro agente. Escolha de novo para confirmar a troca.",
+    "CHANNEL_NO_PERMISSION": "Seu usuário não pode alterar canais no Bitrix24. Peça a um administrador ou use o caminho manual.",
+    "CHANNEL_BOT_NOT_READY": "Ainda estamos preparando o agente no Bitrix24. Tente de novo em instantes.",
+    "CHANNEL_AGENT_INACTIVE": "Ative o agente antes de colocá-lo para atender num canal.",
+    "CHANNEL_NOT_FOUND": "Esse canal não existe mais no Bitrix24. Atualize a lista e escolha outro.",
+    "CHANNEL_NOT_CONFIRMED": "Não conseguimos confirmar a alteração no canal. Confira no Bitrix24 ou use o caminho manual.",
+    "CHANNEL_UNAVAILABLE": "Não conseguimos falar com o Bitrix24 agora. Tente de novo em instantes.",
+    "CHANNEL_NOT_ATTACHED": "Esse agente não está atendendo nesse canal. Atualize a tela."
+  }
+}
