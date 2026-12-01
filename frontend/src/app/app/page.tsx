@@ -1,6 +1,6 @@
 'use client';
 
-import type { AgentView, TrialStatusView } from '@gptmaker/contracts';
+import type { AgentChannelStatusMap, AgentView, TrialStatusView } from '@gptmaker/contracts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -17,6 +17,7 @@ import {
 } from '@/components/ui';
 import { agentStatus, agentTypeLabel, credits, errorMessage, inactiveBySystem } from '@/lib/agents';
 import { useErrorMessage, useT } from '@/i18n';
+import { getChannelStatusMap } from '@/lib/agent-channel';
 import { CreateAgentWizard } from './agents/create-agent-wizard';
 import { useAppSession } from './session-provider';
 
@@ -35,10 +36,13 @@ export default function AgentsPage() {
   const { session, api } = useAppSession();
   const t = useT('home');
   const tAgent = useT('agentDetail');
+  const tChannel = useT('agentChannel');
   const errorText = useErrorMessage('home');
   const [agents, setAgents] = useState<AgentView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Selo "Atendendo / Sem canal"; falha aqui só esconde o selo (a lista segue normal).
+  const [channels, setChannels] = useState<AgentChannelStatusMap>({});
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const router = useRouter();
   // `?novo=1` (link direto ou /app/agents/new) abre a criação.
@@ -66,6 +70,16 @@ export default function AgentsPage() {
     // Trocar o idioma não deve refazer a consulta; só o texto de erro usa `t`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchAgents]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getChannelStatusMap(api)
+      .then((map) => !cancelled && setChannels(map))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
 
   // Oferta do teste grátis (spec payments-integration); falha aqui só esconde o aviso.
   const [trialAvailable, setTrialAvailable] = useState(false);
@@ -185,6 +199,12 @@ export default function AgentsPage() {
                             {agent.name}
                           </Link>
                           <Badge tone={status.tone}>{status.label}</Badge>
+                          {agent.status === 'ACTIVE' && channels[agent.id] === 'attending' && (
+                            <Badge tone="green">{tChannel('list.attending')}</Badge>
+                          )}
+                          {agent.status === 'ACTIVE' && channels[agent.id] === 'none' && (
+                            <Badge tone="amber">{tChannel('list.none')}</Badge>
+                          )}
                         </div>
                         <p className="mt-0.5 text-xs text-zinc-500">
                           {agentTypeLabel(agent.type, tAgent)} · {agent.model.displayName} ·{' '}

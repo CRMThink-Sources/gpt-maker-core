@@ -97,10 +97,19 @@ Gatilho é disparado por um evento; intenção é usada quando o agente decide, 
 
 ## Colocar o agente para atender
 
-1. No Bitrix24, abra o **Contact Center** e entre em **Canais abertos**.
+Pelo próprio app, sem sair dele:
+
+1. Abra o agente. No topo, a faixa **Canal de atendimento** mostra se ele já atende (**Atendendo no canal X**) ou não (**Sem canal**).
+2. Clique em **Colocar para atender** e escolha o canal do Bitrix24 em que ele vai conversar. O agente precisa estar **Ativo**.
+3. Confirme. As próximas conversas do canal passam a ser atendidas pelo agente; a fila, o horário e o CRM do canal não mudam. Se o canal já tinha outro agente ou chatbot, o app avisa quem será substituído antes de você confirmar.
+4. Para parar, abra **Gerenciar canais** na mesma faixa e clique em **Desligar**: as próximas conversas voltam para a fila de atendentes.
+
+Se o app avisar que seu usuário não pode alterar canais, ou o portal não tem nenhum canal, faça pelo Bitrix24:
+
+1. Abra o **Contact Center** e entre em **Canais abertos** (para criar um canal, é por aqui).
 2. Abra o canal que vai usar.
 3. Nas configurações do canal, em **Chatbot**, selecione o agente.
-4. Salve. As próximas conversas do canal passam a ser atendidas pelo agente.
+4. Salve.
 
 Se o agente não responder, confira: o agente está **Ativo**; ele está selecionado no canal; há saldo de créditos; a mensagem chegou dentro do horário de funcionamento; nenhum atendente está atendendo a conversa.
 

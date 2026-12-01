@@ -1,4 +1,5 @@
 export * from './admin';
+export * from './agent-channel';
 export * from './agent-conversations';
 export * from './agent-hallucination';
 export * from './agent-tests';
