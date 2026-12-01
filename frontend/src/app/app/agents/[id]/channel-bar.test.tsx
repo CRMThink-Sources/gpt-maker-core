@@ -100,7 +100,9 @@ describe('faixa Canal de atendimento: estado', () => {
     agentStatus = 'INACTIVE';
     api.mockResolvedValueOnce(none);
     render(<ChannelBar />);
-    expect(await screen.findByText('Ative o atendente de IA para colocá-lo para atender.')).toBeTruthy();
+    expect(
+      await screen.findByText('Ative o atendente de IA para colocá-lo para atender.'),
+    ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Colocar para atender' })).toBeNull();
   });
 });
@@ -265,7 +267,9 @@ describe('desligar', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Desligar do canal' }));
 
     expect(await screen.findByText('Ana deixou de atender no canal WhatsApp Vendas.')).toBeTruthy();
-    expect(screen.getByText(/Sem canal: este atendente de IA ainda não responde clientes/)).toBeTruthy();
+    expect(
+      screen.getByText(/Sem canal: este atendente de IA ainda não responde clientes/),
+    ).toBeTruthy();
     expect(api).toHaveBeenLastCalledWith('/app/agents/ag1/channel/7', { method: 'DELETE' });
   });
 
