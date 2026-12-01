@@ -13,6 +13,11 @@ export default tseslint.config(
       'openspec/**',
       'openspec-crmthink-platform/**',
       'backend/drizzle/**',
+      // Skills, rascunhos e worktrees de apoio ao desenvolvimento, não são código do produto.
+      '.agents/**',
+      '.claude/**',
+      '.logo-draft/**',
+      '.superpowers/**',
       '**/*.config.*js',
       'backend/.dependency-cruiser.cjs',
     ],
@@ -21,7 +26,10 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     rules: {
-      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
       '@typescript-eslint/consistent-type-imports': 'off',
     },
   },
