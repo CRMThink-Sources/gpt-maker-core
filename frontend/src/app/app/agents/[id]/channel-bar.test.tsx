@@ -49,7 +49,7 @@ describe('faixa Canal de atendimento: estado', () => {
     api.mockResolvedValueOnce(none);
     render(<ChannelBar />);
     expect(
-      await screen.findByText(/Sem canal: este agente ainda não responde clientes/),
+      await screen.findByText(/Sem canal: este atendente de IA ainda não responde clientes/),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Colocar para atender' })).toBeTruthy();
   });
@@ -100,7 +100,9 @@ describe('faixa Canal de atendimento: estado', () => {
     agentStatus = 'INACTIVE';
     api.mockResolvedValueOnce(none);
     render(<ChannelBar />);
-    expect(await screen.findByText('Ative o agente para colocá-lo para atender.')).toBeTruthy();
+    expect(
+      await screen.findByText('Ative o atendente de IA para colocá-lo para atender.'),
+    ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Colocar para atender' })).toBeNull();
   });
 });
@@ -225,7 +227,7 @@ describe('colocar para atender', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Colocar para atender' }));
 
     expect(await within(dialog).findByText(/Hoje atendido por outro chatbot/)).toBeTruthy();
-    expect(within(dialog).getByText(/já é atendido por outro agente/)).toBeTruthy();
+    expect(within(dialog).getByText(/já é atendido por outro atendente de IA/)).toBeTruthy();
   });
 
   it('erro ao buscar canais oferece tentar de novo', async () => {
@@ -265,7 +267,9 @@ describe('desligar', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Desligar do canal' }));
 
     expect(await screen.findByText('Ana deixou de atender no canal WhatsApp Vendas.')).toBeTruthy();
-    expect(screen.getByText(/Sem canal: este agente ainda não responde clientes/)).toBeTruthy();
+    expect(
+      screen.getByText(/Sem canal: este atendente de IA ainda não responde clientes/),
+    ).toBeTruthy();
     expect(api).toHaveBeenLastCalledWith('/app/agents/ag1/channel/7', { method: 'DELETE' });
   });
 
