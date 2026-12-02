@@ -1,0 +1,216 @@
+{
+  "meta": {
+    "title": "Build a team of AI Assistants | GPTThink",
+    "description": "An assistant that knows everything tends to get lost. See how to split your service into a team of AI assistants in GPTThink, with a travel agency as the example."
+  },
+  "hero": {
+    "eyebrow": "Guide",
+    "title": "Build a team of AI Assistants",
+    "lead": "An assistant that knows everything tends to get lost. A team where each assistant handles one topic answers better. See how to build it in GPTThink, using a travel agency as the example."
+  },
+  "legend": {
+    "ai": "Hands over to another AI assistant",
+    "human": "Hands over to a person"
+  },
+  "index": {
+    "label": "Guide sections",
+    "why": "Why a team",
+    "roles": "Reception and areas",
+    "steps": "Step by step",
+    "models": "Training templates",
+    "chat": "Example conversation",
+    "faq": "Questions"
+  },
+  "map": {
+    "aria": "Service map: the customer writes through the open channel, GPTThink hands the conversation to the Reception assistant, which passes it to the Sales, Support or Finance assistant, or to a human consultant.",
+    "d1": "The customer writes through the Bitrix24 open channel.",
+    "d2": "GPTThink hands the conversation to the Reception assistant, the only one connected to the channel.",
+    "d3": "Reception passes the conversation to the AI assistant of the right area: Sales, Support or Finance.",
+    "d4": "When the topic needs a person, the conversation goes to a human consultant.",
+    "zoneOpen": "In the open channel: only the Reception assistant is connected",
+    "zoneOpenShort": "In the open channel",
+    "zoneAreas": "Area assistants: outside the channel, they only receive transfers",
+    "zoneAreasShort": "Transfers only",
+    "channel": "Channel",
+    "customer": "Customer",
+    "connector": "Connector",
+    "gptthink": "GPTThink",
+    "agent": "Assistant",
+    "reception": "Reception",
+    "person": "Person",
+    "consultant": "Consultant",
+    "sales": "Sales",
+    "support": "Support",
+    "finance": "Finance"
+  },
+  "why": {
+    "title": "Why a single assistant gets lost",
+    "intro": "Picture a travel agency. Putting everything into one assistant seems practical, but its training turns into a mix of packages, exchanges, cancellations and payments. The more topics get mixed, the higher the chance the AI combines information that does not belong together and answers what it should not.",
+    "before": {
+      "tag": "Before",
+      "title": "One assistant for everything",
+      "text": "One assistant with a huge base covering different topics.",
+      "risk": "Risk: explaining the cancellation rule in the middle of a sale, or promising the price of one package with the policy of another."
+    },
+    "after": {
+      "tag": "After",
+      "title": "A team, one topic each",
+      "l1": "The Reception assistant greets the customer and finds out what they need.",
+      "l2": "Each area assistant knows only its own topic, and knows it well.",
+      "l3": "A smaller, more focused base means less chance of made-up answers.",
+      "l4": "When it is time to close the sale or handle something delicate, the conversation goes to a person."
+    }
+  },
+  "roles": {
+    "title": "Reception and area assistants",
+    "intro": "Each assistant is created separately in GPTThink, and only one faces the customer: Reception.",
+    "main": {
+      "who": "Reception assistant",
+      "title": "Reception",
+      "whereLabel": "Where it sits",
+      "where": "In the Bitrix24 open channel (WhatsApp, website, Instagram).",
+      "doesLabel": "What it does",
+      "does": "Greets, understands what the customer needs and hands the conversation to the right area.",
+      "knowsLabel": "What it knows",
+      "knows": "Only the company data. It does not answer prices, technical problems or invoices.",
+      "howManyLabel": "How many",
+      "howMany": "One."
+    },
+    "area": {
+      "who": "Area assistants",
+      "title": "Sales, Support and Finance",
+      "whereLabel": "Where they sit",
+      "where": "Outside the channel. They do not need to be put to work.",
+      "doesLabel": "How they receive",
+      "does": "Only by transfer from Reception.",
+      "knowsLabel": "What they know",
+      "knows": "Everything about their area, in the training you write.",
+      "howManyLabel": "How many",
+      "howMany": "One per area."
+    },
+    "note": "The Reception function routes to Sales, Support and Finance. You decide which assistant handles each area, in Reception's Function tab."
+  },
+  "steps": {
+    "title": "Step by step",
+    "intro": "Create the area assistants first. That way, when you set up Reception, they already appear in the list to choose from.",
+    "s1": {
+      "title": "Create one assistant per area",
+      "where": "AI Assistants > New assistant, one per area",
+      "p1": "Give them clear names: Sales, Support and Finance. In each one's Trainings tab, add only that area's content, preferably as text. There is a ready template below.",
+      "p2": "Do not put these assistants in a channel: they only receive conversations by transfer."
+    },
+    "s2": {
+      "title": "Create the Reception assistant",
+      "where": "AI Assistants > New assistant > Reception function",
+      "p1": "Choose the Reception function and answer the form about your company. It already knows how to greet, find out what the customer needs and route, without answering prices or technical problems."
+    },
+    "s3": {
+      "title": "Say who handles each area",
+      "where": "Reception assistant > Function tab",
+      "p1": "In the Sales agent and Support agent fields, choose the assistants you created in step 1. For bank slips, payments and invoices, choose Another AI agent in the question about who handles finance, then the Finance agent. Click Publish.",
+      "p2": "Only assistants you have already created appear in the list. That is why they come first."
+    },
+    "s4": {
+      "title": "Put only Reception to work",
+      "where": "Reception assistant > Service channel bar > Put to work",
+      "p1": "Choose the Bitrix24 open channel and confirm. The area assistants stay without a channel and receive the conversation when Reception hands it over."
+    },
+    "s5": {
+      "title": "Define when to hand over to a person",
+      "where": "Area assistant > Intents tab > Transfer to an assistant action",
+      "p1": "Create an intent for when the customer wants to close the package or settle something delicate, with the Transfer to an assistant action, choosing a Bitrix24 user or channel.",
+      "p2": "Do not mix them up: the Transfer to an assistant action hands the conversation to a person. The handover between AI assistants is Reception's, set in the Function tab."
+    },
+    "s6": {
+      "title": "Test as a customer",
+      "where": "Through the real Bitrix24 channel",
+      "p1": "Send a message like I want to book the Jericoacoara package in July and check that the conversation reaches the Sales assistant. Then test one area at a time, and a change of subject in the middle of the conversation."
+    }
+  },
+  "models": {
+    "title": "Training templates",
+    "intro": "One training template for each area assistant. Replace what is in brackets with your agency's data and paste it into the Trainings tab. Each template fits in one text training.",
+    "count": "{count} of {limit} characters",
+    "copy": "Copy text",
+    "copied": "Copied",
+    "copyFailed": "Select and copy the text",
+    "sales": {
+      "title": "Sales assistant training",
+      "text": "Sales training for a travel agency (example; adapt it to your agency).\nPackages: [destinations, length and what is included in each package].\nBest season: [per destination].\nHow to serve: find out the destination, the month and how many people are traveling before suggesting a package. Do not state a firm price: for prices and dates, say you will call a consultant.\nNot your job: bank slips, payments already made, changes or cancellations of a trip already bought. In those cases, say the right team will help and do not make up an answer."
+    },
+    "support": {
+      "title": "Support assistant training",
+      "text": "Support training, for customers who have already bought (example; adapt it to your agency).\nDate changes: [deadline and rules].\nCancellation and refund: [agency policy].\nTravel documents: [list per type of trip].\nEmergency during a trip: [phone and hours].\nIf the answer is not here, say you will check with the team and do not make it up. Do not talk about prices of new packages or bank slips."
+    },
+    "finance": {
+      "title": "Finance assistant training",
+      "text": "Finance training (example; adapt it to your agency).\nPayment methods: [list].\nBank slip copy: [how the customer asks and how long it takes].\nInvoice: [deadline and how to receive it].\nInstallments: [rules].\nNever state an invoice amount or confirm a payment without checking the system: in those cases, say you will call the finance team."
+    }
+  },
+  "chat": {
+    "title": "How the customer sees the conversation",
+    "intro": "The customer talks to a single number. Behind the scenes, GPTThink hands the conversation to whoever knows the topic.",
+    "customer": "Customer",
+    "m1": "Hi! I want to book the Jericoacoara package in July, with two kids.",
+    "reception": "Reception assistant",
+    "m2": "Great! I will pass you to our sales team, who will help you with the package.",
+    "hand1": "Handover to another AI assistant: Sales",
+    "sales": "Sales assistant",
+    "m3": "Hi! July is a great time in Jericoacoara, with steady weather and strong wind. Which city are you leaving from?",
+    "m4": "From São Paulo. I liked it!",
+    "m5": "Great choice for a family. I will call a consultant to put the package together with dates and prices.",
+    "hand2": "Transfer to an assistant action: human consultant",
+    "note": "Illustrative conversation, from a fictional agency."
+  },
+  "faq": {
+    "title": "Common questions",
+    "f1": {
+      "q": "Do the area assistants need to be in a channel?",
+      "a": "No. Only Reception is put to work in the channel. The area assistants receive the conversation by transfer."
+    },
+    "f2": {
+      "q": "What is the difference between Reception's handover and the Transfer to an assistant action?",
+      "a": "Reception's handover, chosen in the Function tab, passes the conversation to another AI assistant. The Transfer to an assistant action, created in an intent, passes the conversation to a person: a Bitrix24 user or channel."
+    },
+    "f3": {
+      "q": "Does the conversation return to Reception?",
+      "a": "In the Reception function, the Support assistant returns the conversation to Reception when it finishes; Sales and Finance keep the conversation."
+    },
+    "f4": {
+      "q": "How do I know an assistant could not answer?",
+      "a": "In the Triggers tab, the Assistant has no answer event warns you when the assistant did not find the answer. Use that warning to complete that assistant's training."
+    },
+    "f5": {
+      "q": "Is it better to train with text or with files?",
+      "a": "Prefer text. Transcribing the essentials into a text training usually gives more precise answers than uploading a file."
+    },
+    "f6": {
+      "q": "Does it work for other businesses?",
+      "a": "The idea works for any business: split the service by topic, with one assistant per topic. Today the Reception function routes to Sales, Support and Finance. For other divisions, talk to support."
+    }
+  },
+  "cta": {
+    "title": "Ready to build your team?",
+    "text": "Install GPTThink on Bitrix24 and create your first assistant in minutes.",
+    "button": "Install GPTThink"
+  },
+  "lp": {
+    "install": "Install",
+    "back": "Back to GPTThink",
+    "language": "Language"
+  },
+  "hint": {
+    "title": "Too many topics in a single assistant?",
+    "text": "Splitting the service into a team, with one assistant per topic, helps avoid made-up answers.",
+    "link": "See the guide: team of assistants",
+    "dismiss": "Dismiss notice"
+  },
+  "link": {
+    "hallucination": "Many topics mixed in one assistant raise the risk of made-up answers.",
+    "help": {
+      "title": "Guide: build a team of assistants",
+      "text": "One assistant per topic answers better than a single one for everything. See how to build it.",
+      "button": "Open the guide"
+    }
+  }
+}

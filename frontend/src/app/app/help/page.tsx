@@ -1,8 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { ChatIcon } from '@/components/icons';
 import { useT } from '@/i18n';
 import { buttonClass, Card, PageHeader } from '@/components/ui';
+import { TEAM_GUIDE_APP_PATH } from '@/lib/landing';
 import { useAppSession } from '../session-provider';
 import { SkillCard } from './skill-card';
 
@@ -18,6 +20,7 @@ const TOPICS = [
 /** Ajuda do portal do cliente: primeiros passos, perguntas frequentes e atalho para o suporte. */
 export default function HelpPage() {
   const t = useT('help');
+  const tGuide = useT('teamGuide');
   const { config } = useAppSession();
 
   return (
@@ -69,6 +72,16 @@ export default function HelpPage() {
       </section>
 
       <SkillCard apiBaseUrl={config.apiBaseUrl} />
+
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div>
+          <p className="text-sm font-medium text-zinc-900">{tGuide('link.help.title')}</p>
+          <p className="text-sm text-zinc-500">{tGuide('link.help.text')}</p>
+        </div>
+        <Link href={TEAM_GUIDE_APP_PATH} className={buttonClass('secondary')}>
+          {tGuide('link.help.button')}
+        </Link>
+      </Card>
 
       {config.supportUrl && (
         <Card className="flex flex-wrap items-center justify-between gap-3 p-4">

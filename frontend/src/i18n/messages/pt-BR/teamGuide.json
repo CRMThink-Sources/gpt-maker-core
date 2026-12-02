@@ -1,0 +1,216 @@
+{
+  "meta": {
+    "title": "Monte um time de Atendentes de IA | GPTThink",
+    "description": "Um atendente que sabe de tudo tende a se perder. Veja como dividir o atendimento em um time de atendentes de IA no GPTThink, com o exemplo de uma agência de viagens."
+  },
+  "hero": {
+    "eyebrow": "Guia",
+    "title": "Monte um time de Atendentes de IA",
+    "lead": "Um atendente que sabe tudo tende a se perder. Um time em que cada atendente cuida de um assunto responde melhor. Veja como montar isso no GPTThink, usando como exemplo uma agência de viagens."
+  },
+  "legend": {
+    "ai": "Passa para outro atendente de IA",
+    "human": "Passa para uma pessoa"
+  },
+  "index": {
+    "label": "Seções do guia",
+    "why": "Por que um time",
+    "roles": "Recepção e áreas",
+    "steps": "Passo a passo",
+    "models": "Modelos de treinamento",
+    "chat": "Conversa de exemplo",
+    "faq": "Dúvidas"
+  },
+  "map": {
+    "aria": "Mapa do atendimento: o cliente fala pelo canal aberto, o GPTThink entrega a conversa ao atendente de Recepção, que passa para o atendente de Vendas, Suporte ou Financeiro, ou para um consultor humano.",
+    "d1": "O cliente fala pelo canal aberto do Bitrix24.",
+    "d2": "O GPTThink entrega a conversa ao atendente de Recepção, o único ligado ao canal.",
+    "d3": "A Recepção passa a conversa para o atendente de IA da área certa: Vendas, Suporte ou Financeiro.",
+    "d4": "Quando o assunto pede uma pessoa, a conversa passa para um consultor humano.",
+    "zoneOpen": "No canal aberto: só o atendente de Recepção fica ligado",
+    "zoneOpenShort": "No canal aberto",
+    "zoneAreas": "Atendentes de área: fora do canal, recebem só por transferência",
+    "zoneAreasShort": "Só por transferência",
+    "channel": "Canal",
+    "customer": "Cliente",
+    "connector": "Conector",
+    "gptthink": "GPTThink",
+    "agent": "Atendente",
+    "reception": "Recepção",
+    "person": "Pessoa",
+    "consultant": "Consultor",
+    "sales": "Vendas",
+    "support": "Suporte",
+    "finance": "Financeiro"
+  },
+  "why": {
+    "title": "Por que um atendente só se perde",
+    "intro": "Imagine uma agência que vende viagens. Colocar tudo em um único atendente parece prático, mas a base de treinamento vira uma mistura de pacotes, trocas, cancelamentos e pagamentos. Quanto mais assuntos misturados, maior a chance de a IA juntar informações que não combinam e responder o que não deveria.",
+    "before": {
+      "tag": "Antes",
+      "title": "Um atendente para tudo",
+      "text": "Um atendente com uma base enorme e de assuntos diferentes.",
+      "risk": "Risco: explicar a regra de cancelamento no meio de uma venda, ou prometer valor de um pacote com a política de outro."
+    },
+    "after": {
+      "tag": "Depois",
+      "title": "Um time por assunto",
+      "l1": "O atendente de Recepção recebe o cliente e descobre o que ele precisa.",
+      "l2": "Cada atendente de área conhece só o seu assunto, e conhece bem.",
+      "l3": "Base menor e mais focada significa menos chance de inventar respostas.",
+      "l4": "Quando é hora de fechar a venda ou resolver algo delicado, a conversa vai para uma pessoa."
+    }
+  },
+  "roles": {
+    "title": "Recepção e atendentes de área",
+    "intro": "Cada atendente é criado separadamente no GPTThink, e só um deles fica de frente para o cliente: a Recepção.",
+    "main": {
+      "who": "Atendente de Recepção",
+      "title": "Recepção",
+      "whereLabel": "Onde fica",
+      "where": "No canal aberto do Bitrix24 (WhatsApp, site, Instagram).",
+      "doesLabel": "O que faz",
+      "does": "Cumprimenta, entende o que o cliente precisa e passa a conversa para a área certa.",
+      "knowsLabel": "O que sabe",
+      "knows": "Só os dados da empresa. Não responde preço, problema técnico nem fatura.",
+      "howManyLabel": "Quantos",
+      "howMany": "Um."
+    },
+    "area": {
+      "who": "Atendentes de área",
+      "title": "Vendas, Suporte e Financeiro",
+      "whereLabel": "Onde ficam",
+      "where": "Fora do canal. Não precisam ser colocados para atender.",
+      "doesLabel": "Como recebem",
+      "does": "Só por transferência da Recepção.",
+      "knowsLabel": "O que sabem",
+      "knows": "Tudo sobre a sua área, no treinamento que você escreve.",
+      "howManyLabel": "Quantos",
+      "howMany": "Um por área."
+    },
+    "note": "A função Recepção encaminha para Vendas, Suporte e Financeiro. Quem decide qual atendente cuida de cada área é você, na aba Função da Recepção."
+  },
+  "steps": {
+    "title": "Passo a passo",
+    "intro": "Crie primeiro os atendentes de área. Assim, quando for configurar a Recepção, eles já aparecem na lista para escolher.",
+    "s1": {
+      "title": "Crie um atendente para cada área",
+      "where": "Atendentes de IA > Novo atendente, um por área",
+      "p1": "Dê nomes claros: Vendas, Suporte e Financeiro. Na aba Treinamentos de cada um, coloque só o conteúdo daquela área, de preferência em texto. Há um modelo pronto mais abaixo.",
+      "p2": "Não coloque esses atendentes em canal: eles só recebem conversa por transferência."
+    },
+    "s2": {
+      "title": "Crie o atendente de Recepção",
+      "where": "Atendentes de IA > Novo atendente > função Recepção",
+      "p1": "Escolha a função Recepção e responda o formulário sobre a empresa. Ela já sabe cumprimentar, descobrir o que o cliente precisa e encaminhar, sem responder preço nem problema técnico."
+    },
+    "s3": {
+      "title": "Diga quem atende cada área",
+      "where": "Atendente de Recepção > aba Função",
+      "p1": "Nos campos Agente de vendas e Agente de suporte, escolha os atendentes criados no passo 1. Para boleto, pagamento e nota fiscal, escolha Outro agente de IA na pergunta sobre quem atende o financeiro e depois o Agente do financeiro. Clique em Publicar.",
+      "p2": "Só aparecem na lista atendentes que você já criou. Por isso eles vêm primeiro."
+    },
+    "s4": {
+      "title": "Coloque só a Recepção para atender",
+      "where": "Atendente de Recepção > faixa Canal de atendimento > Colocar para atender",
+      "p1": "Escolha o canal aberto do Bitrix24 e confirme. Os atendentes de área ficam sem canal e recebem a conversa quando a Recepção passa."
+    },
+    "s5": {
+      "title": "Defina quando passar para uma pessoa",
+      "where": "Atendente de área > aba Intenções > ação Transferir para atendente",
+      "p1": "Crie uma intenção para quando o cliente quiser fechar o pacote ou resolver algo delicado, com a ação Transferir para atendente, escolhendo um usuário ou canal do Bitrix24.",
+      "p2": "Não confunda: a ação Transferir para atendente passa a conversa para uma pessoa. A passagem entre atendentes de IA é a da Recepção, configurada na aba Função."
+    },
+    "s6": {
+      "title": "Teste como cliente",
+      "where": "Pelo canal real do Bitrix24",
+      "p1": "Mande uma mensagem como Quero fechar o pacote de Jericoacoara em julho e confira se a conversa chega ao atendente de Vendas. Depois teste uma área de cada vez e uma mudança de assunto no meio da conversa."
+    }
+  },
+  "models": {
+    "title": "Modelos de treinamento",
+    "intro": "Um modelo de treinamento para cada atendente de área. Troque o que estiver entre colchetes pelos dados da sua agência e cole na aba Treinamentos. Cada modelo cabe em um treinamento de texto.",
+    "count": "{count} de {limit} caracteres",
+    "copy": "Copiar texto",
+    "copied": "Copiado",
+    "copyFailed": "Selecione e copie o texto",
+    "sales": {
+      "title": "Treinamento do atendente de Vendas",
+      "text": "Treinamento de Vendas de uma agência de viagens (exemplo; ajuste à sua agência).\nPacotes: [destinos, duração e o que está incluso em cada pacote].\nMelhor época: [informe por destino].\nComo atender: descubra o destino, o mês e quantas pessoas viajam antes de sugerir um pacote. Não informe preço fechado: para valores e datas, diga que vai chamar um consultor.\nO que não é com você: boleto, pagamento já feito, alteração ou cancelamento de viagem comprada. Nesses casos, diga que a equipe certa vai ajudar e não invente resposta."
+    },
+    "support": {
+      "title": "Treinamento do atendente de Suporte",
+      "text": "Treinamento de Suporte, para clientes que já compraram (exemplo; ajuste à sua agência).\nAlteração de data: [prazo e regras].\nCancelamento e reembolso: [política da agência].\nDocumentos para embarque: [lista por tipo de viagem].\nEmergência em viagem: [telefone e horário].\nSe a resposta não estiver aqui, diga que vai verificar com a equipe e não invente. Não fale de preço de pacote novo nem de boleto."
+    },
+    "finance": {
+      "title": "Treinamento do atendente do Financeiro",
+      "text": "Treinamento do Financeiro (exemplo; ajuste à sua agência).\nFormas de pagamento: [lista].\nSegunda via de boleto: [como o cliente pede e em quanto tempo].\nNota fiscal: [prazo e como receber].\nParcelamento: [regras].\nNunca informe valor de fatura nem confirme pagamento sem consultar o sistema: nesses casos, diga que vai chamar a equipe financeira."
+    }
+  },
+  "chat": {
+    "title": "Como o cliente vê a conversa",
+    "intro": "O cliente fala com um número só. Por trás, o GPTThink passa a conversa para quem entende do assunto.",
+    "customer": "Cliente",
+    "m1": "Oi! Quero fechar o pacote de Jericoacoara em julho, com duas crianças.",
+    "reception": "Atendente de Recepção",
+    "m2": "Que ótimo! Vou te passar para o nosso time de vendas, que vai te ajudar com o pacote.",
+    "hand1": "Transferência para outro atendente de IA: Vendas",
+    "sales": "Atendente de Vendas",
+    "m3": "Oi! Julho é uma ótima época em Jericoacoara, com tempo firme e vento forte. De qual cidade vocês saem?",
+    "m4": "De São Paulo. Gostei!",
+    "m5": "Ótima escolha para família. Vou chamar um consultor para montar o pacote com datas e valores.",
+    "hand2": "Ação Transferir para atendente: consultor humano",
+    "note": "Conversa ilustrativa, de uma agência fictícia."
+  },
+  "faq": {
+    "title": "Dúvidas comuns",
+    "f1": {
+      "q": "Os atendentes de área precisam estar em um canal?",
+      "a": "Não. Só a Recepção é colocada para atender no canal. Os atendentes de área recebem a conversa por transferência."
+    },
+    "f2": {
+      "q": "Qual a diferença entre a transferência da Recepção e a ação Transferir para atendente?",
+      "a": "A transferência da Recepção, escolhida na aba Função, passa a conversa para outro atendente de IA. A ação Transferir para atendente, criada em uma intenção, passa a conversa para uma pessoa: um usuário ou canal do Bitrix24."
+    },
+    "f3": {
+      "q": "A conversa volta para a Recepção?",
+      "a": "Na função Recepção, o atendente de Suporte devolve a conversa à Recepção quando termina; Vendas e Financeiro seguem com a conversa."
+    },
+    "f4": {
+      "q": "Como sei que um atendente não soube responder?",
+      "a": "Na aba Gatilhos, o evento Atendente sem resposta avisa quando o atendente não encontrou a resposta. Use esse aviso para completar o treinamento daquele atendente."
+    },
+    "f5": {
+      "q": "É melhor treinar com texto ou com arquivos?",
+      "a": "Prefira texto. Transcrever o essencial em um treinamento de texto costuma dar respostas mais precisas do que subir um arquivo."
+    },
+    "f6": {
+      "q": "Serve para outros negócios?",
+      "a": "A ideia vale para qualquer negócio: dividir o atendimento por assunto, com um atendente por assunto. Hoje a função Recepção encaminha para Vendas, Suporte e Financeiro. Para outras divisões, fale com o suporte."
+    }
+  },
+  "cta": {
+    "title": "Pronto para montar o seu time?",
+    "text": "Instale o GPTThink no Bitrix24 e crie o primeiro atendente em minutos.",
+    "button": "Instalar o GPTThink"
+  },
+  "lp": {
+    "install": "Instalar",
+    "back": "Voltar para o GPTThink",
+    "language": "Idioma"
+  },
+  "hint": {
+    "title": "Muitos assuntos em um atendente só?",
+    "text": "Dividir o atendimento em um time, com um atendente por assunto, ajuda a evitar respostas inventadas.",
+    "link": "Ver o guia: time de atendentes",
+    "dismiss": "Dispensar aviso"
+  },
+  "link": {
+    "hallucination": "Muitos assuntos misturados em um atendente aumentam o risco de respostas inventadas.",
+    "help": {
+      "title": "Guia: monte um time de atendentes",
+      "text": "Um atendente por assunto responde melhor do que um só para tudo. Veja como montar.",
+      "button": "Abrir o guia"
+    }
+  }
+}

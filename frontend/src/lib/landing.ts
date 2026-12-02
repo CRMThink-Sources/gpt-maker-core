@@ -12,6 +12,15 @@ export function landingPath(locale: Locale): string {
   return locale === 'pt-BR' ? BASE_PATH : `${BASE_PATH}/${locale}`;
 }
 
+/** Guia "Time de Atendentes de IA" (spec agent-team-guide): rota no app e rota pública na LP. */
+export const TEAM_GUIDE_APP_PATH = '/app/guia/time-de-atendentes';
+export const TEAM_GUIDE_BASE_PATH = '/lp/guia-time-de-atendentes';
+
+/** Mesma regra de `landingPath`: pt-BR sem sufixo; en e es ganham `/<idioma>`. */
+export function teamGuideLandingPath(locale: Locale): string {
+  return locale === 'pt-BR' ? TEAM_GUIDE_BASE_PATH : `${TEAM_GUIDE_BASE_PATH}/${locale}`;
+}
+
 /** Idioma do segmento `[locale]`; só `en` e `es` existem aí (`pt-BR` é a URL base → 404 no segmento). */
 export function landingLocaleFromParam(param: string): Locale | null {
   return param === 'en' || param === 'es' ? param : null;

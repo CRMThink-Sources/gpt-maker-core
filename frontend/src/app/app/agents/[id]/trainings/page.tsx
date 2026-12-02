@@ -31,6 +31,7 @@ import {
 import { Alert, Badge, buttonClass, Card, EmptyState, Loading, Spinner } from '@/components/ui';
 import { type createFormat, type T, useErrorMessage, useFormat, useT } from '@/i18n';
 import { errorMessage } from '@/lib/agents';
+import { TeamGuideHint } from '@/components/team-guide/team-guide-hint';
 import { ApiRequestError } from '@/lib/platform-session';
 import {
   changeTrainingFilters,
@@ -381,6 +382,10 @@ function AgentTrainings() {
               limit={listing.usage.trainings.limit}
             />
           </div>
+
+          {/* `usage.trainings.used` soma o tenant inteiro; o aviso é por agente, então usa o total da lista
+              (sem filtro ativo, para o número não ser o de uma busca). */}
+          <TeamGuideHint agentId={agent.id} trainingCount={filtering ? 0 : listing.page.total} />
 
           {(listing.page.total > 0 || filtering || listing.availableTags.length > 0) && (
             <TrainingFilters
