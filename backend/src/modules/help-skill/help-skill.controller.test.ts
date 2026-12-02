@@ -33,7 +33,7 @@ describe('rotas públicas da skill de ajuda', () => {
       .expect(200);
     expect(response.headers['content-type']).toBe('text/markdown; charset=utf-8');
     expect(response.headers['cache-control']).toBe('public, max-age=300');
-    expect(response.text).toContain('## Criar um agente');
+    expect(response.text).toContain('## Criar um atendente de IA');
   });
 
   it('o guia não cita fornecedor, backoffice nem quantidade de créditos ou preço', async () => {
