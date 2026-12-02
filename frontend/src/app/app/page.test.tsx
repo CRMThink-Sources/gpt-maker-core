@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AgentsPage from './page';
 
@@ -77,14 +77,35 @@ describe('lista de agentes: selo de canal', () => {
   });
 });
 
-describe('lista de agentes sem cartão do guia (spec agent-team-guide)', () => {
-  it('a tela inicial não oferece o guia do time de atendentes', async () => {
+describe('lista de agentes: banner do guia (spec agent-team-guide)', () => {
+  afterEach(() => window.localStorage.clear());
+
+  it('a tela inicial mostra o banner com o botão para o guia', async () => {
     routes(async () => ({ a1: 'attending', a2: 'none', a3: 'none' }));
     render(<AgentsPage />);
     await screen.findByRole('link', { name: 'Ana' });
-    expect(screen.queryByText(/time de atendentes/i)).toBeNull();
-    expect(
-      screen.queryAllByRole('link').some((a) => a.getAttribute('href')?.includes('/guia')),
-    ).toBe(false);
+    const link = await screen.findByRole('link', { name: 'Abrir o guia' });
+    expect(link.getAttribute('href')).toBe('/app/guia/time-de-atendentes');
+  });
+
+  it('o botão fixo do guia continua no cabeçalho depois de fechar o banner', async () => {
+    routes(async () => ({ a1: 'attending', a2: 'none', a3: 'none' }));
+    render(<AgentsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fechar banner' }));
+    expect(screen.queryByRole('link', { name: 'Abrir o guia' })).toBeNull();
+    const fixed = screen.getByRole('link', { name: 'Guia do time de atendentes' });
+    expect(fixed.getAttribute('href')).toBe('/app/guia/time-de-atendentes');
+  });
+
+  it('o banner aparece também sem nenhum agente e some ao fechar', async () => {
+    api.mockImplementation(async (path: string) => {
+      if (path === '/app/agents') return { agents: [] };
+      if (path === '/app/agent-channels/status') return {};
+      if (path === '/app/trial') return { state: 'unavailable' };
+      throw new Error(`rota inesperada ${path}`);
+    });
+    render(<AgentsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fechar banner' }));
+    expect(screen.queryByRole('link', { name: 'Abrir o guia' })).toBeNull();
   });
 });

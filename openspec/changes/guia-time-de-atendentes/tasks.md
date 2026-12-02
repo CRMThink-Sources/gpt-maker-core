@@ -32,3 +32,9 @@
 - [x] 5.1 Rodar o CI local: `npm run build -w @gptmaker/contracts`, `npm run format:check && npm run lint && npm run typecheck && npm run depcruise`, `npm test` e `npm run build` (rotas novas do Next); registrar eventuais falhas conhecidas listadas em "Pontos a confirmar" do `CLAUDE.md` sem confundi-las com regressão
 - [ ] 5.2 Conferir no navegador (`npm run dev -w frontend`) o guia em `/app/guia/time-de-atendentes` e em `/lp/guia-time-de-atendentes{,/en,/es}`: mapa em telas de 360 px sem rolagem horizontal, movimento reduzido, tema do app × LP, os três idiomas e os três pontos de entrada; seguir o passo a passo no app real (staging) e confirmar que a função Recepção está publicada em Backoffice → Funções e que cada passo funciona como descrito (pré-condição do deploy em produção)
 - [x] 5.3 Passar o `revisor-frontend` no diff e registrar o resultado; corrigir o que ele apontar como bloqueante
+
+## 6. Banner na tela inicial
+
+- [x] 6.1 `TeamGuideBanner` (dispensável, `useDismissed` compartilhado com o aviso do treinamento) na tela inicial de agentes, com textos em pt-BR/en/es e testes
+- [x] 6.2 Spec: requisito "Banner na tela inicial" e fim da proibição de cartão na tela inicial
+- [x] 6.3 Botão fixo "Guia do time de atendentes" no cabeçalho da tela inicial, independente do banner

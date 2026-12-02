@@ -1,43 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, useSyncExternalStore } from 'react';
 import { Card } from '@/components/ui';
 import { useT } from '@/i18n';
 import { TEAM_GUIDE_APP_PATH } from '@/lib/landing';
 import { TEAM_GUIDE_HINT_MIN_TRAININGS } from './content';
+import { useDismissed } from './use-dismissed';
 
 /** Chave do aviso dispensado, por agente (spec agent-team-guide, "Entrada pela tela de treinamento"). */
 export function hintDismissedKey(agentId: string): string {
   return `teamGuideHint:dismissed:${agentId}`;
 }
 
-// O `localStorage` é a fonte da verdade; `storage` cobre outra aba e `listeners`, esta aba.
-const listeners = new Set<() => void>();
-
-function subscribe(onChange: () => void): () => void {
-  listeners.add(onChange);
-  window.addEventListener('storage', onChange);
-  return () => {
-    listeners.delete(onChange);
-    window.removeEventListener('storage', onChange);
-  };
-}
-
-function wasDismissed(agentId: string): boolean {
-  try {
-    return window.localStorage.getItem(hintDismissedKey(agentId)) !== null;
-  } catch {
-    // Sem acesso ao armazenamento (modo privado, iframe restrito): conta como não dispensado.
-    return false;
-  }
-}
-
 /**
  * Aviso discreto na tela de treinamento: quando o agente já tem muitos treinamentos, sugere dividir o
  * atendimento em um time e leva ao guia. Dispensado, não volta naquele navegador para aquele agente.
- * No servidor e na hidratação o aviso fica oculto (o snapshot de servidor diz "dispensado"), e só
- * depois de montar ele lê o `localStorage`: não pisca nem diverge da renderização de servidor.
  */
 export function TeamGuideHint({
   agentId,
@@ -47,25 +24,9 @@ export function TeamGuideHint({
   trainingCount: number;
 }) {
   const t = useT('teamGuide');
-  const dismissed = useSyncExternalStore(
-    subscribe,
-    () => wasDismissed(agentId),
-    () => true,
-  );
-  // Se o navegador não deixar gravar, o aviso ao menos some nesta visita.
-  const [hiddenNow, setHiddenNow] = useState(false);
+  const [dismissed, dismiss] = useDismissed(hintDismissedKey(agentId));
 
-  if (dismissed || hiddenNow || trainingCount < TEAM_GUIDE_HINT_MIN_TRAININGS) return null;
-
-  function dismiss() {
-    setHiddenNow(true);
-    try {
-      window.localStorage.setItem(hintDismissedKey(agentId), '1');
-    } catch {
-      // Não foi possível guardar: o aviso pode voltar na próxima visita.
-    }
-    listeners.forEach((notify) => notify());
-  }
+  if (dismissed || trainingCount < TEAM_GUIDE_HINT_MIN_TRAININGS) return null;
 
   return (
     <Card className="mb-6 flex flex-wrap items-start justify-between gap-3 p-4">
