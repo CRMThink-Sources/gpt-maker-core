@@ -58,3 +58,15 @@ Servidor de eco (Streamable HTTP, sem estado, autenticação `HEADERS`) conectad
 - Origem das chamadas observada: IP `144.22.231.86` (não documentado; não usar como controle de acesso).
 
 Conclusão para o design (S4): a camada 1 (identificador nativo) não existe. Restam a referência injetada pelo canal, o telefone/e-mail como argumento, ou a intenção `BITRIX`, que recebe `{{chat_id}}` garantido.
+
+## Conexões MCP do cliente (change `agent-mcp-connections`)
+
+O cliente conecta os próprios servidores MCP ao agente no ThinkFlow (agente → "Conexões MCP"), sem usar o painel do GPTMaker.
+
+- **Rotas** (`/app/agents/:agentId/mcp-connections`): `GET` lista; `POST` cria; `PUT /:id` edita; `DELETE /:id` remove; `GET /:id/tools` lista as ferramentas; `PUT /:id/tools/:toolId` com `{ active }` ativa/desativa; `POST /:id/sync` relê as ferramentas do servidor. Escrita exige a permissão de gestão; agente ou conexão de outro tenant responde 404.
+- **O que o cliente informa**: nome, descrição (orienta o agente sobre quando usar), URL `https`, transporte (`STREAMABLEHTTP` ou `SSE`) e, se preciso, cabeçalhos de autenticação. `OAUTH` não é suportado na v1. URL `http`, `localhost` e IPs privados são recusados (em desenvolvimento, `http` é aceito).
+- **Segredos**: os cabeçalhos ficam cifrados (`FieldCipher`) em `agent_mcp_connection.headers_encrypted`; a API devolve só os nomes. Na edição, cabeçalho enviado sem valor mantém o atual.
+- **Fonte de verdade**: a tabela `agent_mcp_connection`, porque o GPTMaker não lista as conexões de um agente. Conexões criadas direto no painel do GPTMaker não aparecem no ThinkFlow. A conexão MCP do CRM (`agent_crm_access`) é separada e não entra nesta lista.
+- **Edição**: sem `PUT` no GPTMaker, o app cria a conexão nova, troca o `id` e só então remove a antiga; se a criação falhar, a antiga continua.
+- **Ferramentas**: as que o usuário desativa ficam registradas em `disabled_tools` e são reaplicadas ao recriar ou sincronizar. Ferramentas que surgem numa sincronização nascem desativadas.
+- **Ainda a confirmar em staging** (tarefa 1.1): se as ferramentas já nascem ativas após `mcp/add`, o corpo exato das respostas de `active`/`inactive`/`sync-tools` e o erro ao remover uma conexão inexistente (o código trata `404` como "já removida").

@@ -6,6 +6,7 @@ import { SemanticModule } from './semantic';
 import { AgentsModule } from './agents';
 import { TrainingModule } from './training';
 import { IntentionsModule } from './intentions';
+import { AgentMcpModule } from './agent-mcp';
 import { AgentTestModule } from './agent-test';
 import { CrmToolsModule } from './crm-tools';
 import { AgentFunctionsModule } from './agent-functions';
@@ -29,6 +30,7 @@ export const DOMAIN_MODULES = [
   AgentsModule,
   TrainingModule,
   IntentionsModule,
+  AgentMcpModule,
   AgentTestModule,
   CrmToolsModule,
   AgentFunctionsModule,
