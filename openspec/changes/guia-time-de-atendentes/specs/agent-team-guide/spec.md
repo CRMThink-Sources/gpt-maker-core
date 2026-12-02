@@ -126,13 +126,24 @@ A página Ajuda SHALL listar o guia em um cartão, acima do bloco de suporte, co
 - **WHEN** o usuário abre a Ajuda
 - **THEN** há um cartão do guia e acioná-lo abre a página do guia
 
+### Requirement: Banner na tela inicial
+A tela inicial de agentes (`/app`, que é a lista de atendentes) SHALL exibir um banner de destaque com título, uma frase e um botão que leva a `/app/guia/time-de-atendentes`, para todos os papéis e no idioma do usuário, inclusive quando o tenant ainda não tem nenhum agente. O banner SHALL poder ser fechado e, fechado, SHALL NOT voltar naquele navegador.
+
+#### Scenario: Banner visível
+- **WHEN** o usuário abre a tela inicial de agentes
+- **THEN** o banner aparece e o botão "Abrir o guia" leva ao guia
+
+#### Scenario: Sem agentes
+- **WHEN** o tenant não tem agentes
+- **THEN** o banner aparece mesmo assim
+
+#### Scenario: Banner fechado
+- **WHEN** o usuário fecha o banner e recarrega a página
+- **THEN** o banner não reaparece
+
 ### Requirement: Sem entradas fora do combinado
-O guia SHALL NOT ter item próprio no menu lateral do app nem cartão na tela inicial de agentes. Os pontos de entrada no app SHALL ser apenas os descritos nesta spec.
+O guia SHALL NOT ter item próprio no menu lateral do app. Os pontos de entrada no app SHALL ser apenas os descritos nesta spec.
 
 #### Scenario: Menu lateral
 - **WHEN** o usuário olha o menu lateral
 - **THEN** não há item do guia
-
-#### Scenario: Tela inicial
-- **WHEN** o usuário abre a lista de agentes
-- **THEN** não há cartão do guia

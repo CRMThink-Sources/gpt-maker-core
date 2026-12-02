@@ -199,6 +199,12 @@
     "back": "Back to GPTThink",
     "language": "Language"
   },
+  "banner": {
+    "title": "Build a team of AI assistants",
+    "text": "One assistant per topic answers better and makes things up less than a single one for everything. See the step by step.",
+    "button": "Open the guide",
+    "dismiss": "Close banner"
+  },
   "hint": {
     "title": "Too many topics in a single assistant?",
     "text": "Splitting the service into a team, with one assistant per topic, helps avoid made-up answers.",

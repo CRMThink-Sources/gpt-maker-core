@@ -199,6 +199,12 @@
     "back": "Volver a GPTThink",
     "language": "Idioma"
   },
+  "banner": {
+    "title": "Arma un equipo de asistentes de IA",
+    "text": "Un asistente por tema responde mejor e inventa menos que uno solo para todo. Mira el paso a paso.",
+    "button": "Abrir la guía",
+    "dismiss": "Cerrar banner"
+  },
   "hint": {
     "title": "¿Demasiados temas en un solo asistente?",
     "text": "Dividir la atención en un equipo, con un asistente por tema, ayuda a evitar respuestas inventadas.",

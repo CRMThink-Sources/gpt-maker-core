@@ -18,6 +18,7 @@ import {
 import { agentStatus, agentTypeLabel, credits, errorMessage, inactiveBySystem } from '@/lib/agents';
 import { useErrorMessage, useT } from '@/i18n';
 import { getChannelStatusMap } from '@/lib/agent-channel';
+import { TeamGuideBanner } from '@/components/team-guide/team-guide-banner';
 import { CreateAgentWizard } from './agents/create-agent-wizard';
 import { useAppSession } from './session-provider';
 
@@ -156,6 +157,8 @@ export default function AgentsPage() {
           {error}
         </Alert>
       )}
+
+      <TeamGuideBanner />
 
       {agents === null ? (
         !error && <Loading />

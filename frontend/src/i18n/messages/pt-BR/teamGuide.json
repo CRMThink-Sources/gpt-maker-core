@@ -199,6 +199,12 @@
     "back": "Voltar para o GPTThink",
     "language": "Idioma"
   },
+  "banner": {
+    "title": "Monte um time de atendentes de IA",
+    "text": "Um atendente por assunto responde melhor e inventa menos do que um só para tudo. Veja o passo a passo.",
+    "button": "Abrir o guia",
+    "dismiss": "Fechar banner"
+  },
   "hint": {
     "title": "Muitos assuntos em um atendente só?",
     "text": "Dividir o atendimento em um time, com um atendente por assunto, ajuda a evitar respostas inventadas.",
