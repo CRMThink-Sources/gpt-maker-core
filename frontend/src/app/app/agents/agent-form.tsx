@@ -12,7 +12,7 @@ import {
   type SVGProps,
 } from 'react';
 import { useT } from '@/i18n';
-import { ChatIcon, ClockIcon, SparkIcon, UserIcon } from '@/components/icons';
+import { ChatIcon, ClockIcon, LinkIcon, SparkIcon, UserIcon } from '@/components/icons';
 import { buttonClass, Card } from '@/components/ui';
 import {
   type AgentFormValues,
@@ -48,7 +48,7 @@ type Toggle = 'enabledReminder' | 'splitMessages' | 'signMessages';
 
 const TOGGLES: Toggle[] = ['enabledReminder', 'splitMessages', 'signMessages'];
 
-export type SectionKey = 'identity' | 'model' | 'service' | 'hours';
+export type SectionKey = 'identity' | 'model' | 'service' | 'hours' | 'mcp';
 
 /** Seções da edição, uma por vez na tela; a navegação lateral alterna entre elas. */
 const SECTIONS: Array<{
@@ -76,6 +76,12 @@ const SECTIONS: Array<{
     key: 'hours',
     icon: ClockIcon,
     fields: ['businessHours', 'outOfHoursMessage', 'outOfHoursTransfer'],
+  },
+  {
+    // Painel externo ao formulário (as conexões salvam sozinhas): sem campos para marcar alteração.
+    key: 'mcp',
+    icon: LinkIcon,
+    fields: [],
   },
 ];
 
@@ -122,10 +128,12 @@ function Section({
 
 /** Navegação entre as seções: coluna lateral no desktop, linha rolável no celular. */
 function SectionNav({
+  sections,
   active,
   changed,
   onSelect,
 }: {
+  sections: typeof SECTIONS;
   active: SectionKey;
   changed: Set<SectionKey>;
   onSelect: (key: SectionKey) => void;
@@ -137,7 +145,7 @@ function SectionNav({
       aria-label={t('navLabel')}
       className="-mx-1 flex gap-1 overflow-x-auto px-1 md:sticky md:top-4 md:mx-0 md:flex-col md:self-start md:overflow-visible md:px-0"
     >
-      {SECTIONS.map(({ key, icon: Icon }) => {
+      {sections.map(({ key, icon: Icon }) => {
         const selected = key === active;
         return (
           <button
@@ -215,7 +223,10 @@ export function AgentForm({
   onSubmit,
   section: active,
   onSectionChange: setActive,
+  mcp,
 }: {
+  /** Painel da seção "Conexões MCP"; sem ele (ex.: agente ainda não criado) a seção não existe. */
+  mcp?: ReactNode;
   initial: AgentFormValues;
   models: AvailableModel[];
   currentModel: AgentView['model'];
@@ -269,6 +280,7 @@ export function AgentForm({
       ),
     [values, initial],
   );
+  const sections = mcp ? SECTIONS : SECTIONS.filter((section) => section.key !== 'mcp');
   const sectionOf = (key: SectionKey) => SECTIONS.find((section) => section.key === key)!;
 
   /**
@@ -287,149 +299,163 @@ export function AgentForm({
   }
 
   return (
-    <form
-      onSubmit={submit}
-      onInvalidCapture={revealInvalid}
-      className="grid max-w-5xl gap-6 md:grid-cols-[12rem_minmax(0,1fr)]"
-    >
-      <SectionNav active={active} changed={changed} onSelect={setActive} />
-      <div className="min-w-0 space-y-6">
-        <Section section={sectionOf('identity')} active={active === 'identity'} disabled={disabled}>
-          <IdentityFields values={values} set={set} />
-        </Section>
+    <div className="grid gap-6 md:grid-cols-[12rem_minmax(0,1fr)]">
+      <SectionNav sections={sections} active={active} changed={changed} onSelect={setActive} />
+      <div className="flex min-w-0 flex-col gap-6">
+        {/* `contents`: o formulário não cria caixa; as seções e a barra seguem como itens da coluna. */}
+        <form onSubmit={submit} onInvalidCapture={revealInvalid} className="contents">
+          <Section
+            section={sectionOf('identity')}
+            active={active === 'identity'}
+            disabled={disabled}
+          >
+            <IdentityFields values={values} set={set} />
+          </Section>
 
-        <Section section={sectionOf('model')} active={active === 'model'} disabled={disabled}>
-          <ModelFields values={values} set={set} models={models} currentModel={currentModel} />
-        </Section>
+          <Section section={sectionOf('model')} active={active === 'model'} disabled={disabled}>
+            <ModelFields values={values} set={set} models={models} currentModel={currentModel} />
+          </Section>
 
-        <Section
-          section={sectionOf('service')}
-          active={active === 'service'}
-          disabled={disabled}
-          flush
-        >
-          <div className="divide-y divide-zinc-100">
-            {TOGGLES.map((toggle) => (
-              <SwitchRow
-                key={toggle}
-                label={t(`toggles.${toggle}.label`)}
-                hint={t(`toggles.${toggle}.hint`)}
-                checked={settings[toggle] ?? false}
-                onChange={(value) => setSetting(toggle, value)}
-              />
-            ))}
-          </div>
-          <div className="space-y-5 border-t border-zinc-100 p-5">
-            <div className="grid gap-5 sm:grid-cols-2">
-              <Field label={t('service.groupMessages')}>
-                <select
-                  className={inputClass}
-                  value={settings.messageGroupingTime ?? ''}
-                  onChange={(e) =>
-                    setSetting(
-                      'messageGroupingTime',
-                      e.target.value as NonNullable<AgentSettings['messageGroupingTime']>,
-                    )
-                  }
-                >
-                  {!settings.messageGroupingTime && (
-                    <option value="">{t('service.default')}</option>
-                  )}
-                  {GROUPING_KEYS.map((value) => (
-                    <option key={value} value={value}>
-                      {t(`grouping.${value}`)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label={t('service.timezone')}>
-                <input
-                  className={inputClass}
-                  placeholder="America/Sao_Paulo"
-                  maxLength={64}
-                  value={settings.timezone ?? ''}
-                  onChange={(e) => setSetting('timezone', e.target.value || undefined)}
+          <Section
+            section={sectionOf('service')}
+            active={active === 'service'}
+            disabled={disabled}
+            flush
+          >
+            <div className="divide-y divide-zinc-100">
+              {TOGGLES.map((toggle) => (
+                <SwitchRow
+                  key={toggle}
+                  label={t(`toggles.${toggle}.label`)}
+                  hint={t(`toggles.${toggle}.hint`)}
+                  checked={settings[toggle] ?? false}
+                  onChange={(value) => setSetting(toggle, value)}
                 />
-              </Field>
-              <Field label={t('service.dailyLimit')}>
-                <select
-                  className={inputClass}
-                  value={
-                    settings.maxDailyMessages === undefined
-                      ? ''
-                      : String(settings.maxDailyMessages ?? 'none')
-                  }
-                  onChange={(e) =>
-                    setSetting(
-                      'maxDailyMessages',
-                      e.target.value === 'none'
-                        ? null
-                        : (Number(e.target.value) as (typeof DAILY_LIMITS)[number]),
-                    )
-                  }
-                >
-                  {settings.maxDailyMessages === undefined && (
-                    <option value="">{t('service.default')}</option>
-                  )}
-                  <option value="none">{t('service.noLimit')}</option>
-                  {DAILY_LIMITS.map((limit) => (
-                    <option key={limit} value={limit}>
-                      {t('service.messages', { count: limit })}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label={t('service.onLimit')}>
-                <select
-                  className={inputClass}
-                  value={settings.maxDailyMessagesLimitAction ?? ''}
-                  onChange={(e) =>
-                    setSetting(
-                      'maxDailyMessagesLimitAction',
-                      e.target.value as NonNullable<AgentSettings['maxDailyMessagesLimitAction']>,
-                    )
-                  }
-                >
-                  {!settings.maxDailyMessagesLimitAction && (
-                    <option value="">{t('service.default')}</option>
-                  )}
-                  {LIMIT_ACTION_KEYS.map((value) => (
-                    <option key={value} value={value}>
-                      {t(`limitActions.${value}`)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              ))}
             </div>
-          </div>
-        </Section>
-
-        <Section section={sectionOf('hours')} active={active === 'hours'} disabled={disabled}>
-          <BusinessHoursFields values={values} set={set} />
-        </Section>
-
-        {!readOnly && dirty && (
-          <div className="sticky bottom-4 z-10 flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
-            <span className="flex items-center gap-2 text-sm text-zinc-700">
-              <span className="size-2 rounded-full bg-amber-500" />
-              {t('sections.unsaved')}
-            </span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setValues(initial)}
-                disabled={saving}
-                className={buttonClass('ghost')}
-              >
-                {t('bar.discard')}
-              </button>
-              <button type="submit" disabled={saving} className={buttonClass('primary')}>
-                {saving ? t('bar.saving') : t('bar.save')}
-              </button>
+            <div className="space-y-5 border-t border-zinc-100 p-5">
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field label={t('service.groupMessages')}>
+                  <select
+                    className={inputClass}
+                    value={settings.messageGroupingTime ?? ''}
+                    onChange={(e) =>
+                      setSetting(
+                        'messageGroupingTime',
+                        e.target.value as NonNullable<AgentSettings['messageGroupingTime']>,
+                      )
+                    }
+                  >
+                    {!settings.messageGroupingTime && (
+                      <option value="">{t('service.default')}</option>
+                    )}
+                    {GROUPING_KEYS.map((value) => (
+                      <option key={value} value={value}>
+                        {t(`grouping.${value}`)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label={t('service.timezone')}>
+                  <input
+                    className={inputClass}
+                    placeholder="America/Sao_Paulo"
+                    maxLength={64}
+                    value={settings.timezone ?? ''}
+                    onChange={(e) => setSetting('timezone', e.target.value || undefined)}
+                  />
+                </Field>
+                <Field label={t('service.dailyLimit')}>
+                  <select
+                    className={inputClass}
+                    value={
+                      settings.maxDailyMessages === undefined
+                        ? ''
+                        : String(settings.maxDailyMessages ?? 'none')
+                    }
+                    onChange={(e) =>
+                      setSetting(
+                        'maxDailyMessages',
+                        e.target.value === 'none'
+                          ? null
+                          : (Number(e.target.value) as (typeof DAILY_LIMITS)[number]),
+                      )
+                    }
+                  >
+                    {settings.maxDailyMessages === undefined && (
+                      <option value="">{t('service.default')}</option>
+                    )}
+                    <option value="none">{t('service.noLimit')}</option>
+                    {DAILY_LIMITS.map((limit) => (
+                      <option key={limit} value={limit}>
+                        {t('service.messages', { count: limit })}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label={t('service.onLimit')}>
+                  <select
+                    className={inputClass}
+                    value={settings.maxDailyMessagesLimitAction ?? ''}
+                    onChange={(e) =>
+                      setSetting(
+                        'maxDailyMessagesLimitAction',
+                        e.target.value as NonNullable<AgentSettings['maxDailyMessagesLimitAction']>,
+                      )
+                    }
+                  >
+                    {!settings.maxDailyMessagesLimitAction && (
+                      <option value="">{t('service.default')}</option>
+                    )}
+                    {LIMIT_ACTION_KEYS.map((value) => (
+                      <option key={value} value={value}>
+                        {t(`limitActions.${value}`)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
             </div>
+          </Section>
+
+          <Section section={sectionOf('hours')} active={active === 'hours'} disabled={disabled}>
+            <BusinessHoursFields values={values} set={set} />
+          </Section>
+
+          {!readOnly && dirty && (
+            <div className="sticky bottom-4 z-10 flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
+              <span className="flex items-center gap-2 text-sm text-zinc-700">
+                <span className="size-2 rounded-full bg-amber-500" />
+                {t('sections.unsaved')}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setValues(initial)}
+                  disabled={saving}
+                  className={buttonClass('ghost')}
+                >
+                  {t('bar.discard')}
+                </button>
+                <button type="submit" disabled={saving} className={buttonClass('primary')}>
+                  {saving ? t('bar.saving') : t('bar.save')}
+                </button>
+              </div>
+            </div>
+          )}
+        </form>
+        {/* Fora do <form>: o Modal não usa portal e um Enter nos campos dele enviaria o agente. */}
+        {mcp && (
+          <div
+            hidden={active !== 'mcp'}
+            data-section="mcp"
+            role="tabpanel"
+            aria-label={t('sections.mcp.title')}
+          >
+            {mcp}
           </div>
         )}
       </div>
-    </form>
+    </div>
   );
 }

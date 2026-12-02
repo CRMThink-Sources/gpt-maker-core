@@ -2,6 +2,7 @@
 
 import { type McpConnectionView, mcpUrlProblem, type McpToolView } from '@gptmaker/contracts';
 import { useCallback, useEffect, useState } from 'react';
+import { LinkIcon } from '@/components/icons';
 import { Modal } from '@/components/modal';
 import { Alert, Badge, buttonClass, Card, Spinner, Switch } from '@/components/ui';
 import {
@@ -37,7 +38,7 @@ const EMPTY: FormState = {
   headers: [],
 };
 
-/** Bloco "Conexões MCP" do agente (spec agent-mcp-connections). */
+/** Painel "Conexões MCP" do agente: um card por conexão (spec agent-mcp-connections). */
 export function McpConnectionsCard() {
   const { session, api } = useAppSession();
   const { agent } = useAgent();
@@ -66,97 +67,111 @@ export function McpConnectionsCard() {
   }, [reload]);
 
   return (
-    <Card className="mt-6 max-w-5xl">
-      <div className="flex flex-wrap items-start justify-between gap-4 px-5 py-4">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-base font-semibold text-zinc-900">Conexões MCP</h2>
-          <p className="mt-1 text-sm text-zinc-500">
-            Conecte servidores MCP (ERP, agenda, loja, base interna) para o agente usar as
-            ferramentas deles na conversa. Aqui aparecem só as conexões criadas pelo ThinkFlow.
-          </p>
-        </div>
-        {canManage && (
-          <button
-            type="button"
-            className={buttonClass('primary')}
-            onClick={() => setEditing('new')}
-          >
-            Adicionar conexão
-          </button>
-        )}
-      </div>
-
-      <div className="border-t border-zinc-100 px-5 py-3.5 text-sm">
-        {loadError && (
-          <Alert tone="error">
-            <p>{loadError}</p>
+    <div className="space-y-4">
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-4 px-5 py-4">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+              <LinkIcon className="size-4.5" />
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-900">Conexões MCP</h2>
+              <p className="mt-0.5 text-sm text-zinc-500">
+                Conecte servidores MCP (ERP, agenda, loja, base interna) para o agente usar as
+                ferramentas deles na conversa. Aqui aparecem só as conexões criadas pelo ThinkFlow.
+              </p>
+            </div>
+          </div>
+          {canManage && (
             <button
               type="button"
-              className={`${buttonClass('secondary', 'sm')} mt-2`}
-              onClick={() => void reload()}
+              className={buttonClass('primary')}
+              onClick={() => setEditing('new')}
             >
-              Tentar de novo
+              Adicionar conexão
             </button>
-          </Alert>
-        )}
-        {!loadError && items === null && (
-          <p className="flex items-center gap-2 text-zinc-600" role="status">
-            <Spinner className="size-4" /> Carregando conexões…
-          </p>
-        )}
-        {items?.length === 0 && (
-          <p className="text-zinc-500">Este agente ainda não tem conexões MCP.</p>
-        )}
-        <ul className="divide-y divide-zinc-100">
-          {items?.map((item) => {
+          )}
+        </div>
+      </Card>
+
+      {loadError && (
+        <Alert tone="error">
+          <p>{loadError}</p>
+          <button
+            type="button"
+            className={`${buttonClass('secondary', 'sm')} mt-2`}
+            onClick={() => void reload()}
+          >
+            Tentar de novo
+          </button>
+        </Alert>
+      )}
+      {!loadError && items === null && (
+        <p className="flex items-center gap-2 text-sm text-zinc-600" role="status">
+          <Spinner className="size-4" /> Carregando conexões…
+        </p>
+      )}
+      {items?.length === 0 && (
+        <Card className="px-5 py-8 text-center">
+          <p className="text-sm text-zinc-500">Este agente ainda não tem conexões MCP.</p>
+        </Card>
+      )}
+      {items && items.length > 0 && (
+        <ul className="space-y-4">
+          {items.map((item) => {
             const badge = MCP_STATUS[item.status];
             return (
-              <li key={item.id} className="flex flex-wrap items-center gap-3 py-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-zinc-900">{item.name}</span>
-                    <Badge tone={badge.tone}>{badge.label}</Badge>
+              <li key={item.id}>
+                <Card>
+                  <div className="space-y-1 px-5 pt-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-semibold text-zinc-900">{item.name}</h3>
+                      <Badge tone={badge.tone}>{badge.label}</Badge>
+                    </div>
+                    <p className="truncate text-xs text-zinc-500">{item.url}</p>
+                    {item.description && (
+                      <p className="pt-1 text-sm text-zinc-600">{item.description}</p>
+                    )}
+                    {item.status === 'error' && item.lastError && (
+                      <p className="text-xs text-red-700">{item.lastError}</p>
+                    )}
                   </div>
-                  <p className="truncate text-xs text-zinc-500">{item.url}</p>
-                  {item.status === 'error' && item.lastError && (
-                    <p className="mt-1 text-xs text-red-700">{item.lastError}</p>
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className={buttonClass('secondary', 'sm')}
-                    aria-label={`Ferramentas de ${item.name}`}
-                    onClick={() => setToolsOf(item)}
-                  >
-                    Ferramentas
-                  </button>
-                  {canManage && (
-                    <>
-                      <button
-                        type="button"
-                        className={buttonClass('secondary', 'sm')}
-                        aria-label={`Editar ${item.name}`}
-                        onClick={() => setEditing(item)}
-                      >
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        className={buttonClass('danger', 'sm')}
-                        aria-label={`Remover ${item.name}`}
-                        onClick={() => setRemoving(item)}
-                      >
-                        Remover
-                      </button>
-                    </>
-                  )}
-                </div>
+                  <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-zinc-100 px-5 py-3">
+                    <button
+                      type="button"
+                      className={buttonClass('secondary', 'sm')}
+                      aria-label={`Ferramentas de ${item.name}`}
+                      onClick={() => setToolsOf(item)}
+                    >
+                      Ferramentas
+                    </button>
+                    {canManage && (
+                      <>
+                        <button
+                          type="button"
+                          className={buttonClass('secondary', 'sm')}
+                          aria-label={`Editar ${item.name}`}
+                          onClick={() => setEditing(item)}
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          className={buttonClass('danger', 'sm')}
+                          aria-label={`Remover ${item.name}`}
+                          onClick={() => setRemoving(item)}
+                        >
+                          Remover
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </Card>
               </li>
             );
           })}
         </ul>
-      </div>
+      )}
 
       {editing && (
         <ConnectionForm
@@ -188,7 +203,7 @@ export function McpConnectionsCard() {
           }}
         />
       )}
-    </Card>
+    </div>
   );
 }
 
