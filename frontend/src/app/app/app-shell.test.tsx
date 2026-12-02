@@ -170,3 +170,17 @@ describe('rodapé do menu', () => {
     expect(screen.getByRole('link', { name: 'Hablar con soporte' })).toBeTruthy();
   });
 });
+
+describe('guia do time de atendentes fora do menu (spec agent-team-guide)', () => {
+  it('o menu lateral não tem item do guia, nem para administrador com CRM', () => {
+    isAdmin = true;
+    crmTools = true;
+    renderShell();
+    const nav = screen.getAllByRole('navigation')[0]!;
+    const hrefs = within(nav)
+      .getAllByRole('link')
+      .map((a) => a.getAttribute('href') ?? '');
+    expect(hrefs.some((href) => href.includes('/guia'))).toBe(false);
+    expect(screen.queryByText(/time de atendentes/i)).toBeNull();
+  });
+});

@@ -13,7 +13,7 @@
     },
     "s3": {
       "title": "Pruebe y active el canal",
-      "text": "Converse con el asistente en el chat de prueba y, cuando esté bien, actívelo en el canal abierto de Bitrix24."
+      "text": "Converse con el asistente en el chat de prueba y, cuando esté bien, use la franja \"Canal de atención\" en la parte superior del asistente para ponerlo a atender en un canal abierto de Bitrix24."
     }
   },
   "faqTitle": "Preguntas frecuentes",

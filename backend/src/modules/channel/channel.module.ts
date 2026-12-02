@@ -6,6 +6,9 @@ import { GptMakerModule } from '../gptmaker';
 import { TenancyModule } from '../tenancy';
 import { BotEventsController } from './bot-events.controller';
 import { BotEventsService } from './bot-events.service';
+import { ChannelActivationController } from './channel-activation.controller';
+import { ChannelActivationService } from './channel-activation.service';
+import { ChannelAgents } from './channel-agents';
 import { ChatbotSync } from './chatbot-sync';
 import { ChatMedia } from './chat-media';
 import { ChatbotService } from './chatbot.service';
@@ -25,8 +28,10 @@ import { TransferConsumer } from './transfer.consumer';
 /** Canal chatbot do Bitrix (spec bitrix-chatbot-channel). */
 @Module({
   imports: [AgentsModule, BillingModule, BitrixModule, GptMakerModule, TenancyModule],
-  controllers: [BotEventsController],
+  controllers: [BotEventsController, ChannelActivationController],
   providers: [
+    ChannelActivationService,
+    ChannelAgents,
     ChatbotService,
     ChatbotSync,
     BotEventsService,

@@ -23,7 +23,7 @@ export function renderHelpContent({ guide, functions, generatedAt }: HelpContent
     '# Ajuda do GPTThink',
     `Conteúdo gerado em ${date}.`,
     guide.trim(),
-    '## Funções do agente e seus formulários',
+    '## Funções do atendente de IA e seus formulários',
     ...sections,
   ].join('\n\n')}\n`;
 }
@@ -97,7 +97,7 @@ function describe(field: FunctionField): string {
     case 'BITRIX_OPENLINE':
       return 'canal aberto do Bitrix24';
     case 'AGENT':
-      return 'outro agente seu';
+      return 'outro atendente de IA seu';
     case 'BITRIX_SPA':
       return 'processo inteligente do Bitrix24; você escolhe o processo, o funil, a etapa e o campo de cada valor';
     case 'CHOICE':

@@ -1,0 +1,223 @@
+{
+  "meta": {
+    "title": "Arme un equipo de Asistentes de IA | GPTThink",
+    "description": "Un asistente que lo sabe todo tiende a perderse. Vea cómo dividir la atención en un equipo de asistentes de IA en GPTThink, con una agencia de viajes como ejemplo."
+  },
+  "hero": {
+    "eyebrow": "Guía",
+    "title": "Arme un equipo de Asistentes de IA",
+    "lead": "Un asistente que lo sabe todo tiende a perderse. Un equipo en el que cada asistente se ocupa de un tema responde mejor. Vea cómo armarlo en GPTThink, con una agencia de viajes como ejemplo."
+  },
+  "legend": {
+    "ai": "Pasa a otro asistente de IA",
+    "human": "Pasa a una persona"
+  },
+  "index": {
+    "label": "Secciones de la guía",
+    "why": "Por qué un equipo",
+    "roles": "Recepción y áreas",
+    "steps": "Paso a paso",
+    "models": "Modelos de entrenamiento",
+    "chat": "Conversación de ejemplo",
+    "faq": "Dudas"
+  },
+  "map": {
+    "aria": "Mapa de la atención: el cliente escribe por el canal abierto, GPTThink entrega la conversación al asistente de Recepción, que la pasa al asistente de Ventas, Soporte o Finanzas, o a un consultor humano.",
+    "d1": "El cliente escribe por el canal abierto de Bitrix24.",
+    "d2": "GPTThink entrega la conversación al asistente de Recepción, el único conectado al canal.",
+    "d3": "La Recepción pasa la conversación al asistente de IA del área correcta: Ventas, Soporte o Finanzas.",
+    "d4": "Cuando el tema requiere una persona, la conversación pasa a un consultor humano.",
+    "zoneOpen": "En el canal abierto: solo el asistente de Recepción está conectado",
+    "zoneOpenShort": "En el canal abierto",
+    "zoneAreas": "Asistentes de área: fuera del canal, reciben solo por transferencia",
+    "zoneAreasShort": "Solo por transferencia",
+    "channel": "Canal",
+    "customer": "Cliente",
+    "connector": "Conector",
+    "gptthink": "GPTThink",
+    "agent": "Asistente",
+    "reception": "Recepción",
+    "person": "Persona",
+    "consultant": "Consultor",
+    "sales": "Ventas",
+    "support": "Soporte",
+    "finance": "Finanzas"
+  },
+  "why": {
+    "title": "Por qué un solo asistente se pierde",
+    "intro": "Imagine una agencia que vende viajes. Poner todo en un único asistente parece práctico, pero su entrenamiento se vuelve una mezcla de paquetes, cambios, cancelaciones y pagos. Cuantos más temas mezclados, mayor es la probabilidad de que la IA junte información que no combina y responda lo que no debería.",
+    "before": {
+      "tag": "Antes",
+      "title": "Un asistente para todo",
+      "text": "Un asistente con una base enorme y de temas distintos.",
+      "risk": "Riesgo: explicar la regla de cancelación en medio de una venta, o prometer el valor de un paquete con la política de otro."
+    },
+    "after": {
+      "tag": "Después",
+      "title": "Un equipo por tema",
+      "l1": "El asistente de Recepción recibe al cliente y descubre lo que necesita.",
+      "l2": "Cada asistente de área conoce solo su tema, y lo conoce bien.",
+      "l3": "Una base más pequeña y enfocada significa menos probabilidad de inventar respuestas.",
+      "l4": "Cuando es hora de cerrar la venta o resolver algo delicado, la conversación pasa a una persona."
+    }
+  },
+  "roles": {
+    "title": "Recepción y asistentes de área",
+    "intro": "Cada asistente se crea por separado en GPTThink, y solo uno da la cara al cliente: la Recepción.",
+    "main": {
+      "who": "Asistente de Recepción",
+      "title": "Recepción",
+      "whereLabel": "Dónde está",
+      "where": "En el canal abierto de Bitrix24 (WhatsApp, sitio, Instagram).",
+      "doesLabel": "Qué hace",
+      "does": "Saluda, entiende lo que el cliente necesita y pasa la conversación al área correcta.",
+      "knowsLabel": "Qué sabe",
+      "knows": "Solo los datos de la empresa. No responde precios, problemas técnicos ni facturas.",
+      "howManyLabel": "Cuántos",
+      "howMany": "Uno."
+    },
+    "area": {
+      "who": "Asistentes de área",
+      "title": "Ventas, Soporte y Finanzas",
+      "whereLabel": "Dónde están",
+      "where": "Fuera del canal. No hace falta ponerlos a atender.",
+      "doesLabel": "Cómo reciben",
+      "does": "Solo por transferencia de la Recepción.",
+      "knowsLabel": "Qué saben",
+      "knows": "Todo sobre su área, en el entrenamiento que usted escribe.",
+      "howManyLabel": "Cuántos",
+      "howMany": "Uno por área."
+    },
+    "note": "La función Recepción encamina a Ventas, Soporte y Finanzas. Usted decide qué asistente atiende cada área, en la pestaña Función de la Recepción."
+  },
+  "steps": {
+    "title": "Paso a paso",
+    "intro": "Cree primero los asistentes de área. Así, cuando configure la Recepción, ya aparecen en la lista para elegir.",
+    "s1": {
+      "title": "Cree un asistente para cada área",
+      "where": "Asistentes de IA > Nuevo asistente, uno por área",
+      "p1": "Póngales nombres claros: Ventas, Soporte y Finanzas. En la pestaña Entrenamientos de cada uno, ponga solo el contenido de esa área, de preferencia en texto. Hay un modelo listo más abajo.",
+      "p2": "No ponga esos asistentes en un canal: solo reciben conversaciones por transferencia."
+    },
+    "s2": {
+      "title": "Cree el asistente de Recepción",
+      "where": "Asistentes de IA > Nuevo asistente > función Recepción",
+      "p1": "Elija la función Recepción y responda el formulario sobre la empresa. Ya sabe saludar, descubrir lo que el cliente necesita y encaminar, sin responder precios ni problemas técnicos."
+    },
+    "s3": {
+      "title": "Diga quién atiende cada área",
+      "where": "Asistente de Recepción > pestaña Función",
+      "p1": "En los campos Agente de ventas y Agente de soporte, elija los asistentes creados en el paso 1. Para boletos, pagos y facturas, elija Otro agente de IA en la pregunta sobre quién atiende finanzas y luego el Agente de finanzas. Haga clic en Publicar.",
+      "p2": "Solo aparecen en la lista los asistentes que ya creó. Por eso van primero."
+    },
+    "s4": {
+      "title": "Ponga a atender solo la Recepción",
+      "where": "Asistente de Recepción > franja Canal de atención > Poner a atender",
+      "p1": "Elija el canal abierto de Bitrix24 y confirme. Los asistentes de área quedan sin canal y reciben la conversación cuando la Recepción la pasa."
+    },
+    "s5": {
+      "title": "Defina cuándo pasar a una persona",
+      "where": "Asistente de área > pestaña Intenciones > acción Transferir a un asistente",
+      "p1": "Cree una intención para cuando el cliente quiera cerrar el paquete o resolver algo delicado, con la acción Transferir a un asistente, eligiendo un usuario o canal de Bitrix24.",
+      "p2": "No las confunda: la acción Transferir a un asistente pasa la conversación a una persona. El traspaso entre asistentes de IA es el de la Recepción, configurado en la pestaña Función."
+    },
+    "s6": {
+      "title": "Pruebe como cliente",
+      "where": "Por el canal real de Bitrix24",
+      "p1": "Envíe un mensaje como Quiero cerrar el paquete a Jericoacoara en julio y verifique que la conversación llegue al asistente de Ventas. Luego pruebe un área a la vez y un cambio de tema en medio de la conversación."
+    }
+  },
+  "models": {
+    "title": "Modelos de entrenamiento",
+    "intro": "Un modelo de entrenamiento para cada asistente de área. Cambie lo que está entre corchetes por los datos de su agencia y péguelo en la pestaña Entrenamientos. Cada modelo cabe en un entrenamiento de texto.",
+    "count": "{count} de {limit} caracteres",
+    "copy": "Copiar texto",
+    "copied": "Copiado",
+    "copyFailed": "Seleccione y copie el texto",
+    "sales": {
+      "title": "Entrenamiento del asistente de Ventas",
+      "text": "Entrenamiento de Ventas de una agencia de viajes (ejemplo; ajústelo a su agencia).\nPaquetes: [destinos, duración y qué incluye cada paquete].\nMejor época: [indique por destino].\nCómo atender: descubra el destino, el mes y cuántas personas viajan antes de sugerir un paquete. No informe un precio cerrado: para valores y fechas, diga que llamará a un consultor.\nLo que no le corresponde: boletos, pagos ya hechos, cambios o cancelaciones de un viaje comprado. En esos casos, diga que el equipo correcto ayudará y no invente una respuesta."
+    },
+    "support": {
+      "title": "Entrenamiento del asistente de Soporte",
+      "text": "Entrenamiento de Soporte, para clientes que ya compraron (ejemplo; ajústelo a su agencia).\nCambio de fecha: [plazo y reglas].\nCancelación y reembolso: [política de la agencia].\nDocumentos para el embarque: [lista por tipo de viaje].\nEmergencia en viaje: [teléfono y horario].\nSi la respuesta no está aquí, diga que lo verificará con el equipo y no invente. No hable de precios de paquetes nuevos ni de boletos."
+    },
+    "finance": {
+      "title": "Entrenamiento del asistente de Finanzas",
+      "text": "Entrenamiento de Finanzas (ejemplo; ajústelo a su agencia).\nFormas de pago: [lista].\nCopia de boleto: [cómo la pide el cliente y en cuánto tiempo].\nFactura: [plazo y cómo recibirla].\nCuotas: [reglas].\nNunca informe el valor de una factura ni confirme un pago sin consultar el sistema: en esos casos, diga que llamará al equipo de finanzas."
+    }
+  },
+  "chat": {
+    "title": "Cómo ve el cliente la conversación",
+    "intro": "El cliente habla con un solo número. Por detrás, GPTThink pasa la conversación a quien entiende del tema.",
+    "customer": "Cliente",
+    "m1": "¡Hola! Quiero cerrar el paquete a Jericoacoara en julio, con dos niños.",
+    "reception": "Asistente de Recepción",
+    "m2": "¡Qué bueno! Te paso con nuestro equipo de ventas, que te ayudará con el paquete.",
+    "hand1": "Traspaso a otro asistente de IA: Ventas",
+    "sales": "Asistente de Ventas",
+    "m3": "¡Hola! Julio es una gran época en Jericoacoara, con buen tiempo y viento fuerte. ¿Desde qué ciudad salen?",
+    "m4": "Desde São Paulo. ¡Me gustó!",
+    "m5": "Excelente elección para la familia. Voy a llamar a un consultor para armar el paquete con fechas y valores.",
+    "hand2": "Acción Transferir a un asistente: consultor humano",
+    "note": "Conversación ilustrativa, de una agencia ficticia."
+  },
+  "faq": {
+    "title": "Dudas comunes",
+    "f1": {
+      "q": "¿Los asistentes de área necesitan estar en un canal?",
+      "a": "No. Solo la Recepción se pone a atender en el canal. Los asistentes de área reciben la conversación por transferencia."
+    },
+    "f2": {
+      "q": "¿Cuál es la diferencia entre el traspaso de la Recepción y la acción Transferir a un asistente?",
+      "a": "El traspaso de la Recepción, elegido en la pestaña Función, pasa la conversación a otro asistente de IA. La acción Transferir a un asistente, creada en una intención, pasa la conversación a una persona: un usuario o canal de Bitrix24."
+    },
+    "f3": {
+      "q": "¿La conversación vuelve a la Recepción?",
+      "a": "En la función Recepción, el asistente de Soporte devuelve la conversación a la Recepción cuando termina; Ventas y Finanzas siguen con la conversación."
+    },
+    "f4": {
+      "q": "¿Cómo sé que un asistente no supo responder?",
+      "a": "En la pestaña Disparadores, el evento Asistente sin respuesta avisa cuando el asistente no encontró la respuesta. Use ese aviso para completar el entrenamiento de ese asistente."
+    },
+    "f5": {
+      "q": "¿Es mejor entrenar con texto o con archivos?",
+      "a": "Prefiera texto. Transcribir lo esencial en un entrenamiento de texto suele dar respuestas más precisas que subir un archivo."
+    },
+    "f6": {
+      "q": "¿Sirve para otros negocios?",
+      "a": "La idea vale para cualquier negocio: dividir la atención por tema, con un asistente por tema. Hoy la función Recepción encamina a Ventas, Soporte y Finanzas. Para otras divisiones, hable con soporte."
+    }
+  },
+  "cta": {
+    "title": "¿Listo para armar su equipo?",
+    "text": "Instale GPTThink en Bitrix24 y cree el primer asistente en minutos.",
+    "button": "Instalar GPTThink"
+  },
+  "lp": {
+    "install": "Instalar",
+    "back": "Volver a GPTThink",
+    "language": "Idioma"
+  },
+  "banner": {
+    "title": "Arma un equipo de asistentes de IA",
+    "text": "Un asistente por tema responde mejor e inventa menos que uno solo para todo. Mira el paso a paso.",
+    "button": "Abrir la guía",
+    "dismiss": "Cerrar banner"
+  },
+  "headerButton": "Guía del equipo de asistentes",
+  "hint": {
+    "title": "¿Demasiados temas en un solo asistente?",
+    "text": "Dividir la atención en un equipo, con un asistente por tema, ayuda a evitar respuestas inventadas.",
+    "link": "Ver la guía: equipo de asistentes",
+    "dismiss": "Descartar aviso"
+  },
+  "link": {
+    "hallucination": "Muchos temas mezclados en un asistente aumentan el riesgo de respuestas inventadas.",
+    "help": {
+      "title": "Guía: arme un equipo de asistentes",
+      "text": "Un asistente por tema responde mejor que uno solo para todo. Vea cómo armarlo.",
+      "button": "Abrir la guía"
+    }
+  }
+}

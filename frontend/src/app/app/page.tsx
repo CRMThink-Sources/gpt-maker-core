@@ -1,10 +1,10 @@
 'use client';
 
-import type { AgentView, TrialStatusView } from '@gptmaker/contracts';
+import type { AgentChannelStatusMap, AgentView, TrialStatusView } from '@gptmaker/contracts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { BotIcon, PlusIcon, SparkIcon } from '@/components/icons';
+import { BookIcon, BotIcon, PlusIcon, SparkIcon } from '@/components/icons';
 import {
   Alert,
   Avatar,
@@ -17,6 +17,9 @@ import {
 } from '@/components/ui';
 import { agentStatus, agentTypeLabel, credits, errorMessage, inactiveBySystem } from '@/lib/agents';
 import { useErrorMessage, useT } from '@/i18n';
+import { TEAM_GUIDE_APP_PATH } from '@/lib/landing';
+import { getChannelStatusMap } from '@/lib/agent-channel';
+import { TeamGuideBanner } from '@/components/team-guide/team-guide-banner';
 import { CreateAgentWizard } from './agents/create-agent-wizard';
 import { useAppSession } from './session-provider';
 
@@ -35,10 +38,14 @@ export default function AgentsPage() {
   const { session, api } = useAppSession();
   const t = useT('home');
   const tAgent = useT('agentDetail');
+  const tChannel = useT('agentChannel');
+  const tGuide = useT('teamGuide');
   const errorText = useErrorMessage('home');
   const [agents, setAgents] = useState<AgentView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Selo "Atendendo / Sem canal"; falha aqui só esconde o selo (a lista segue normal).
+  const [channels, setChannels] = useState<AgentChannelStatusMap>({});
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const router = useRouter();
   // `?novo=1` (link direto ou /app/agents/new) abre a criação.
@@ -66,6 +73,16 @@ export default function AgentsPage() {
     // Trocar o idioma não deve refazer a consulta; só o texto de erro usa `t`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchAgents]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getChannelStatusMap(api)
+      .then((map) => !cancelled && setChannels(map))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
 
   // Oferta do teste grátis (spec payments-integration); falha aqui só esconde o aviso.
   const [trialAvailable, setTrialAvailable] = useState(false);
@@ -109,12 +126,22 @@ export default function AgentsPage() {
       {t('newAgent')}
     </button>
   );
+  // Atalho fixo para o guia: continua aqui depois que o banner é fechado (spec agent-team-guide).
+  const headerActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Link href={TEAM_GUIDE_APP_PATH} className={buttonClass('secondary')}>
+        <BookIcon className="size-4" />
+        {tGuide('headerButton')}
+      </Link>
+      {newAgent}
+    </div>
+  );
 
   const active = agents?.filter((agent) => agent.status === 'ACTIVE').length ?? 0;
 
   return (
     <>
-      <PageHeader title={t('title')} description={t('description')} actions={newAgent} />
+      <PageHeader title={t('title')} description={t('description')} actions={headerActions} />
 
       {trialAvailable && (
         <Card className="mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
@@ -142,6 +169,8 @@ export default function AgentsPage() {
           {error}
         </Alert>
       )}
+
+      <TeamGuideBanner />
 
       {agents === null ? (
         !error && <Loading />
@@ -185,6 +214,12 @@ export default function AgentsPage() {
                             {agent.name}
                           </Link>
                           <Badge tone={status.tone}>{status.label}</Badge>
+                          {agent.status === 'ACTIVE' && channels[agent.id] === 'attending' && (
+                            <Badge tone="green">{tChannel('list.attending')}</Badge>
+                          )}
+                          {agent.status === 'ACTIVE' && channels[agent.id] === 'none' && (
+                            <Badge tone="amber">{tChannel('list.none')}</Badge>
+                          )}
                         </div>
                         <p className="mt-0.5 text-xs text-zinc-500">
                           {agentTypeLabel(agent.type, tAgent)} · {agent.model.displayName} ·{' '}

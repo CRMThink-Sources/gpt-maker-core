@@ -18,6 +18,7 @@ import { Modal } from '@/components/modal';
 import { Alert, Badge, buttonClass, Card, Loading } from '@/components/ui';
 import { useErrorMessage, useFormat, useT } from '@/i18n';
 import { errorMessage } from '@/lib/agents';
+import { TEAM_GUIDE_APP_PATH } from '@/lib/landing';
 import { useAppSession } from '../session-provider';
 import {
   analysisCost,
@@ -67,6 +68,7 @@ export function HallucinationModal({
 }) {
   const { api } = useAppSession();
   const t = useT('hallucination');
+  const tGuide = useT('teamGuide');
   const format = useFormat();
   const translateError = useErrorMessage('assist');
   const [step, setStep] = useState<Step>('list');
@@ -407,6 +409,20 @@ export function HallucinationModal({
                   <span className="font-medium">{t('result.claim')}:</span> “{finding.claim}”
                 </p>
                 <p className="text-sm text-zinc-700">{finding.reason}</p>
+                {finding.cause === 'CONFLICTING_BASE' && (
+                  <p className="text-xs text-zinc-600">
+                    {tGuide('link.hallucination')}{' '}
+                    {/* Nova aba: quem está lendo o diagnóstico não perde a análise. */}
+                    <Link
+                      href={TEAM_GUIDE_APP_PATH}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-brand-700 hover:underline"
+                    >
+                      {tGuide('hint.link')}
+                    </Link>
+                  </p>
+                )}
                 {finding.source && (
                   <p className="text-xs text-zinc-500">
                     {finding.source.index === null

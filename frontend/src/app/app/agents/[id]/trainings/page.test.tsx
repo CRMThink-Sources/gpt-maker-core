@@ -251,3 +251,40 @@ describe('idioma da interface', () => {
     expect(screen.getByLabelText('Buscar entrenamiento')).toBeTruthy();
   });
 });
+
+describe('aviso do guia do time de atendentes (spec agent-team-guide)', () => {
+  // `usage.trainings.used` é do tenant inteiro (todos os agentes): o aviso olha só o total deste agente.
+  const withUsed = (total: number) => ({
+    ...listing([training(1)], { total, totalPages: 1 }),
+    usage: { trainings: { used: 500, limit: null } },
+  });
+  const LINK = 'Ver o guia: time de atendentes';
+
+  afterEach(() => window.localStorage.clear());
+
+  it('agente com 25 treinamentos vê o aviso com o link do guia', async () => {
+    mockApi(withUsed(25));
+    render(<AgentTrainingsPage />);
+    const link = await screen.findByRole('link', { name: LINK });
+    expect(link.getAttribute('href')).toBe('/app/guia/time-de-atendentes');
+  });
+
+  it('agente com 8 treinamentos não vê o aviso, mesmo que o tenant tenha centenas em outros agentes', async () => {
+    mockApi(withUsed(8));
+    render(<AgentTrainingsPage />);
+    await screen.findByText('Treinamento número 1');
+    expect(screen.queryByRole('link', { name: LINK })).toBeNull();
+  });
+
+  it('dispensar o aviso e recarregar a página não o traz de volta', async () => {
+    mockApi(withUsed(25));
+    const first = render(<AgentTrainingsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Dispensar aviso' }));
+    expect(screen.queryByRole('link', { name: LINK })).toBeNull();
+    first.unmount();
+
+    render(<AgentTrainingsPage />);
+    await screen.findByText('Treinamento número 1');
+    expect(screen.queryByRole('link', { name: LINK })).toBeNull();
+  });
+});

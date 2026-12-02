@@ -70,7 +70,7 @@ describe('skill de ajuda do cliente', () => {
     expect(response.headers['content-type']).toContain('text/markdown');
     expect(response.headers['cache-control']).toBe('public, max-age=300');
     expect(response.text).toContain('Conteúdo gerado em ');
-    expect(response.text).toContain('## Criar um agente');
+    expect(response.text).toContain('## Criar um atendente de IA');
     expect(response.text).toContain('### Suporte');
     expect(response.text).toContain('Nome da empresa');
   });

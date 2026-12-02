@@ -30,6 +30,10 @@
     "hours": {
       "title": "Horário de funcionamento",
       "description": "Dias e horários em que o atendente responde. Fora deles, ele não atende."
+    },
+    "mcp": {
+      "title": "Conexões MCP",
+      "description": "Servidores MCP cujas ferramentas o atendente pode usar na conversa."
     }
   },
   "grouping": {

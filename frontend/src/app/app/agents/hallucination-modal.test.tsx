@@ -497,6 +497,24 @@ describe('resultado', () => {
     expect(screen.queryByRole('button', { name: 'Aplicar' })).toBeNull();
   });
 
+  it('base conflitante oferece o guia do time de atendentes em nova aba', async () => {
+    await analyzeWith([finding({ cause: 'CONFLICTING_BASE', suggestion: null })]);
+
+    const link = screen.getByRole('link', { name: 'Ver o guia: time de atendentes' });
+    expect(link.getAttribute('href')).toBe('/app/guia/time-de-atendentes');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+  });
+
+  it.each(['MISSING_IN_BASE', 'PERMISSIVE_BEHAVIOR', 'MODEL_EXTRAPOLATION'])(
+    'causa %s não mostra o link do guia',
+    async (cause) => {
+      await analyzeWith([finding({ cause, suggestion: null, source: null })]);
+
+      expect(screen.queryByRole('link', { name: 'Ver o guia: time de atendentes' })).toBeNull();
+    },
+  );
+
   it('resposta sustentada não traz sugestão', async () => {
     await analyzeWith([
       finding({ verdict: 'SUPPORTED', cause: null, suggestion: null, claim: 'Só cartão' }),

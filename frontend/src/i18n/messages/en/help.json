@@ -13,7 +13,7 @@
     },
     "s3": {
       "title": "Test it and enable the channel",
-      "text": "Chat with the assistant in the test chat and, when it looks good, enable it on the Bitrix24 open channel."
+      "text": "Chat with the assistant in the test chat and, when it looks good, use the \"Service channel\" bar at the top of the assistant to put it to work in a Bitrix24 open channel."
     }
   },
   "faqTitle": "Frequently asked questions",

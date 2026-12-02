@@ -80,6 +80,19 @@ describe('página Ajuda (spec app-help)', () => {
     expect(screen.getByText('Como criar um atendente?')).toBeTruthy();
   });
 
+  it('lista o guia do time de atendentes e leva até ele', () => {
+    renderPage();
+    expect(screen.getByText('Guia: monte um time de atendentes')).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Abrir o guia' });
+    expect(link.getAttribute('href')).toBe('/app/guia/time-de-atendentes');
+  });
+
+  it.each([null, ''])('o cartão do guia aparece mesmo sem canal de suporte (%j)', (value) => {
+    supportUrl = value;
+    renderPage();
+    expect(screen.getByRole('link', { name: 'Abrir o guia' })).toBeTruthy();
+  });
+
   it('em inglês, os textos seguem o idioma da interface', () => {
     window.localStorage.setItem('gptthink.locale', 'en');
     renderPage();
@@ -87,6 +100,7 @@ describe('página Ajuda (spec app-help)', () => {
     expect(screen.getByText('How do I create an assistant?')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Contact support' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Download skill' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open the guide' })).toBeTruthy();
     expect(screen.getByText(/allow network access to the domain api\.exemplo\.com/)).toBeTruthy();
   });
 });

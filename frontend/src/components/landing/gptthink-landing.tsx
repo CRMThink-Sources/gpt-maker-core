@@ -1,6 +1,11 @@
 import type { Locale } from '@gptmaker/contracts';
 import { LogoMark } from '@/components/logo';
-import { GPTTHINK_MARKET_URL, LANDING_FAQ_IDS, LANDING_FEATURE_IDS } from '@/lib/landing';
+import {
+  GPTTHINK_MARKET_URL,
+  LANDING_FAQ_IDS,
+  LANDING_FEATURE_IDS,
+  teamGuideLandingPath,
+} from '@/lib/landing';
 import { FeatureIcon } from './feature-icons';
 import { LandingTabs } from './landing-tabs';
 import { landingT } from './landing-t';
@@ -8,7 +13,7 @@ import { LanguageSwitcher } from './language-switcher';
 import { buildTutorialTabs } from './tutorial/tutorial-tabs';
 
 /** CTA de instalar: sempre o Market do Bitrix24, em nova aba (spec landing-page). */
-function InstallLink({ children, className }: { children: string; className: string }) {
+export function InstallLink({ children, className }: { children: string; className: string }) {
   return (
     <a href={GPTTHINK_MARKET_URL} target="_blank" rel="noopener noreferrer" className={className}>
       {children}
@@ -17,7 +22,7 @@ function InstallLink({ children, className }: { children: string; className: str
 }
 
 /** Marca: robô do logo + "GPT" em tinta e "Think" em violeta, como no logo oficial. */
-function Wordmark({ className = 'text-[17px]' }: { className?: string }) {
+export function Wordmark({ className = 'text-[17px]' }: { className?: string }) {
   return (
     <span className="flex items-center gap-2">
       <LogoMark className="size-8" />
@@ -28,7 +33,7 @@ function Wordmark({ className = 'text-[17px]' }: { className?: string }) {
   );
 }
 
-const BUTTON =
+export const BUTTON =
   'inline-flex items-center justify-center gap-2 rounded-[10px] bg-lp-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-lp-primary-dark';
 
 const SECTION_TITLE =
@@ -56,6 +61,9 @@ export function GptthinkLanding({ locale }: { locale: Locale }) {
             </a>
             <a href="#duvidas" className="hover:text-lp-ink">
               {t('nav.faq')}
+            </a>
+            <a href={teamGuideLandingPath(locale)} className="hover:text-lp-ink">
+              {t('nav.guide')}
             </a>
           </nav>
           <div className="flex items-center gap-3">
@@ -208,6 +216,9 @@ export function GptthinkLanding({ locale }: { locale: Locale }) {
       <footer className="border-t border-lp-line">
         <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-lp-muted sm:flex-row sm:px-6">
           <Wordmark className="text-sm" />
+          <a href={teamGuideLandingPath(locale)} className="font-semibold hover:text-lp-ink">
+            {t('nav.guide')}
+          </a>
           <span>{t('footer.text')}</span>
         </div>
       </footer>
