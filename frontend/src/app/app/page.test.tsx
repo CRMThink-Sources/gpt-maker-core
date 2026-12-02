@@ -88,6 +88,15 @@ describe('lista de agentes: banner do guia (spec agent-team-guide)', () => {
     expect(link.getAttribute('href')).toBe('/app/guia/time-de-atendentes');
   });
 
+  it('o botão fixo do guia continua no cabeçalho depois de fechar o banner', async () => {
+    routes(async () => ({ a1: 'attending', a2: 'none', a3: 'none' }));
+    render(<AgentsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fechar banner' }));
+    expect(screen.queryByRole('link', { name: 'Abrir o guia' })).toBeNull();
+    const fixed = screen.getByRole('link', { name: 'Guia do time de atendentes' });
+    expect(fixed.getAttribute('href')).toBe('/app/guia/time-de-atendentes');
+  });
+
   it('o banner aparece também sem nenhum agente e some ao fechar', async () => {
     api.mockImplementation(async (path: string) => {
       if (path === '/app/agents') return { agents: [] };

@@ -205,6 +205,7 @@
     "button": "Open the guide",
     "dismiss": "Close banner"
   },
+  "headerButton": "Team of assistants guide",
   "hint": {
     "title": "Too many topics in a single assistant?",
     "text": "Splitting the service into a team, with one assistant per topic, helps avoid made-up answers.",

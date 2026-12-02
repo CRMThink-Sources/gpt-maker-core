@@ -4,7 +4,7 @@ import type { AgentChannelStatusMap, AgentView, TrialStatusView } from '@gptmake
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { BotIcon, PlusIcon, SparkIcon } from '@/components/icons';
+import { BookIcon, BotIcon, PlusIcon, SparkIcon } from '@/components/icons';
 import {
   Alert,
   Avatar,
@@ -17,6 +17,7 @@ import {
 } from '@/components/ui';
 import { agentStatus, agentTypeLabel, credits, errorMessage, inactiveBySystem } from '@/lib/agents';
 import { useErrorMessage, useT } from '@/i18n';
+import { TEAM_GUIDE_APP_PATH } from '@/lib/landing';
 import { getChannelStatusMap } from '@/lib/agent-channel';
 import { TeamGuideBanner } from '@/components/team-guide/team-guide-banner';
 import { CreateAgentWizard } from './agents/create-agent-wizard';
@@ -38,6 +39,7 @@ export default function AgentsPage() {
   const t = useT('home');
   const tAgent = useT('agentDetail');
   const tChannel = useT('agentChannel');
+  const tGuide = useT('teamGuide');
   const errorText = useErrorMessage('home');
   const [agents, setAgents] = useState<AgentView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -124,12 +126,22 @@ export default function AgentsPage() {
       {t('newAgent')}
     </button>
   );
+  // Atalho fixo para o guia: continua aqui depois que o banner é fechado (spec agent-team-guide).
+  const headerActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Link href={TEAM_GUIDE_APP_PATH} className={buttonClass('secondary')}>
+        <BookIcon className="size-4" />
+        {tGuide('headerButton')}
+      </Link>
+      {newAgent}
+    </div>
+  );
 
   const active = agents?.filter((agent) => agent.status === 'ACTIVE').length ?? 0;
 
   return (
     <>
-      <PageHeader title={t('title')} description={t('description')} actions={newAgent} />
+      <PageHeader title={t('title')} description={t('description')} actions={headerActions} />
 
       {trialAvailable && (
         <Card className="mb-6 flex flex-wrap items-center justify-between gap-3 p-4">

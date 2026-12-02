@@ -37,3 +37,4 @@
 
 - [x] 6.1 `TeamGuideBanner` (dispensável, `useDismissed` compartilhado com o aviso do treinamento) na tela inicial de agentes, com textos em pt-BR/en/es e testes
 - [x] 6.2 Spec: requisito "Banner na tela inicial" e fim da proibição de cartão na tela inicial
+- [x] 6.3 Botão fixo "Guia do time de atendentes" no cabeçalho da tela inicial, independente do banner

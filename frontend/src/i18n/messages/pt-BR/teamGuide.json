@@ -205,6 +205,7 @@
     "button": "Abrir o guia",
     "dismiss": "Fechar banner"
   },
+  "headerButton": "Guia do time de atendentes",
   "hint": {
     "title": "Muitos assuntos em um atendente só?",
     "text": "Dividir o atendimento em um time, com um atendente por assunto, ajuda a evitar respostas inventadas.",

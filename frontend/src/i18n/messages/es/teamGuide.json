@@ -205,6 +205,7 @@
     "button": "Abrir la guía",
     "dismiss": "Cerrar banner"
   },
+  "headerButton": "Guía del equipo de asistentes",
   "hint": {
     "title": "¿Demasiados temas en un solo asistente?",
     "text": "Dividir la atención en un equipo, con un asistente por tema, ayuda a evitar respuestas inventadas.",

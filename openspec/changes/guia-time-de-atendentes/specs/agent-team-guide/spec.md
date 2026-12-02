@@ -141,6 +141,13 @@ A tela inicial de agentes (`/app`, que é a lista de atendentes) SHALL exibir um
 - **WHEN** o usuário fecha o banner e recarrega a página
 - **THEN** o banner não reaparece
 
+### Requirement: Botão fixo do guia na tela inicial
+O cabeçalho da tela inicial de agentes SHALL ter sempre um botão "Guia do time de atendentes" que leva a `/app/guia/time-de-atendentes`, ao lado de "Novo atendente", para todos os papéis. O botão SHALL NOT depender do banner: fechar o banner não o esconde.
+
+#### Scenario: Banner fechado
+- **WHEN** o usuário fechou o banner
+- **THEN** o botão do guia continua no cabeçalho e leva ao guia
+
 ### Requirement: Sem entradas fora do combinado
 O guia SHALL NOT ter item próprio no menu lateral do app. Os pontos de entrada no app SHALL ser apenas os descritos nesta spec.
 
