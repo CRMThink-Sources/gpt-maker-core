@@ -314,6 +314,7 @@ describe('AgentMcpService ferramentas', () => {
       code: 'MCP_CONNECTION_FAILED',
     });
     expect(rows.get(created.id)).toMatchObject({ status: 'ERROR' });
-    expect(rows.get(created.id)?.lastError).toContain('GPTMaker');
+    expect(rows.get(created.id)?.lastError).toContain('não foi encontrada');
+    expect(rows.get(created.id)?.lastError).not.toContain('GPTMaker');
   });
 });

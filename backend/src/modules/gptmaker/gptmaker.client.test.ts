@@ -168,6 +168,62 @@ describe('GptMakerClient', () => {
       });
     });
 
+    describe('mcp/add lento (o GPTMaker conecta no servidor MCP antes de responder)', () => {
+      const input = {
+        name: 'x',
+        description: 'x',
+        mcpUrl: 'https://x/mcp',
+        urlType: 'STREAMABLEHTTP' as const,
+        authType: 'NO_OAUTH' as const,
+      };
+
+      // Resposta demora 150 ms e respeita o abort, como o fetch real.
+      const slowClient = (mcpConnectTimeoutMs?: number) => {
+        const fetchFn = vi.fn(
+          (_url: URL | string | Request, init?: RequestInit) =>
+            new Promise<Response>((resolve, reject) => {
+              const timer = setTimeout(
+                () => resolve(new Response(JSON.stringify({ success: true, id: 'mcp-1' }))),
+                150,
+              );
+              init?.signal?.addEventListener('abort', () => {
+                clearTimeout(timer);
+                reject(new Error('aborted'));
+              });
+            }),
+        );
+        const resilience = new GptMakerResilience({
+          maxAttempts: 1,
+          breakerThreshold: 100,
+          halfOpenAfterMs: 1000,
+          beforeAttempt: async () => {},
+        });
+        return new GptMakerClient(
+          {
+            baseUrl: 'https://api.gptmaker.ai/v2/',
+            token: 'tok',
+            workspaceId: 'ws',
+            timeoutMs: 50,
+            conversationTimeoutMs: 2000,
+            mcpConnectTimeoutMs,
+          },
+          resilience,
+          fetchFn as unknown as typeof fetch,
+        );
+      };
+
+      it('usa o timeout próprio de conexão em vez do timeout geral', async () => {
+        await expect(slowClient(1000).addMcp('a1', input)).resolves.toBe('mcp-1');
+      });
+
+      it('sem timeout próprio, vale o geral e a chamada estoura', async () => {
+        await expect(slowClient().addMcp('a1', input)).rejects.toMatchObject({
+          kind: 'UNAVAILABLE',
+          operation: 'mcp.add',
+        });
+      });
+    });
+
     it('conexão sem id é falha', async () => {
       const { c } = client([{ status: 200, body: { success: false } }]);
       await expect(

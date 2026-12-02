@@ -163,14 +163,20 @@ describe('bloco Conexões MCP', () => {
   it('mostra o erro da API ao falhar e mantém o formulário aberto', async () => {
     api.mockResolvedValueOnce([]);
     api.mockRejectedValueOnce(
-      new ApiRequestError(422, 'MCP_CONNECTION_FAILED', 'O GPTMaker recusou a conexão'),
+      new ApiRequestError(
+        422,
+        'MCP_CONNECTION_FAILED',
+        'Não foi possível conectar ao servidor MCP',
+      ),
     );
     render(<McpConnectionsCard />);
     fireEvent.click(await screen.findByRole('button', { name: 'Adicionar conexão' }));
     const dialog = await screen.findByRole('dialog');
     fillValid(dialog);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
-    expect(await within(dialog).findByText('O GPTMaker recusou a conexão')).toBeTruthy();
+    expect(
+      await within(dialog).findByText('Não foi possível conectar ao servidor MCP'),
+    ).toBeTruthy();
   });
 
   it('desativa uma ferramenta', async () => {
