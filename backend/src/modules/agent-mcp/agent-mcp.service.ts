@@ -23,7 +23,7 @@ type Headers = Record<string, string>;
 const notFound = () =>
   new DomainError('MCP_CONNECTION_NOT_FOUND', 'Conexão MCP não encontrada', HttpStatus.NOT_FOUND);
 
-const LOST = 'Conexão não encontrada no GPTMaker; remova e crie de novo';
+const LOST = 'A conexão não foi encontrada; remova e crie de novo';
 
 /**
  * Mensagem ao usuário a partir do erro do GPTMaker. Só a categoria: o corpo da resposta e a
@@ -35,7 +35,8 @@ function reasonOf(error: unknown): { status: HttpStatus; reason: string } {
       case 'VALIDATION':
         return {
           status: HttpStatus.UNPROCESSABLE_ENTITY,
-          reason: 'O GPTMaker recusou a conexão; confira a URL, o transporte e os cabeçalhos',
+          reason:
+            'Não foi possível conectar ao servidor MCP; confira a URL, o tipo de conexão e os cabeçalhos',
         };
       case 'NOT_FOUND':
         return { status: HttpStatus.CONFLICT, reason: LOST };
@@ -43,12 +44,13 @@ function reasonOf(error: unknown): { status: HttpStatus; reason: string } {
       case 'RATE_LIMITED':
         return {
           status: HttpStatus.SERVICE_UNAVAILABLE,
-          reason: 'GPTMaker indisponível no momento; tente novamente em instantes',
+          reason:
+            'Não foi possível conectar ao servidor MCP agora; confira se a URL está acessível pela internet e tente novamente em instantes',
         };
       default:
         return {
           status: HttpStatus.BAD_GATEWAY,
-          reason: 'Não foi possível concluir a operação no GPTMaker',
+          reason: 'Não foi possível concluir a operação com o servidor MCP',
         };
     }
   }
@@ -131,7 +133,7 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
       headersEncrypted: JSON.stringify(headers),
       disabledTools: [],
       status: 'ERROR',
-      lastError: 'Conectando ao GPTMaker',
+      lastError: 'Conectando ao servidor MCP',
       gptmakerMcpId: null,
     });
     let mcpId: string | null = null;
@@ -144,7 +146,7 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
       // Sem conexão parcial: o que não conectou não fica salvo.
       // Falha ao limpar não mascara o erro original; a linha em `error` pode ser removida pelo usuário.
       await this.connections.delete(tenantId, agentId, row.id).catch(() => undefined);
-      this.logger.warn({ agentId, kind: this.kindOf(error) }, 'conexão MCP não criada');
+      this.logger.warn({ agentId, ...this.diagnosticOf(error) }, 'conexão MCP não criada');
       throw failure(error);
     }
     const saved = await this.connections.update(tenantId, agentId, row.id, {
@@ -186,7 +188,7 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
     } catch (error) {
       if (newId) await this.dropRemote(newId);
       this.logger.warn(
-        { agentId, connectionId: id, kind: this.kindOf(error) },
+        { agentId, connectionId: id, ...this.diagnosticOf(error) },
         'edição da conexão MCP falhou; a anterior foi mantida',
       );
       throw failure(error);
@@ -332,7 +334,7 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
     if (!row.gptmakerMcpId) {
       throw new DomainError(
         'MCP_CONNECTION_NOT_READY',
-        'A conexão ainda não foi criada no GPTMaker; remova e crie de novo',
+        'A conexão ainda não foi concluída; remova e crie de novo',
         HttpStatus.CONFLICT,
       );
     }
@@ -360,6 +362,21 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
 
   private kindOf(error: unknown): string {
     return error instanceof GptMakerError ? error.kind : 'UNKNOWN';
+  }
+
+  /**
+   * Onde a chamada ao GPTMaker falhou, sem corpo nem mensagem (podem repetir URL e cabeçalhos):
+   * a operação (`mcp.add`, `mcp.tools`, `mcp.tool.active`...), o status HTTP e se o circuit breaker
+   * estava aberto. Sem isso, um 503 não diz em qual etapa do `create` aconteceu.
+   */
+  private diagnosticOf(error: unknown) {
+    if (!(error instanceof GptMakerError)) return { kind: 'UNKNOWN' };
+    return {
+      kind: error.kind,
+      operation: error.operation,
+      status: error.status,
+      circuitOpen: error.circuitOpen,
+    };
   }
 }
 

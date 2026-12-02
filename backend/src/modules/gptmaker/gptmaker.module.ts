@@ -46,6 +46,7 @@ import { WorkspaceSyncService } from './workspace-sync.service';
             workspaceId: env.GPTMAKER_WORKSPACE_ID,
             timeoutMs: env.GPTMAKER_TIMEOUT_MS,
             conversationTimeoutMs: env.GPTMAKER_CONVERSATION_TIMEOUT_MS,
+            mcpConnectTimeoutMs: env.GPTMAKER_MCP_CONNECT_TIMEOUT_MS,
           },
           resilience,
         );

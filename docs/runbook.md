@@ -439,7 +439,7 @@ Spec: `training-expiration`, `training-tags`, `training-listing` (change `treina
 
 Detalhes de uso em `docs/gptmaker-mcp.md` (seção "Conexões MCP do cliente").
 
-- **Conexão em `Com erro` ("Conexão não encontrada no GPTMaker")**: alguém removeu a conexão no painel do GPTMaker. Orientar o cliente a remover e criar de novo (o app trata `404` do GPTMaker como já removida).
-- **"GPTMaker recusou a conexão"**: URL inacessível pela internet, transporte errado (`SSE` × `STREAMABLEHTTP`) ou cabeçalho de autenticação incorreto. O app não guarda a conexão que falhou ao criar.
+- **Conexão em `Com erro` ("A conexão não foi encontrada")**: alguém removeu a conexão no painel do GPTMaker. Orientar o cliente a remover e criar de novo (o app trata `404` do GPTMaker como já removida).
+- **"Não foi possível conectar ao servidor MCP" (422 ou 503)**: URL inacessível pela internet, transporte errado (`SSE` × `STREAMABLEHTTP`) ou cabeçalho de autenticação incorreto. O app não guarda a conexão que falhou ao criar.
 - **Conexão sobrando no GPTMaker**: se a remoção da conexão antiga falhar após uma edição, o log traz `conexão MCP sem uso não removida` com o `mcpId` (nunca cabeçalhos). Remover manualmente pelo painel do GPTMaker, se necessário.
 - Os logs desse módulo nunca contêm URL, cabeçalhos nem corpo de resposta; só a categoria do erro.

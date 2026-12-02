@@ -29,6 +29,8 @@ export const envSchema = z.object({
   GPTMAKER_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
   /** `/conversation` é síncrono na v1 e pode demorar (design D5). */
   GPTMAKER_CONVERSATION_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+  /** `mcp/add` conecta no servidor MCP do cliente antes de responder (medido: ~49 s no Bitrix). */
+  GPTMAKER_MCP_CONNECT_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
 
   // Backoffice (spec admin-backoffice, design D17): sessão de operador em cookie httpOnly
   /** Inatividade que encerra a sessão. */

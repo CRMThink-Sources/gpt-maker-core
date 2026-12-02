@@ -61,6 +61,8 @@ export interface GptMakerClientOptions {
   workspaceId: string;
   timeoutMs: number;
   conversationTimeoutMs: number;
+  /** Só para `mcp/add`; sem valor, vale `timeoutMs`. */
+  mcpConnectTimeoutMs?: number;
 }
 
 export interface PageQuery {
@@ -382,6 +384,8 @@ export class GptMakerClient {
       path: `/agent/${enc(agentId)}/mcp/add`,
       body: mcpAddSchema.parse(input),
       response: mcpAddAckSchema,
+      // O GPTMaker só responde depois de conectar no servidor MCP do cliente (pode passar de 15 s).
+      timeoutMs: this.options.mcpConnectTimeoutMs,
     });
     if (ack.success === false || !ack.id) {
       throw new GptMakerError('UNKNOWN', operation, 'conexão MCP não criada', {
