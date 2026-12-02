@@ -30,6 +30,10 @@
     "hours": {
       "title": "Business hours",
       "description": "Days and times when the assistant responds. Outside them, it does not respond."
+    },
+    "mcp": {
+      "title": "MCP connections",
+      "description": "MCP servers whose tools the assistant can use in the conversation."
     }
   },
   "grouping": {

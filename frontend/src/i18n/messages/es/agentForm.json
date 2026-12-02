@@ -30,6 +30,10 @@
     "hours": {
       "title": "Horario de funcionamiento",
       "description": "Días y horarios en que el asistente responde. Fuera de ellos, no atiende."
+    },
+    "mcp": {
+      "title": "Conexiones MCP",
+      "description": "Servidores MCP cuyas herramientas el asistente puede usar en la conversación."
     }
   },
   "grouping": {

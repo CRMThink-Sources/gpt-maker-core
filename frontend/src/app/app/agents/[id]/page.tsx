@@ -129,11 +129,11 @@ export default function AgentSettingsPage() {
           onSubmit={save}
           section={section}
           onSectionChange={setSection}
+          mcp={<McpConnectionsCard />}
         />
       )}
       <CrmAccessCard />
       <CalendarCard />
-      <McpConnectionsCard />
     </>
   );
 }
