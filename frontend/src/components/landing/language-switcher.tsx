@@ -7,7 +7,16 @@ import { landingPath } from '@/lib/landing';
  * URL própria, então não há o que guardar no navegador. Mostra a sigla (PT, EN, ES) e nomeia o
  * link com o idioma por extenso.
  */
-export function LanguageSwitcher({ current, label }: { current: Locale; label: string }) {
+export function LanguageSwitcher({
+  current,
+  label,
+  pathFor = landingPath,
+}: {
+  current: Locale;
+  label: string;
+  /** Caminho de cada idioma; por padrão a LP do GPTThink (o guia passa o próprio). */
+  pathFor?: (locale: Locale) => string;
+}) {
   return (
     <nav
       aria-label={label}
@@ -16,7 +25,7 @@ export function LanguageSwitcher({ current, label }: { current: Locale; label: s
       {LOCALES.map((locale) => (
         <a
           key={locale}
-          href={landingPath(locale)}
+          href={pathFor(locale)}
           hrefLang={locale}
           lang={locale}
           aria-label={LOCALE_LABELS[locale]}

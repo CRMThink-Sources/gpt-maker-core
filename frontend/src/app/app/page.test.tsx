@@ -76,3 +76,15 @@ describe('lista de agentes: selo de canal', () => {
     expect(screen.queryByText('Sem canal')).toBeNull();
   });
 });
+
+describe('lista de agentes sem cartão do guia (spec agent-team-guide)', () => {
+  it('a tela inicial não oferece o guia do time de atendentes', async () => {
+    routes(async () => ({ a1: 'attending', a2: 'none', a3: 'none' }));
+    render(<AgentsPage />);
+    await screen.findByRole('link', { name: 'Ana' });
+    expect(screen.queryByText(/time de atendentes/i)).toBeNull();
+    expect(
+      screen.queryAllByRole('link').some((a) => a.getAttribute('href')?.includes('/guia')),
+    ).toBe(false);
+  });
+});

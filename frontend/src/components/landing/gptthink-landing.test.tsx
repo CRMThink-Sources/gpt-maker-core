@@ -99,3 +99,19 @@ describe('landingMetadata', () => {
     });
   });
 });
+
+describe('link para o guia do time de atendentes', () => {
+  it.each([
+    ['pt-BR', '/lp/guia-time-de-atendentes'],
+    ['en', '/lp/guia-time-de-atendentes/en'],
+    ['es', '/lp/guia-time-de-atendentes/es'],
+  ] as const)('a LP em %s leva ao guia no mesmo idioma', (locale, path) => {
+    render(<GptthinkLanding locale={locale} />);
+    const hrefs = screen
+      .getAllByRole('link')
+      .map((a) => a.getAttribute('href'))
+      .filter((href) => href === path);
+    // Um no cabeçalho e outro no rodapé (o do cabeçalho some em tela estreita).
+    expect(hrefs).toHaveLength(2);
+  });
+});
