@@ -27,6 +27,6 @@
   </g>
 
 </svg>
-  <text x="46" y="21" font-family="ui-sans-serif, system-ui, 'Segoe UI', Roboto, Arial, sans-serif" font-size="17" font-weight="600" letter-spacing="-0.3" fill="#18181b">GPT <tspan fill="#7c3aed">Think</tspan> <tspan fill="#a1a1aa" font-weight="500">AI</tspan></text>
-  <text x="46" y="34" font-family="ui-sans-serif, system-ui, 'Segoe UI', Roboto, Arial, sans-serif" font-size="9.5" fill="#71717a">Agentes de IA para Bitrix24</text>
+  <text x="46" y="21" font-family="ui-sans-serif, system-ui, 'Segoe UI', Roboto, Arial, sans-serif" font-size="17" font-weight="600" letter-spacing="-0.3" fill="#18181b">GPT <tspan fill="#7c3aed">Think</tspan> <tspan fill="#a1a1aa" font-weight="500"></tspan></text>
+  <text x="46" y="34" font-family="ui-sans-serif, system-ui, 'Segoe UI', Roboto, Arial, sans-serif" font-size="9.5" fill="#71717a">AI Agents for Bitrix24</text>
 </svg>

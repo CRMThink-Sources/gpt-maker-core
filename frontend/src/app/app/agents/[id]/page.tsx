@@ -16,6 +16,7 @@ import { AgentForm, type SectionKey } from '../agent-form';
 import { useAgent } from './agent-context';
 import { CalendarCard } from './calendar-card';
 import { CrmAccessCard } from './crm-access-card';
+import { McpConnectionsCard } from './mcp-connections-card';
 
 const MANAGED = new Set<string>(FUNCTION_MANAGED_SETTINGS);
 
@@ -132,6 +133,7 @@ export default function AgentSettingsPage() {
       )}
       <CrmAccessCard />
       <CalendarCard />
+      <McpConnectionsCard />
     </>
   );
 }

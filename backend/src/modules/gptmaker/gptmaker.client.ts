@@ -405,6 +405,14 @@ export class GptMakerClient {
     await this.success('mcp.tool.active', 'GET', `/mcp/${enc(mcpId)}/tool/${enc(toolId)}/active`);
   }
 
+  async deactivateMcpTool(mcpId: string, toolId: string): Promise<void> {
+    await this.success(
+      'mcp.tool.inactive',
+      'GET',
+      `/mcp/${enc(mcpId)}/tool/${enc(toolId)}/inactive`,
+    );
+  }
+
   /** Relê as ferramentas do servidor (nome, descrição e esquema só mudam assim). */
   async syncMcpTools(mcpId: string): Promise<void> {
     await this.success('mcp.sync-tools', 'GET', `/mcp/${enc(mcpId)}/sync-tools`);

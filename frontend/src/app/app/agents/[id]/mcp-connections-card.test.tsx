@@ -1,0 +1,265 @@
+import type { McpConnectionView, McpToolView } from '@gptmaker/contracts';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiRequestError } from '@/lib/platform-session';
+import { McpConnectionsCard } from './mcp-connections-card';
+
+const api = vi.fn();
+const stableApi = (...a: unknown[]) => api(...a);
+let canManage = true;
+let agentStatus = 'ACTIVE';
+vi.mock('../../session-provider', () => ({
+  useAppSession: () => ({ session: { canManage }, api: stableApi }),
+}));
+vi.mock('./agent-context', () => ({
+  useAgent: () => ({ agent: { id: 'ag1', name: 'Ana', status: agentStatus } }),
+}));
+
+const connection = (patch: Partial<McpConnectionView> = {}): McpConnectionView => ({
+  id: 'c1',
+  name: 'ERP',
+  description: 'Pedidos',
+  url: 'https://mcp.exemplo.com/mcp',
+  urlType: 'STREAMABLEHTTP',
+  authType: 'HEADERS',
+  headerNames: ['Authorization'],
+  status: 'connected',
+  lastError: null,
+  createdAt: '2026-11-12T10:00:00Z',
+  ...patch,
+});
+
+const tool = (patch: Partial<McpToolView> = {}): McpToolView => ({
+  id: 't1',
+  name: 'consultar_pedido',
+  description: 'Busca o pedido',
+  active: true,
+  ...patch,
+});
+
+beforeEach(() => {
+  api.mockReset();
+  canManage = true;
+  agentStatus = 'ACTIVE';
+});
+afterEach(cleanup);
+
+/** Preenche o formulário de nova conexão com valores válidos. */
+function fillValid(dialog: HTMLElement) {
+  fireEvent.change(within(dialog).getByLabelText('Nome'), { target: { value: 'ERP' } });
+  fireEvent.change(within(dialog).getByLabelText(/^Descrição/), { target: { value: 'Pedidos' } });
+  fireEvent.change(within(dialog).getByLabelText(/^URL do servidor/), {
+    target: { value: 'https://mcp.exemplo.com/mcp' },
+  });
+}
+
+describe('bloco Conexões MCP', () => {
+  it('lista as conexões com estado e sem valor de cabeçalho', async () => {
+    api.mockResolvedValueOnce([connection()]);
+    render(<McpConnectionsCard />);
+    expect(await screen.findByText('ERP')).toBeTruthy();
+    expect(screen.getByText('Conectado')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Bearer');
+  });
+
+  it('mostra o motivo quando a conexão está com erro', async () => {
+    api.mockResolvedValueOnce([connection({ status: 'error', lastError: 'Conexão perdida' })]);
+    render(<McpConnectionsCard />);
+    expect(await screen.findByText('Conexão perdida')).toBeTruthy();
+  });
+
+  it('falha ao carregar: mostra o erro e "Tentar de novo" recarrega', async () => {
+    api.mockRejectedValueOnce(new ApiRequestError(502, 'MCP_CONNECTION_FAILED', 'Falhou'));
+    api.mockResolvedValueOnce([connection()]);
+    render(<McpConnectionsCard />);
+    expect(await screen.findByText('Falhou')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByText('ERP')).toBeTruthy();
+    expect(screen.queryByText('Falhou')).toBeNull();
+  });
+
+  it('cria uma conexão com cabeçalho e recarrega a lista', async () => {
+    api.mockResolvedValueOnce([]);
+    api.mockResolvedValueOnce(connection());
+    api.mockResolvedValueOnce([connection()]);
+    render(<McpConnectionsCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar conexão' }));
+
+    const dialog = await screen.findByRole('dialog');
+    fillValid(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Adicionar cabeçalho' }));
+    fireEvent.change(within(dialog).getByLabelText('Nome do cabeçalho 1'), {
+      target: { value: 'Authorization' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Valor do cabeçalho 1'), {
+      target: { value: 'Bearer abc' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(3));
+    const [path, init] = api.mock.calls[1]!;
+    expect(path).toBe('/app/agents/ag1/mcp-connections');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toMatchObject({
+      authType: 'HEADERS',
+      headers: [{ name: 'Authorization', value: 'Bearer abc' }],
+    });
+    expect(await screen.findByText('ERP')).toBeTruthy();
+  });
+
+  it('não deixa salvar com campos vazios nem com URL insegura, e explica a URL', async () => {
+    api.mockResolvedValueOnce([]);
+    render(<McpConnectionsCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar conexão' }));
+    const dialog = await screen.findByRole('dialog');
+    const save = within(dialog).getByRole('button', { name: 'Salvar' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+
+    fillValid(dialog);
+    expect(save.disabled).toBe(false);
+
+    fireEvent.change(within(dialog).getByLabelText(/^URL do servidor/), {
+      target: { value: 'https://localhost/mcp' },
+    });
+    expect(save.disabled).toBe(true);
+    expect(within(dialog).getByText(/endereço local ou de rede privada/)).toBeTruthy();
+    expect(api).toHaveBeenCalledTimes(1);
+  });
+
+  it('edita sem reenviar o valor do cabeçalho', async () => {
+    api.mockResolvedValueOnce([connection()]);
+    api.mockResolvedValueOnce(connection({ name: 'ERP 2' }));
+    api.mockResolvedValueOnce([connection({ name: 'ERP 2' })]);
+    render(<McpConnectionsCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar ERP' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Nome'), { target: { value: 'ERP 2' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(3));
+    const [path, init] = api.mock.calls[1]!;
+    expect(path).toBe('/app/agents/ag1/mcp-connections/c1');
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body).headers).toEqual([{ name: 'Authorization' }]);
+  });
+
+  it('remover um cabeçalho na edição o tira do envio', async () => {
+    api.mockResolvedValueOnce([connection()]);
+    api.mockResolvedValueOnce(connection({ authType: 'NO_OAUTH', headerNames: [] }));
+    api.mockResolvedValueOnce([]);
+    render(<McpConnectionsCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar ERP' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remover cabeçalho 1' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(3));
+    expect(JSON.parse(api.mock.calls[1]![1].body)).toMatchObject({
+      authType: 'NO_OAUTH',
+      headers: [],
+    });
+  });
+
+  it('mostra o erro da API ao falhar e mantém o formulário aberto', async () => {
+    api.mockResolvedValueOnce([]);
+    api.mockRejectedValueOnce(
+      new ApiRequestError(422, 'MCP_CONNECTION_FAILED', 'O GPTMaker recusou a conexão'),
+    );
+    render(<McpConnectionsCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar conexão' }));
+    const dialog = await screen.findByRole('dialog');
+    fillValid(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+    expect(await within(dialog).findByText('O GPTMaker recusou a conexão')).toBeTruthy();
+  });
+
+  it('desativa uma ferramenta', async () => {
+    api.mockResolvedValueOnce([connection()]);
+    api.mockResolvedValueOnce([tool()]);
+    api.mockResolvedValueOnce(tool({ active: false }));
+    render(<McpConnectionsCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ferramentas de ERP' }));
+    const toggle = await screen.findByRole('switch', { name: 'Ferramenta consultar_pedido' });
+    fireEvent.click(toggle);
+
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(3));
+    const [path, init] = api.mock.calls[2]!;
+    expect(path).toBe('/app/agents/ag1/mcp-connections/c1/tools/t1');
+    expect(JSON.parse(init.body)).toEqual({ active: false });
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'));
+  });
+
+  it('erro ao alterar a ferramenta mostra a mensagem e mantém o estado', async () => {
+    api.mockResolvedValueOnce([connection()]);
+    api.mockResolvedValueOnce([tool()]);
+    api.mockRejectedValueOnce(new ApiRequestError(503, 'MCP_CONNECTION_FAILED', 'Indisponível'));
+    render(<McpConnectionsCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ferramentas de ERP' }));
+    const toggle = await screen.findByRole('switch', { name: 'Ferramenta consultar_pedido' });
+    fireEvent.click(toggle);
+    expect(await screen.findByText('Indisponível')).toBeTruthy();
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('sincroniza e mostra a ferramenta nova desativada', async () => {
+    api.mockResolvedValueOnce([connection()]);
+    api.mockResolvedValueOnce([tool()]);
+    api.mockResolvedValueOnce([tool(), tool({ id: 't2', name: 'cancelar_pedido', active: false })]);
+    render(<McpConnectionsCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ferramentas de ERP' }));
+    await screen.findByRole('switch', { name: 'Ferramenta consultar_pedido' });
+    fireEvent.click(screen.getByRole('button', { name: 'Sincronizar' }));
+
+    const novo = await screen.findByRole('switch', { name: 'Ferramenta cancelar_pedido' });
+    expect(novo.getAttribute('aria-checked')).toBe('false');
+    expect(api.mock.calls[2]![0]).toBe('/app/agents/ag1/mcp-connections/c1/sync');
+    expect(api.mock.calls[2]![1].method).toBe('POST');
+  });
+
+  it('servidor sem ferramentas mostra o estado vazio', async () => {
+    api.mockResolvedValueOnce([connection()]);
+    api.mockResolvedValueOnce([]);
+    render(<McpConnectionsCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ferramentas de ERP' }));
+    expect(await screen.findByText('O servidor não expõe ferramentas.')).toBeTruthy();
+  });
+
+  it('remove depois de confirmar', async () => {
+    api.mockResolvedValueOnce([connection()]);
+    api.mockResolvedValueOnce(undefined);
+    api.mockResolvedValueOnce([]);
+    render(<McpConnectionsCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remover ERP' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remover' }));
+    await waitFor(() => expect(api.mock.calls[1]![1].method).toBe('DELETE'));
+    expect(await screen.findByText('Este agente ainda não tem conexões MCP.')).toBeTruthy();
+  });
+
+  it('sem permissão de gestão não oferece alterar e as ferramentas ficam só de leitura', async () => {
+    canManage = false;
+    api.mockResolvedValueOnce([connection()]);
+    api.mockResolvedValueOnce([tool()]);
+    render(<McpConnectionsCard />);
+    await screen.findByText('ERP');
+    expect(screen.queryByRole('button', { name: 'Adicionar conexão' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Editar ERP' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remover ERP' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ferramentas de ERP' }));
+    const toggle = (await screen.findByRole('switch', {
+      name: 'Ferramenta consultar_pedido',
+    })) as HTMLButtonElement;
+    expect(toggle.disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Sincronizar' })).toBeNull();
+  });
+
+  it('agente fora de sincronia esconde as ações de escrita', async () => {
+    agentStatus = 'OUT_OF_SYNC';
+    api.mockResolvedValueOnce([connection()]);
+    render(<McpConnectionsCard />);
+    await screen.findByText('ERP');
+    expect(screen.queryByRole('button', { name: 'Adicionar conexão' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Editar ERP' })).toBeNull();
+  });
+});

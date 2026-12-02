@@ -202,6 +202,18 @@ describe('GptMakerClient', () => {
       ]);
     });
 
+    it('desativa ferramenta e distingue conexão inexistente ao remover', async () => {
+      const { c, calls } = client([
+        { status: 200, body: { success: true } },
+        { status: 404, body: { error: 'not found' } },
+      ]);
+      await c.deactivateMcpTool('mcp-1', 't1');
+      await expect(c.deleteMcp('mcp-1')).rejects.toMatchObject({ kind: 'NOT_FOUND' });
+      expect(calls[0] && `${calls[0].init.method} ${calls[0].url.pathname}`).toBe(
+        'GET /v2/mcp/mcp-1/tool/t1/inactive',
+      );
+    });
+
     it('lista de ferramentas no envelope { data }', async () => {
       const { c } = client([{ status: 200, body: { data: [{ id: 't1' }], count: 1 } }]);
       await expect(c.listMcpTools('mcp-1')).resolves.toEqual([{ id: 't1' }]);
