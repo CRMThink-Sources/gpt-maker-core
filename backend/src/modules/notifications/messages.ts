@@ -119,4 +119,7 @@ export const MESSAGES = {
     }),
 
   test: (locale: Locale) => TEXTS[locale].test,
+
+  /** Campanha do backoffice: texto livre do operador com o mesmo prefixo dos demais avisos. */
+  broadcast: (text: string) => `${APP}: ${text}`,
 };

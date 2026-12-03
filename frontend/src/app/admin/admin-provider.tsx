@@ -16,6 +16,7 @@ import {
 } from 'react';
 import {
   AlertIcon,
+  BellIcon,
   BotIcon,
   BuildingIcon,
   ChartIcon,
@@ -86,6 +87,12 @@ const NAV: Array<{ title?: string; items: NavItem[] }> = [
         match: under('/admin/tenants'),
       },
       { href: '/admin/plans', label: 'Planos', icon: WalletIcon, match: under('/admin/plans') },
+      {
+        href: '/admin/notifications',
+        label: 'Notificações',
+        icon: BellIcon,
+        match: under('/admin/notifications'),
+      },
       {
         href: '/admin/consumption',
         label: 'Consumo',
