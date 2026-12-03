@@ -204,6 +204,13 @@
       "when": 1796168833418,
       "tag": "0028_brown_makkari",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796326713594,
+      "tag": "0029_zippy_leader",
+      "breakpoints": true
     }
   ]
 }

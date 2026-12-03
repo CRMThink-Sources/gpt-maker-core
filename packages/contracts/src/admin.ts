@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Locale } from './locale';
 
 /**
  * Backoffice (spec admin-backoffice, design D17): operadores com senha + TOTP, perfis `ADMIN`
@@ -159,6 +160,8 @@ export interface AdminTenantRow {
   tenantCode: string;
   installationId: string;
   status: TenantStatusView;
+  /** Idioma das mensagens do portal (spec notification-i18n). */
+  locale: Locale;
   /** Parceiro: pode assumir o controle do comportamento dos agentes. */
   isPartner: boolean;
   subscription: {

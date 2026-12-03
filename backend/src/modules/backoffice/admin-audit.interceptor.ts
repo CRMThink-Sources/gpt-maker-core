@@ -15,6 +15,12 @@ import type { Operator } from './operator.service';
 
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
+/**
+ * POSTs que só consultam (levam um corpo grande demais para a query string): não são ação do
+ * operador, então a rede de segurança não os grava.
+ */
+const READ_ONLY_POSTS = new Set(['POST /admin/notifications/audience/preview']);
+
 /** Campos que nunca vão para a auditoria (senhas, códigos TOTP, segredos). */
 const SENSITIVE = /pass|secret|token|totp|otp|^current$|^next$|^code$/i;
 
@@ -57,6 +63,7 @@ export class AdminAuditInterceptor implements NestInterceptor {
     const context = currentContext();
     const operator = req.operator;
     const route = `${req.method} ${(req.route as { path?: string } | undefined)?.path ?? req.path}`;
+    if (READ_ONLY_POSTS.has(route)) return next.handle();
     const params = req.params as Record<string, string>;
     const body = req.body as Record<string, unknown> | undefined;
     const candidate = route.includes('/admin/tenants/:id') ? params.id : body?.tenantId;

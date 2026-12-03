@@ -19,7 +19,37 @@ export const notificationType = pgEnum('notification_type', [
   'PERIOD_ENDING',
   'MODEL_DOWNGRADED',
   'TEST',
+  'BROADCAST',
 ]);
+
+export const broadcastAudienceMode = pgEnum('broadcast_audience_mode', ['FILTER', 'MANUAL']);
+
+/** Textos da campanha por idioma: pt-BR obrigatório, en e es opcionais (spec backoffice-broadcast-notifications). */
+export interface BroadcastMessages {
+  'pt-BR': string;
+  en?: string;
+  es?: string;
+}
+
+/**
+ * Campanha de notificação disparada pelo backoffice (design 5 e 6). A lista real de quem recebeu
+ * são as linhas de `notification_log` com `broadcast_id`; `audience_filter` é só o filtro de
+ * partida, para registro (o operador pode ajustar a lista antes de enviar).
+ */
+export const broadcast = pgTable('broadcast', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** Gerada pela tela por tentativa de envio: repetir a chave devolve a campanha já criada. */
+  idempotencyKey: text('idempotency_key').notNull().unique(),
+  /** Interno: não é enviado ao cliente. */
+  title: text('title').notNull(),
+  messages: jsonb('messages').$type<BroadcastMessages>().notNull(),
+  audienceMode: broadcastAudienceMode('audience_mode').notNull(),
+  audienceFilter: jsonb('audience_filter').$type<Record<string, unknown>>(),
+  tenantCount: integer('tenant_count').notNull(),
+  /** Id do operador do backoffice. */
+  createdBy: text('created_by').notNull(),
+  createdAt: createdAt(),
+});
 
 export const notificationStatus = pgEnum('notification_status', ['PENDING', 'SENT', 'FAILED']);
 
@@ -67,6 +97,8 @@ export const notificationLog = pgTable(
       .notNull()
       .references(() => tenant.id),
     type: notificationType('type').notNull(),
+    /** Campanha de origem (só `BROADCAST`); `dedupe_key` é o id dela. */
+    broadcastId: uuid('broadcast_id').references(() => broadcast.id),
     dedupeKey: text('dedupe_key').notNull(),
     message: text('message').notNull(),
     status: notificationStatus('status').notNull().default('PENDING'),
@@ -82,5 +114,6 @@ export const notificationLog = pgTable(
     uniqueIndex('notification_log_dedupe_uq').on(t.tenantId, t.type, t.dedupeKey),
     index('notification_log_pending_idx').on(t.status, t.nextAttemptAt),
     index('notification_log_tenant_idx').on(t.tenantId, t.createdAt),
+    index('notification_log_broadcast_idx').on(t.broadcastId),
   ],
 );
