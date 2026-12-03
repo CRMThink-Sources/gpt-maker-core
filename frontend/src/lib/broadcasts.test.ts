@@ -4,8 +4,10 @@ import {
   describeFilter,
   EMPTY_FILTER_FORM,
   EMPTY_MESSAGES,
+  hasAdvancedCriteria,
   isFilterEmpty,
   languageSummary,
+  QUICK_FILTERS,
   sendProblem,
   toAudienceFilter,
   TRIAL_NOT_ACTIVATED_FORM,
@@ -140,5 +142,54 @@ describe('createBroadcastBody', () => {
     const body = createBroadcastBody({ ...base, filter: null });
     expect(body.audienceMode).toBe('MANUAL');
     expect(body).not.toHaveProperty('audienceFilter');
+  });
+});
+
+describe('QUICK_FILTERS', () => {
+  const quick = (id: string) => QUICK_FILTERS.find((item) => item.id === id)!;
+
+  it('o atalho do trial liga trial não ativado com 1 dia de corte e desliga limpando o corte', () => {
+    const on = quick('trial').toggle(EMPTY_FILTER_FORM);
+    expect(on).toEqual(TRIAL_NOT_ACTIVATED_FORM);
+    expect(quick('trial').isOn(on)).toBe(true);
+    expect(quick('trial').toggle(on)).toEqual(EMPTY_FILTER_FORM);
+  });
+
+  it('o atalho do trial respeita um corte de dias já digitado', () => {
+    const form = { ...EMPTY_FILTER_FORM, installedAtLeastDays: '7' };
+    const on = quick('trial').toggle(form);
+    expect(on.installedAtLeastDays).toBe('7');
+    expect(quick('trial').toggle(on).installedAtLeastDays).toBe('7');
+  });
+
+  it('pagamento pendente mexe só nesse status e preserva os outros', () => {
+    const form = { ...EMPTY_FILTER_FORM, subscriptionStatus: ['cancelled' as const] };
+    const on = quick('pastDue').toggle(form);
+    expect(on.subscriptionStatus).toEqual(['cancelled', 'past_due']);
+    expect(quick('pastDue').toggle(on).subscriptionStatus).toEqual(['cancelled']);
+  });
+
+  it.each([
+    ['zeroBalance', { zeroBalance: true }],
+    ['noAgent', { noActiveAgent: true }],
+    ['idle', { noMessagesForDays: 30 }],
+  ])('o atalho %s liga e desliga', (id, filter) => {
+    const on = quick(id).toggle(EMPTY_FILTER_FORM);
+    expect(toAudienceFilter(on)).toEqual(filter);
+    expect(quick(id).isOn(on)).toBe(true);
+    expect(quick(id).toggle(on)).toEqual(EMPTY_FILTER_FORM);
+  });
+});
+
+describe('hasAdvancedCriteria', () => {
+  it('só critérios que nenhum atalho mostra contam como avançados', () => {
+    expect(hasAdvancedCriteria(TRIAL_NOT_ACTIVATED_FORM)).toBe(false);
+    expect(hasAdvancedCriteria({ ...EMPTY_FILTER_FORM, installedAtLeastDays: '7' })).toBe(true);
+    expect(hasAdvancedCriteria({ ...EMPTY_FILTER_FORM, locales: ['en'] })).toBe(true);
+    expect(hasAdvancedCriteria({ ...EMPTY_FILTER_FORM, subscriptionStatus: ['active'] })).toBe(
+      true,
+    );
+    expect(hasAdvancedCriteria({ ...EMPTY_FILTER_FORM, noMessagesForDays: '60' })).toBe(true);
+    expect(hasAdvancedCriteria({ ...EMPTY_FILTER_FORM, noMessagesForDays: '30' })).toBe(false);
   });
 });

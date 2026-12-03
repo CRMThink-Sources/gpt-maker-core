@@ -65,6 +65,81 @@ function wholeDays(value: string): number | undefined {
   return Number(text);
 }
 
+/** Atalho de filtro (chip): liga e desliga campos do mesmo formulário que "Mais filtros" edita. */
+export interface QuickFilter {
+  id: 'trial' | 'pastDue' | 'zeroBalance' | 'noAgent' | 'idle';
+  label: string;
+  isOn: (form: FilterForm) => boolean;
+  toggle: (form: FilterForm) => FilterForm;
+}
+
+const IDLE_DAYS = '30';
+
+export const QUICK_FILTERS: QuickFilter[] = [
+  {
+    id: 'trial',
+    label: 'Instalou e não ativou o trial',
+    isOn: (form) => form.trialNotActivated,
+    // O corte de 1 dia evita pegar quem acabou de ativar (o evento da plataforma pode atrasar).
+    toggle: (form) =>
+      form.trialNotActivated
+        ? {
+            ...form,
+            trialNotActivated: false,
+            installedAtLeastDays:
+              form.installedAtLeastDays === '1' ? '' : form.installedAtLeastDays,
+          }
+        : {
+            ...form,
+            trialNotActivated: true,
+            installedAtLeastDays:
+              form.installedAtLeastDays.trim() === '' ? '1' : form.installedAtLeastDays,
+          },
+  },
+  {
+    id: 'pastDue',
+    label: 'Pagamento pendente',
+    isOn: (form) => form.subscriptionStatus.includes('past_due'),
+    toggle: (form) => ({
+      ...form,
+      subscriptionStatus: form.subscriptionStatus.includes('past_due')
+        ? form.subscriptionStatus.filter((status) => status !== 'past_due')
+        : [...form.subscriptionStatus, 'past_due'],
+    }),
+  },
+  {
+    id: 'zeroBalance',
+    label: 'Saldo zerado',
+    isOn: (form) => form.zeroBalance,
+    toggle: (form) => ({ ...form, zeroBalance: !form.zeroBalance }),
+  },
+  {
+    id: 'noAgent',
+    label: 'Sem agente ativo',
+    isOn: (form) => form.noActiveAgent,
+    toggle: (form) => ({ ...form, noActiveAgent: !form.noActiveAgent }),
+  },
+  {
+    id: 'idle',
+    label: `Parados há ${IDLE_DAYS} dias`,
+    isOn: (form) => form.noMessagesForDays === IDLE_DAYS,
+    toggle: (form) => ({
+      ...form,
+      noMessagesForDays: form.noMessagesForDays === IDLE_DAYS ? '' : IDLE_DAYS,
+    }),
+  },
+];
+
+/** Há critério avançado preenchido que nenhum atalho mostra (a tela abre "Mais filtros"). */
+export function hasAdvancedCriteria(form: FilterForm): boolean {
+  return (
+    (form.installedAtLeastDays.trim() !== '' && form.installedAtLeastDays !== '1') ||
+    form.subscriptionStatus.some((status) => status !== 'past_due') ||
+    form.locales.length > 0 ||
+    (form.noMessagesForDays.trim() !== '' && form.noMessagesForDays !== IDLE_DAYS)
+  );
+}
+
 /** Só o que o operador marcou ou preencheu entra no filtro enviado ao servidor. */
 export function toAudienceFilter(form: FilterForm): BroadcastAudienceFilter {
   const installed = wholeDays(form.installedAtLeastDays);
