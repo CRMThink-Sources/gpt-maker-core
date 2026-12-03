@@ -3,12 +3,11 @@
 import {
   BROADCAST_MESSAGE_MAX,
   BROADCAST_TENANTS_MAX,
-  type BroadcastAudienceFilter,
   type BroadcastAudienceRow,
   type Locale,
   type SubscriptionStatusView,
 } from '@gptmaker/contracts';
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/components/modal';
 import { Alert, Badge, buttonClass, Card, Spinner } from '@/components/ui';
 import {
@@ -17,15 +16,16 @@ import {
   EMPTY_FILTER_FORM,
   EMPTY_MESSAGES,
   type FilterForm,
+  hasAdvancedCriteria,
   isFilterEmpty,
   languageSummary,
   LOCALE_LABELS,
   type MessagesForm,
+  QUICK_FILTERS,
   sendProblem,
   SUBSCRIPTION_LABELS,
   toAudienceFilter,
   toAudienceRow,
-  TRIAL_NOT_ACTIVATED_FORM,
 } from '@/lib/broadcasts';
 import { ApiRequestError } from '@/lib/platform-session';
 import { Field, inputClass } from '../../app/agents/agent-fields';
@@ -42,6 +42,29 @@ function toggle<T>(list: T[], value: T): T[] {
 
 const LOCALES: Locale[] = ['pt-BR', 'en', 'es'];
 const STATUSES = Object.keys(SUBSCRIPTION_LABELS) as SubscriptionStatusView[];
+const PREVIEW_DELAY_MS = 300;
+
+type Mode = 'FILTER' | 'MANUAL';
+
+interface PreviewState {
+  /** Filtro (serializado) a que este resultado pertence. */
+  key: string;
+  total: number;
+  tenants: BroadcastAudienceRow[];
+  error: string | null;
+}
+
+function plural(count: number): string {
+  return `${count} ${count === 1 ? 'portal' : 'portais'}`;
+}
+
+function chipClass(on: boolean): string {
+  return `rounded-full border px-3 py-1 text-sm transition ${
+    on
+      ? 'border-zinc-900 bg-zinc-900 text-white'
+      : 'border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50'
+  }`;
+}
 
 function Check({
   checked,
@@ -92,7 +115,59 @@ function DaysInput({
   );
 }
 
-/** Nova campanha: texto por idioma, público (filtro e/ou à mão), resumo e confirmação. */
+function AudienceTable({
+  rows,
+  onRemove,
+}: {
+  rows: BroadcastAudienceRow[];
+  onRemove: (id: string) => void;
+}) {
+  return (
+    <div className="max-h-80 overflow-auto rounded-lg border border-zinc-200">
+      <table className="w-full text-left text-sm">
+        <thead className="sticky top-0 bg-zinc-50 text-xs text-zinc-500">
+          <tr>
+            <th className="px-3 py-2 font-medium">Portal</th>
+            <th className="px-3 py-2 font-medium">Idioma</th>
+            <th className="px-3 py-2 font-medium">Instalado em</th>
+            <th className="px-3 py-2 font-medium">Assinatura</th>
+            <th className="px-3 py-2" />
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-zinc-100">
+          {rows.map((row) => (
+            <tr key={row.id}>
+              <td className="px-3 py-2 text-zinc-800">
+                {row.domain} <span className="text-zinc-400">· {row.tenantCode}</span>
+              </td>
+              <td className="px-3 py-2 text-zinc-600">{LOCALE_LABELS[row.locale]}</td>
+              <td className="px-3 py-2 text-zinc-600">{dateTime(row.installedAt)}</td>
+              <td className="px-3 py-2">
+                {row.subscriptionStatus ? (
+                  <Badge tone="brand">{SUBSCRIPTION_LABELS[row.subscriptionStatus]}</Badge>
+                ) : (
+                  <Badge tone="zinc">Sem assinatura</Badge>
+                )}
+              </td>
+              <td className="px-3 py-2 text-right">
+                <button
+                  type="button"
+                  onClick={() => onRemove(row.id)}
+                  aria-label={`Remover ${row.domain}`}
+                  className={buttonClass('ghost-danger', 'sm')}
+                >
+                  Remover
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Nova campanha: texto por idioma, público (filtro ao vivo ou escolha manual), resumo e confirmação. */
 export function NewBroadcast({ onSent }: { onSent: (message: string) => void }) {
   const { api } = useAdmin();
   const operator = useOperator();
@@ -100,12 +175,14 @@ export function NewBroadcast({ onSent }: { onSent: (message: string) => void }) 
 
   const [title, setTitle] = useState('');
   const [messages, setMessages] = useState<MessagesForm>(EMPTY_MESSAGES);
+  const [lang, setLang] = useState<Locale>('pt-BR');
+  const [mode, setMode] = useState<Mode>('FILTER');
   const [filterForm, setFilterForm] = useState<FilterForm>(EMPTY_FILTER_FORM);
-  const [selected, setSelected] = useState<BroadcastAudienceRow[]>([]);
-  /** Filtro que originou a lista (some quando o operador monta tudo à mão). */
-  const [appliedFilter, setAppliedFilter] = useState<BroadcastAudienceFilter | null>(null);
-  const [matched, setMatched] = useState<number | null>(null);
-  const [applying, setApplying] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  const [preview, setPreview] = useState<PreviewState | null>(null);
+  /** Portais tirados da lista do filtro; continuam fora mesmo quando o filtro é refeito. */
+  const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  const [manual, setManual] = useState<BroadcastAudienceRow[]>([]);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<BroadcastAudienceRow[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -115,28 +192,50 @@ export function NewBroadcast({ onSent }: { onSent: (message: string) => void }) 
   /** Chave do envio: a mesma enquanto o conteúdo não muda, para o reenvio não duplicar. */
   const attempt = useRef<{ signature: string; key: string } | null>(null);
 
-  const problem = sendProblem({ title, messages, selectedCount: selected.length });
-  const summary = languageSummary(selected, messages);
+  const filter = useMemo(() => toAudienceFilter(filterForm), [filterForm]);
+  const filterKey = JSON.stringify(filter);
+  const filterEmpty = isFilterEmpty(filter);
+  const moreOpen = showMore || hasAdvancedCriteria(filterForm);
 
-  async function applyFilter() {
-    const filter = toAudienceFilter(filterForm);
-    if (isFilterEmpty(filter)) {
-      setError('Marque ao menos um critério para filtrar.');
-      return;
-    }
-    setApplying(true);
-    setError(null);
-    try {
-      const preview = await broadcastsApi.previewAudience(api, filter);
-      setSelected(preview.tenants);
-      setAppliedFilter(filter);
-      setMatched(preview.total);
-    } catch (e) {
-      setError(failure(e, 'Não foi possível buscar os portais do filtro.'));
-    } finally {
-      setApplying(false);
-    }
-  }
+  // Consulta ao vivo: espera o operador parar de mexer nos critérios antes de perguntar ao servidor.
+  useEffect(() => {
+    if (mode !== 'FILTER' || filterKey === '{}') return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      broadcastsApi
+        .previewAudience(api, JSON.parse(filterKey) as ReturnType<typeof toAudienceFilter>)
+        .then((result) => {
+          if (!cancelled) setPreview({ key: filterKey, ...result, error: null });
+        })
+        .catch((e: unknown) => {
+          if (cancelled) return;
+          setPreview({
+            key: filterKey,
+            total: 0,
+            tenants: [],
+            error: failure(e, 'Não foi possível buscar os portais do filtro.'),
+          });
+        });
+    }, PREVIEW_DELAY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [api, filterKey, mode]);
+
+  const readyPreview = !filterEmpty && preview?.key === filterKey ? preview : null;
+  const loadingPreview = mode === 'FILTER' && !filterEmpty && readyPreview === null;
+  const filterRows = useMemo(
+    () => (readyPreview ? readyPreview.tenants.filter((row) => !excluded.has(row.id)) : []),
+    [readyPreview, excluded],
+  );
+  const selected = mode === 'FILTER' ? filterRows : manual;
+  const truncated = readyPreview !== null && readyPreview.total > readyPreview.tenants.length;
+
+  const problem =
+    sendProblem({ title, messages, selectedCount: selected.length }) ??
+    (loadingPreview ? 'Aguarde a lista de portais carregar.' : null);
+  const summary = languageSummary(selected, messages);
 
   async function search(event: FormEvent) {
     event.preventDefault();
@@ -154,17 +253,17 @@ export function NewBroadcast({ onSent }: { onSent: (message: string) => void }) 
   }
 
   function add(row: BroadcastAudienceRow) {
-    setSelected((current) => (current.some((r) => r.id === row.id) ? current : [...current, row]));
+    setManual((current) => (current.some((r) => r.id === row.id) ? current : [...current, row]));
   }
 
   function remove(id: string) {
-    setSelected((current) => current.filter((row) => row.id !== id));
+    if (mode === 'FILTER') setExcluded((current) => new Set(current).add(id));
+    else setManual((current) => current.filter((row) => row.id !== id));
   }
 
-  function clear() {
-    setSelected([]);
-    setAppliedFilter(null);
-    setMatched(null);
+  function copyFilterToManual() {
+    setManual(filterRows);
+    setMode('MANUAL');
   }
 
   async function send() {
@@ -173,7 +272,7 @@ export function NewBroadcast({ onSent }: { onSent: (message: string) => void }) 
       title,
       messages,
       selected,
-      filter: appliedFilter,
+      filter: mode === 'FILTER' ? filter : null,
     });
     const signature = JSON.stringify({ ...body, idempotencyKey: '' });
     if (attempt.current?.signature !== signature) {
@@ -190,8 +289,11 @@ export function NewBroadcast({ onSent }: { onSent: (message: string) => void }) 
       setConfirming(false);
       setTitle('');
       setMessages(EMPTY_MESSAGES);
+      setLang('pt-BR');
       setFilterForm(EMPTY_FILTER_FORM);
-      clear();
+      setPreview(null);
+      setExcluded(new Set());
+      setManual([]);
       setFound(null);
       setQuery('');
       onSent(`Campanha “${created.title}” enviada para ${created.tenantCount} portais.`);
@@ -203,8 +305,7 @@ export function NewBroadcast({ onSent }: { onSent: (message: string) => void }) 
     }
   }
 
-  const selectedIds = new Set(selected.map((row) => row.id));
-  const truncated = matched !== null && matched > selected.length && appliedFilter !== null;
+  const manualIds = new Set(manual.map((row) => row.id));
 
   return (
     <div className="space-y-6">
@@ -220,29 +321,43 @@ export function NewBroadcast({ onSent }: { onSent: (message: string) => void }) 
             className={inputClass}
           />
         </Field>
-        {LOCALES.map((locale) => (
-          <Field
-            key={locale}
-            label={
-              locale === 'pt-BR'
-                ? `${LOCALE_LABELS[locale]} (obrigatório)`
-                : `${LOCALE_LABELS[locale]} (opcional)`
-            }
-            hint={
-              locale === 'pt-BR' ? 'Portais sem texto no idioma deles recebem este.' : undefined
-            }
-          >
-            <textarea
-              value={messages[locale]}
-              onChange={(e) => setMessages({ ...messages, [locale]: e.target.value })}
-              rows={3}
-              className={inputClass}
-            />
-            <span className="mt-1 block text-right text-xs text-zinc-500">
-              {messages[locale].trim().length}/{BROADCAST_MESSAGE_MAX}
-            </span>
-          </Field>
-        ))}
+        <div role="tablist" aria-label="Idioma do texto" className="flex gap-2">
+          {LOCALES.map((locale) => (
+            <button
+              key={locale}
+              type="button"
+              role="tab"
+              aria-selected={lang === locale}
+              onClick={() => setLang(locale)}
+              className={chipClass(lang === locale)}
+            >
+              {LOCALE_LABELS[locale]}
+              {locale !== 'pt-BR' && messages[locale].trim() !== '' && ' ✓'}
+            </button>
+          ))}
+        </div>
+        <Field
+          label={
+            lang === 'pt-BR'
+              ? `${LOCALE_LABELS[lang]} (obrigatório)`
+              : `${LOCALE_LABELS[lang]} (opcional)`
+          }
+          hint={
+            lang === 'pt-BR'
+              ? 'Portais sem texto no idioma deles recebem este.'
+              : 'Sem texto aqui, os portais neste idioma recebem o texto em português.'
+          }
+        >
+          <textarea
+            value={messages[lang]}
+            onChange={(e) => setMessages({ ...messages, [lang]: e.target.value })}
+            rows={4}
+            className={inputClass}
+          />
+          <span className="mt-1 block text-right text-xs text-zinc-500">
+            {messages[lang].trim().length}/{BROADCAST_MESSAGE_MAX}
+          </span>
+        </Field>
         <p className="text-xs text-zinc-500">
           A mensagem sai com o prefixo “ThinkFlow AI:” e aceita o formato de texto do Bitrix24 (ex.:
           [B]negrito[/B]).
@@ -252,212 +367,233 @@ export function NewBroadcast({ onSent }: { onSent: (message: string) => void }) 
       <Card className="space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-zinc-900">Público</h2>
-          <button
-            type="button"
-            onClick={() => setFilterForm(TRIAL_NOT_ACTIVATED_FORM)}
-            className={buttonClass('secondary', 'sm')}
-          >
-            Instalou e não ativou o trial
-          </button>
-        </div>
-
-        <fieldset className="space-y-3 rounded-lg border border-zinc-200 p-4">
-          <legend className="px-1 text-sm font-medium text-zinc-800">Filtrar portais ativos</legend>
-          <Check
-            checked={filterForm.trialNotActivated}
-            onChange={(trialNotActivated) => setFilterForm({ ...filterForm, trialNotActivated })}
-          >
-            Trial não ativado (sem assinatura registrada)
-          </Check>
-          <DaysInput
-            label="Instalado há pelo menos (dias)"
-            value={filterForm.installedAtLeastDays}
-            onChange={(installedAtLeastDays) =>
-              setFilterForm({ ...filterForm, installedAtLeastDays })
-            }
-          />
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
-            <span className="text-sm text-zinc-600">Assinatura:</span>
-            {STATUSES.map((status) => (
-              <Check
-                key={status}
-                checked={filterForm.subscriptionStatus.includes(status)}
-                onChange={() =>
-                  setFilterForm({
-                    ...filterForm,
-                    subscriptionStatus: toggle(filterForm.subscriptionStatus, status),
-                  })
-                }
-              >
-                {SUBSCRIPTION_LABELS[status]}
-              </Check>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
-            <Check
-              checked={filterForm.zeroBalance}
-              onChange={(zeroBalance) => setFilterForm({ ...filterForm, zeroBalance })}
-            >
-              Saldo de créditos zerado
-            </Check>
-            <Check
-              checked={filterForm.noActiveAgent}
-              onChange={(noActiveAgent) => setFilterForm({ ...filterForm, noActiveAgent })}
-            >
-              Sem agente ativo
-            </Check>
-          </div>
-          <DaysInput
-            label="Sem mensagens há (dias)"
-            min={1}
-            value={filterForm.noMessagesForDays}
-            onChange={(noMessagesForDays) => setFilterForm({ ...filterForm, noMessagesForDays })}
-          />
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
-            <span className="text-sm text-zinc-600">Idioma do portal:</span>
-            {LOCALES.map((locale) => (
-              <Check
-                key={locale}
-                checked={filterForm.locales.includes(locale)}
-                onChange={() =>
-                  setFilterForm({ ...filterForm, locales: toggle(filterForm.locales, locale) })
-                }
-              >
-                {LOCALE_LABELS[locale]}
-              </Check>
-            ))}
-          </div>
-          <div className="flex items-center gap-3">
+          <div role="group" aria-label="Como escolher o público" className="flex gap-2">
             <button
               type="button"
-              onClick={() => void applyFilter()}
-              disabled={applying}
-              className={buttonClass('secondary')}
+              aria-pressed={mode === 'FILTER'}
+              onClick={() => setMode('FILTER')}
+              className={chipClass(mode === 'FILTER')}
             >
-              {applying && <Spinner className="size-4" />}
-              Aplicar filtro
+              Por filtro
             </button>
-            <span className="text-xs text-zinc-500">Substitui a lista de portais abaixo.</span>
+            <button
+              type="button"
+              aria-pressed={mode === 'MANUAL'}
+              onClick={() => setMode('MANUAL')}
+              className={chipClass(mode === 'MANUAL')}
+            >
+              Escolher portais
+            </button>
           </div>
-        </fieldset>
+        </div>
 
-        <form onSubmit={(e) => void search(e)} className="space-y-2">
-          <label className="block text-sm font-medium text-zinc-800" htmlFor="portal-search">
-            Adicionar portal à mão
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="portal-search"
-              type="search"
-              placeholder="Domínio ou código do portal"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="block h-9 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm"
-            />
-            <button type="submit" disabled={searching} className={buttonClass('secondary')}>
-              {searching && <Spinner className="size-4" />}
-              Buscar
-            </button>
-          </div>
-          {found && (
-            <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
-              {found.length === 0 && (
-                <li className="px-3 py-2 text-sm text-zinc-500">Nenhum portal encontrado.</li>
-              )}
-              {found.map((row) => (
-                <li key={row.id} className="flex items-center justify-between gap-3 px-3 py-2">
-                  <span className="min-w-0 truncate text-sm text-zinc-800">
-                    {row.domain} <span className="text-zinc-400">· {row.tenantCode}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => add(row)}
-                    disabled={selectedIds.has(row.id)}
-                    aria-label={`Adicionar ${row.domain}`}
-                    className={buttonClass('ghost', 'sm')}
-                  >
-                    {selectedIds.has(row.id) ? 'Adicionado' : 'Adicionar'}
-                  </button>
-                </li>
+        {mode === 'FILTER' ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              {QUICK_FILTERS.map((quick) => (
+                <button
+                  key={quick.id}
+                  type="button"
+                  aria-pressed={quick.isOn(filterForm)}
+                  onClick={() => setFilterForm((form) => quick.toggle(form))}
+                  className={chipClass(quick.isOn(filterForm))}
+                >
+                  {quick.label}
+                </button>
               ))}
-            </ul>
-          )}
-        </form>
-
-        <div>
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-medium text-zinc-800">
-              Portais selecionados ({selected.length})
-            </h3>
-            {selected.length > 0 && (
-              <button type="button" onClick={clear} className={buttonClass('ghost', 'sm')}>
-                Limpar lista
+              <button
+                type="button"
+                aria-expanded={moreOpen}
+                onClick={() => setShowMore((open) => !open)}
+                className={buttonClass('ghost', 'sm')}
+              >
+                Mais filtros ▾
               </button>
+            </div>
+
+            {moreOpen && (
+              <div className="space-y-3 rounded-lg border border-zinc-200 p-4">
+                <DaysInput
+                  label="Instalado há pelo menos (dias)"
+                  value={filterForm.installedAtLeastDays}
+                  onChange={(installedAtLeastDays) =>
+                    setFilterForm({ ...filterForm, installedAtLeastDays })
+                  }
+                />
+                <DaysInput
+                  label="Sem mensagens há (dias)"
+                  min={1}
+                  value={filterForm.noMessagesForDays}
+                  onChange={(noMessagesForDays) =>
+                    setFilterForm({ ...filterForm, noMessagesForDays })
+                  }
+                />
+                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                  <span className="text-sm text-zinc-600">Assinatura:</span>
+                  {STATUSES.map((status) => (
+                    <Check
+                      key={status}
+                      checked={filterForm.subscriptionStatus.includes(status)}
+                      onChange={() =>
+                        setFilterForm({
+                          ...filterForm,
+                          subscriptionStatus: toggle(filterForm.subscriptionStatus, status),
+                        })
+                      }
+                    >
+                      {SUBSCRIPTION_LABELS[status]}
+                    </Check>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                  <span className="text-sm text-zinc-600">Idioma do portal:</span>
+                  {LOCALES.map((locale) => (
+                    <Check
+                      key={locale}
+                      checked={filterForm.locales.includes(locale)}
+                      onChange={() =>
+                        setFilterForm({
+                          ...filterForm,
+                          locales: toggle(filterForm.locales, locale),
+                        })
+                      }
+                    >
+                      {LOCALE_LABELS[locale]}
+                    </Check>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {filterEmpty ? (
+              <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-4 text-sm text-zinc-500">
+                Escolha um atalho ou abra “Mais filtros” para ver os portais.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-medium text-zinc-800">
+                    {loadingPreview && <Spinner className="size-4" />}
+                    <span>
+                      {loadingPreview
+                        ? 'Buscando portais…'
+                        : `${plural(filterRows.length)} no público`}
+                    </span>
+                    {readyPreview && excluded.size > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setExcluded(new Set())}
+                        className={buttonClass('ghost', 'sm')}
+                      >
+                        Restaurar removidos
+                      </button>
+                    )}
+                  </div>
+                  {readyPreview && filterRows.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={copyFilterToManual}
+                      className={buttonClass('ghost', 'sm')}
+                    >
+                      Copiar os {filterRows.length} portais para a lista manual
+                    </button>
+                  )}
+                </div>
+                {readyPreview?.error && <Alert tone="error">{readyPreview.error}</Alert>}
+                {truncated && readyPreview && (
+                  <Alert tone="warning">
+                    O filtro encontrou {readyPreview.total} portais; a lista mostra os{' '}
+                    {readyPreview.tenants.length} mais recentes (máximo de {BROADCAST_TENANTS_MAX}{' '}
+                    por campanha). Refine o filtro para alcançar os demais.
+                  </Alert>
+                )}
+                {readyPreview && !readyPreview.error && filterRows.length === 0 && (
+                  <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-4 text-sm text-zinc-500">
+                    Nenhum portal corresponde a este filtro.
+                  </p>
+                )}
+                {filterRows.length > 0 && <AudienceTable rows={filterRows} onRemove={remove} />}
+              </div>
             )}
           </div>
-          {truncated && (
-            <Alert tone="warning" className="mb-2">
-              O filtro encontrou {matched} portais; a lista mostra os {selected.length} mais
-              recentes (máximo de {BROADCAST_TENANTS_MAX} por campanha). Refine o filtro para
-              alcançar os demais.
-            </Alert>
-          )}
-          {selected.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-4 text-sm text-zinc-500">
-              Nenhum portal escolhido. Aplique um filtro ou adicione portais à mão.
-            </p>
-          ) : (
-            <div className="max-h-80 overflow-auto rounded-lg border border-zinc-200">
-              <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 bg-zinc-50 text-xs text-zinc-500">
-                  <tr>
-                    <th className="px-3 py-2 font-medium">Portal</th>
-                    <th className="px-3 py-2 font-medium">Idioma</th>
-                    <th className="px-3 py-2 font-medium">Instalado em</th>
-                    <th className="px-3 py-2 font-medium">Assinatura</th>
-                    <th className="px-3 py-2" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {selected.map((row) => (
-                    <tr key={row.id}>
-                      <td className="px-3 py-2 text-zinc-800">
+        ) : (
+          <div className="space-y-3">
+            <form onSubmit={(e) => void search(e)} className="space-y-2">
+              <label className="block text-sm font-medium text-zinc-800" htmlFor="portal-search">
+                Buscar portal
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="portal-search"
+                  type="search"
+                  placeholder="Domínio ou código do portal"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className="block h-9 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm"
+                />
+                <button type="submit" disabled={searching} className={buttonClass('secondary')}>
+                  {searching && <Spinner className="size-4" />}
+                  Buscar
+                </button>
+              </div>
+              {found && (
+                <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
+                  {found.length === 0 && (
+                    <li className="px-3 py-2 text-sm text-zinc-500">Nenhum portal encontrado.</li>
+                  )}
+                  {found.map((row) => (
+                    <li key={row.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                      <span className="min-w-0 truncate text-sm text-zinc-800">
                         {row.domain} <span className="text-zinc-400">· {row.tenantCode}</span>
-                      </td>
-                      <td className="px-3 py-2 text-zinc-600">{LOCALE_LABELS[row.locale]}</td>
-                      <td className="px-3 py-2 text-zinc-600">{dateTime(row.installedAt)}</td>
-                      <td className="px-3 py-2">
-                        {row.subscriptionStatus ? (
-                          <Badge tone="brand">{SUBSCRIPTION_LABELS[row.subscriptionStatus]}</Badge>
-                        ) : (
-                          <Badge tone="zinc">Sem assinatura</Badge>
-                        )}
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        <button
-                          type="button"
-                          onClick={() => remove(row.id)}
-                          aria-label={`Remover ${row.domain}`}
-                          className={buttonClass('ghost-danger', 'sm')}
-                        >
-                          Remover
-                        </button>
-                      </td>
-                    </tr>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => add(row)}
+                        disabled={manualIds.has(row.id)}
+                        aria-label={`Adicionar ${row.domain}`}
+                        className={buttonClass('ghost', 'sm')}
+                      >
+                        {manualIds.has(row.id) ? 'Adicionado' : 'Adicionar'}
+                      </button>
+                    </li>
                   ))}
-                </tbody>
-              </table>
+                </ul>
+              )}
+            </form>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-medium text-zinc-800">
+                Portais escolhidos ({manual.length})
+              </h3>
+              {manual.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setManual([])}
+                  className={buttonClass('ghost', 'sm')}
+                >
+                  Limpar lista
+                </button>
+              )}
             </div>
-          )}
-        </div>
+            {manual.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-4 text-sm text-zinc-500">
+                Nenhum portal escolhido. Busque pelo domínio ou código.
+              </p>
+            ) : (
+              <AudienceTable rows={manual} onRemove={remove} />
+            )}
+          </div>
+        )}
       </Card>
 
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        {!canSend ? (
-          <span className="text-sm text-zinc-500">Só administradores disparam campanhas.</span>
-        ) : (
-          problem && <span className="text-sm text-zinc-500">{problem}</span>
-        )}
+      <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
+        <span className="text-sm text-zinc-600">
+          {!canSend
+            ? 'Só administradores disparam campanhas.'
+            : (problem ??
+              `${plural(summary.total)} · ${LOCALES.map(
+                (locale) => `${summary.byLocale[locale]} em ${LOCALE_LABELS[locale].toLowerCase()}`,
+              ).join(' · ')}`)}
+        </span>
         <button
           type="button"
           onClick={() => setConfirming(true)}

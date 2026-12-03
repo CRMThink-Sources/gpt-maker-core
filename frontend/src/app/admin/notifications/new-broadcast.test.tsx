@@ -81,7 +81,8 @@ function renderScreen(onSent = vi.fn()) {
 
 async function addByHand(...ids: string[]) {
   tenants = ids.map((id) => portal(id));
-  fireEvent.change(screen.getByLabelText('Adicionar portal à mão'), { target: { value: 'b24' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Escolher portais' }));
+  fireEvent.change(screen.getByLabelText('Buscar portal'), { target: { value: 'b24' } });
   fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
   for (const id of ids) {
     fireEvent.click(await screen.findByRole('button', { name: `Adicionar ${id}.bitrix24.com.br` }));
@@ -171,20 +172,23 @@ describe('Nova campanha de notificação', () => {
     expect(sent.some((s) => s.path === '/admin/notifications/broadcasts')).toBe(false);
   });
 
-  it('o atalho "instalou e não ativou o trial" aplica o filtro e monta a lista', async () => {
+  const trialChip = () => screen.getByRole('button', { name: 'Instalou e não ativou o trial' });
+  const previews = () => sent.filter((s) => s.path === '/admin/notifications/audience/preview');
+
+  it('o atalho "instalou e não ativou o trial" filtra ao vivo e monta a lista', async () => {
     audience = [audienceRow('acme'), audienceRow('globex'), audienceRow('initech')];
     renderScreen();
-    fireEvent.click(screen.getByRole('button', { name: 'Instalou e não ativou o trial' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
+    fireEvent.click(trialChip());
 
-    expect(await screen.findByText('Portais selecionados (3)')).toBeTruthy();
-    expect(sent.find((s) => s.path === '/admin/notifications/audience/preview')!.body).toEqual({
+    expect(await screen.findByText('3 portais no público')).toBeTruthy();
+    expect(previews()).toHaveLength(1);
+    expect(previews()[0]!.body).toEqual({
       filter: { trialNotActivated: true, installedAtLeastDays: 1 },
     });
 
     // O operador ajusta a lista antes de enviar: tira um portal.
     fireEvent.click(screen.getByRole('button', { name: 'Remover globex.bitrix24.com.br' }));
-    expect(screen.getByText('Portais selecionados (2)')).toBeTruthy();
+    expect(screen.getByText('2 portais no público')).toBeTruthy();
 
     fillMessage();
     fireEvent.click(review());
@@ -199,12 +203,87 @@ describe('Nova campanha de notificação', () => {
     });
   });
 
-  it('aplicar o filtro sem nenhum critério não consulta o servidor', async () => {
+  it('sem nenhum critério não consulta o servidor e orienta a escolher um atalho', async () => {
     renderScreen();
-    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
 
-    expect(await screen.findByText('Marque ao menos um critério para filtrar.')).toBeTruthy();
+    expect(screen.getByText(/Escolha um atalho/)).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 400));
     expect(sent).toEqual([]);
+  });
+
+  it('desligar o atalho esvazia a lista e bloqueia o envio', async () => {
+    audience = [audienceRow('acme')];
+    renderScreen();
+    fillMessage();
+    fireEvent.click(trialChip());
+    await screen.findByText('1 portal no público');
+    expect((review() as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(trialChip());
+    expect(screen.queryByText('1 portal no público')).toBeNull();
+    expect((review() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('portal removido continua fora quando o filtro muda e volta com "Restaurar removidos"', async () => {
+    audience = [audienceRow('acme'), audienceRow('globex')];
+    renderScreen();
+    fireEvent.click(trialChip());
+    await screen.findByText('2 portais no público');
+    fireEvent.click(screen.getByRole('button', { name: 'Remover globex.bitrix24.com.br' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Saldo zerado' }));
+    await waitFor(() => expect(previews()).toHaveLength(2));
+    expect(await screen.findByText('1 portal no público')).toBeTruthy();
+    expect(screen.queryByText('globex.bitrix24.com.br', { exact: false })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restaurar removidos' }));
+    expect(screen.getByText('2 portais no público')).toBeTruthy();
+  });
+
+  it('copiar os portais do filtro leva a lista para a escolha manual', async () => {
+    audience = [audienceRow('acme'), audienceRow('globex')];
+    renderScreen();
+    fillMessage();
+    fireEvent.click(trialChip());
+    await screen.findByText('2 portais no público');
+    fireEvent.click(screen.getByRole('button', { name: /Copiar os 2 portais/ }));
+
+    expect(screen.getByText('Portais escolhidos (2)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remover acme.bitrix24.com.br' }));
+    fireEvent.click(review());
+    fireEvent.click(await screen.findByRole('button', { name: 'Enviar para 1 portal' }));
+    await waitFor(() =>
+      expect(sent.some((s) => s.path === '/admin/notifications/broadcasts')).toBe(true),
+    );
+    const body = sent.find((s) => s.path === '/admin/notifications/broadcasts')!.body;
+    expect(body).toMatchObject({ tenantIds: ['globex'], audienceMode: 'MANUAL' });
+    expect(body).not.toHaveProperty('audienceFilter');
+  });
+
+  it('mostra o erro da consulta do filtro e não deixa enviar', async () => {
+    api.mockImplementation((path: string, init?: RequestInit) =>
+      path === '/admin/notifications/audience/preview'
+        ? Promise.reject(new Error('rede'))
+        : route(path, init),
+    );
+    renderScreen();
+    fillMessage();
+    fireEvent.click(trialChip());
+
+    expect(await screen.findByText('Não foi possível buscar os portais do filtro.')).toBeTruthy();
+    expect((review() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('"Mais filtros" abre os critérios avançados', async () => {
+    audience = [audienceRow('acme')];
+    renderScreen();
+    fireEvent.click(screen.getByRole('button', { name: /Mais filtros/ }));
+    fireEvent.change(screen.getByLabelText('Instalado há pelo menos (dias)'), {
+      target: { value: '7' },
+    });
+
+    await screen.findByText('1 portal no público');
+    expect(previews()[0]!.body).toEqual({ filter: { installedAtLeastDays: 7 } });
   });
 
   it('avisa quando o filtro achou mais portais do que cabem na campanha', async () => {
@@ -215,8 +294,7 @@ describe('Nova campanha de notificação', () => {
         : route(path, init),
     );
     renderScreen();
-    fireEvent.click(screen.getByRole('button', { name: 'Instalou e não ativou o trial' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
+    fireEvent.click(trialChip());
 
     expect(await screen.findByText(/O filtro encontrou 730 portais/)).toBeTruthy();
   });
@@ -224,10 +302,10 @@ describe('Nova campanha de notificação', () => {
   it('na confirmação avisa quem receberá o texto em português por falta de tradução', async () => {
     audience = [audienceRow('acme'), audienceRow('globex', 'en'), audienceRow('initech', 'es')];
     renderScreen();
-    fireEvent.click(screen.getByRole('button', { name: 'Instalou e não ativou o trial' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
-    await screen.findByText('Portais selecionados (3)');
+    fireEvent.click(trialChip());
+    await screen.findByText('3 portais no público');
     fillMessage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Inglês' }));
     fireEvent.change(screen.getByLabelText(/Inglês \(opcional\)/), {
       target: { value: 'Activate your trial.' },
     });
