@@ -1,15 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { and, asc, eq, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lte, ne, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { Locale } from '@gptmaker/contracts';
 import { newTraceId, runWithContext } from '../../shared/context/request-context';
 import { DB, type Database } from '../../shared/database/database.module';
 import {
+  type BroadcastMessages,
+  broadcast,
   notificationLog,
   notificationRecipient,
   portalAdmin,
+  tenant as tenantTable,
 } from '../../shared/database/schema/index';
 import { DistributedLock } from '../../shared/redis/distributed-lock';
 import { REDIS } from '../../shared/redis/redis.module';
@@ -23,6 +26,11 @@ type LogRow = typeof notificationLog.$inferSelect;
 /** Depois disso o aviso fica `FAILED`, com alerta. */
 const MAX_ATTEMPTS = 10;
 const BATCH = 50;
+/**
+ * Máximo de linhas de campanha por execução: avisos urgentes (créditos, pagamento) vão primeiro e
+ * uma campanha grande não ocupa o lote inteiro (design 3, spec backoffice-broadcast-notifications).
+ */
+const BROADCAST_QUOTA = 25;
 
 /** 1 min, 2, 4... até 1 h. */
 function backoffMs(attempts: number): number {
@@ -94,6 +102,71 @@ export class NotificationService {
     }
   }
 
+  /**
+   * Cria a campanha do backoffice e uma linha `PENDING` por portal, numa transação (spec
+   * backoffice-broadcast-notifications). O texto sai no idioma do portal, com queda para pt-BR; o
+   * `dedupe_key` é o id da campanha, então o índice único impede repetir a campanha num portal.
+   * Repetir a `idempotencyKey` devolve a campanha existente sem enfileirar de novo. Portais
+   * desinstalados ou inexistentes são ignorados: quem chama valida antes (`tenantCount` reflete o
+   * que foi de fato enfileirado).
+   */
+  async enqueueBroadcast(input: {
+    idempotencyKey: string;
+    title: string;
+    messages: BroadcastMessages;
+    audienceMode: 'FILTER' | 'MANUAL';
+    audienceFilter?: Record<string, unknown> | null;
+    tenantIds: string[];
+    createdBy: string;
+  }): Promise<{ broadcast: typeof broadcast.$inferSelect; created: boolean }> {
+    return this.db.transaction(async (tx) => {
+      const targets = input.tenantIds.length
+        ? await tx
+            .select({ id: tenantTable.id, locale: tenantTable.locale })
+            .from(tenantTable)
+            .where(
+              and(inArray(tenantTable.id, input.tenantIds), ne(tenantTable.status, 'UNINSTALLED')),
+            )
+        : [];
+      const [created] = await tx
+        .insert(broadcast)
+        .values({
+          idempotencyKey: input.idempotencyKey,
+          title: input.title,
+          messages: input.messages,
+          audienceMode: input.audienceMode,
+          audienceFilter: input.audienceFilter ?? null,
+          tenantCount: targets.length,
+          createdBy: input.createdBy,
+        })
+        .onConflictDoNothing({ target: broadcast.idempotencyKey })
+        .returning();
+      if (!created) {
+        const [existing] = await tx
+          .select()
+          .from(broadcast)
+          .where(eq(broadcast.idempotencyKey, input.idempotencyKey));
+        return { broadcast: existing!, created: false };
+      }
+      if (targets.length) {
+        await tx.insert(notificationLog).values(
+          targets.map((target) => {
+            const locale = toLocale(target.locale);
+            const text = input.messages[locale] ?? input.messages['pt-BR'];
+            return {
+              tenantId: target.id,
+              type: 'BROADCAST' as const,
+              broadcastId: created.id,
+              dedupeKey: created.id,
+              message: MESSAGES.broadcast(text),
+            };
+          }),
+        );
+      }
+      return { broadcast: created, created: true };
+    });
+  }
+
   /** Aviso de teste da tela de destinatários: enviado na hora. */
   async sendTest(tenantId: string, requestedBy: string): Promise<DispatchOutcome> {
     const [row] = await this.db
@@ -146,22 +219,29 @@ export class NotificationService {
   }
 
   async dispatchPending(now = new Date()): Promise<number> {
-    const due = await this.db
+    // `next_attempt_at` nasce com o relógio do banco (microssegundos); o do Node vem em
+    // milissegundos e pode ficar uma fração atrás de um aviso recém-gravado.
+    const isDue = and(
+      eq(notificationLog.status, 'PENDING'),
+      lte(notificationLog.nextAttemptAt, sql`greatest(now(), ${now.toISOString()}::timestamptz)`),
+    );
+    const urgent = await this.db
       .select()
       .from(notificationLog)
-      .where(
-        and(
-          eq(notificationLog.status, 'PENDING'),
-          // `next_attempt_at` nasce com o relógio do banco (microssegundos); o do Node vem em
-          // milissegundos e pode ficar uma fração atrás de um aviso recém-gravado.
-          lte(
-            notificationLog.nextAttemptAt,
-            sql`greatest(now(), ${now.toISOString()}::timestamptz)`,
-          ),
-        ),
-      )
+      .where(and(isDue, ne(notificationLog.type, 'BROADCAST')))
       .orderBy(asc(notificationLog.nextAttemptAt))
       .limit(BATCH);
+    const room = Math.min(BROADCAST_QUOTA, BATCH - urgent.length);
+    const campaigns =
+      room > 0
+        ? await this.db
+            .select()
+            .from(notificationLog)
+            .where(and(isDue, eq(notificationLog.type, 'BROADCAST')))
+            .orderBy(asc(notificationLog.nextAttemptAt))
+            .limit(room)
+        : [];
+    const due = [...urgent, ...campaigns];
     for (const row of due) await this.dispatch(row, now);
     return due.length;
   }

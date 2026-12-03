@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import type { AdminTenantDetail, AdminTenantRow } from '@gptmaker/contracts';
+import { type AdminTenantDetail, type AdminTenantRow, toLocale } from '@gptmaker/contracts';
 import { and, desc, eq, gte, ilike, ne, or, sql } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
 import {
@@ -87,6 +87,7 @@ export class TenantsAdminService {
       tenantCode: row.tenant.tenantCode,
       installationId: row.tenant.installationId,
       status: row.tenant.status,
+      locale: toLocale(row.tenant.locale),
       isPartner: row.tenant.isPartner,
       subscription: row.subscription
         ? {

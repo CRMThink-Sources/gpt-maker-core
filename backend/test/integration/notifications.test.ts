@@ -17,7 +17,7 @@ import { runMigrations } from '../../src/shared/database/migrate';
 import * as schema from '../../src/shared/database/schema/index';
 import { testPool } from '../support/postgres';
 
-const { notificationLog, portalAdmin, tenant } = schema;
+const { broadcast, notificationLog, portalAdmin, tenant } = schema;
 
 /** Portal falso: usuários ativos, dono do token e falhas programadas por usuário. */
 interface FakePortal {
@@ -221,6 +221,96 @@ describe('avisos do app', () => {
       await ledger.credit({ ...op('pacote'), wallet: 'EXTRA', type: 'TOPUP', amount: 10 });
       expect(await debit('m1', 10)).toBeNull();
       expect(await logs()).toEqual([]);
+    });
+  });
+
+  // Campanhas do backoffice (spec backoffice-broadcast-notifications).
+  describe('campanhas', () => {
+    const base = (tenantIds: string[], key = randomUUID()) => ({
+      idempotencyKey: key,
+      title: 'Ativar o trial',
+      messages: { 'pt-BR': 'Ative o seu trial.', en: 'Activate your trial.' },
+      audienceMode: 'MANUAL' as const,
+      tenantIds,
+      createdBy: 'operador-1',
+    });
+    const rowsOf = (broadcastId: string) =>
+      db.select().from(notificationLog).where(eq(notificationLog.broadcastId, broadcastId));
+
+    it('cada portal recebe o texto do seu idioma, com queda para pt-BR e o prefixo do app', async () => {
+      const [en, es, pt] = [await newTenant(), await newTenant(), await newTenant()] as [
+        string,
+        string,
+        string,
+      ];
+      await db.update(tenant).set({ locale: 'en' }).where(eq(tenant.id, en));
+      await db.update(tenant).set({ locale: 'es' }).where(eq(tenant.id, es));
+
+      const { broadcast: campaign, created } = await notifications.enqueueBroadcast(
+        base([en, es, pt]),
+      );
+      expect(created).toBe(true);
+      expect(campaign.tenantCount).toBe(3);
+
+      const rows = await rowsOf(campaign.id);
+      const byTenant = new Map(rows.map((row) => [row.tenantId, row]));
+      expect(rows.every((row) => row.type === 'BROADCAST' && row.status === 'PENDING')).toBe(true);
+      expect(rows.every((row) => row.dedupeKey === campaign.id)).toBe(true);
+      expect(byTenant.get(en)!.message).toBe('[B]ThinkFlow AI[/B]: Activate your trial.');
+      expect(byTenant.get(es)!.message).toBe('[B]ThinkFlow AI[/B]: Ative o seu trial.');
+      expect(byTenant.get(pt)!.message).toBe('[B]ThinkFlow AI[/B]: Ative o seu trial.');
+    });
+
+    it('repetir a mesma chave devolve a campanha sem enfileirar de novo', async () => {
+      const other = await newTenant();
+      const input = base([tenantId, other]);
+      const first = await notifications.enqueueBroadcast(input);
+      const second = await notifications.enqueueBroadcast(input);
+
+      expect(second.created).toBe(false);
+      expect(second.broadcast.id).toBe(first.broadcast.id);
+      expect(await rowsOf(first.broadcast.id)).toHaveLength(2);
+      expect(
+        await db.select().from(broadcast).where(eq(broadcast.idempotencyKey, input.idempotencyKey)),
+      ).toHaveLength(1);
+    });
+
+    it('ignora portal desinstalado e conta só o que foi enfileirado', async () => {
+      const gone = await newTenant();
+      await db.update(tenant).set({ status: 'UNINSTALLED' }).where(eq(tenant.id, gone));
+      const { broadcast: campaign } = await notifications.enqueueBroadcast(base([tenantId, gone]));
+      expect(campaign.tenantCount).toBe(1);
+      expect((await rowsOf(campaign.id)).map((row) => row.tenantId)).toEqual([tenantId]);
+    });
+
+    it('é entregue pela fila de avisos, com a tag da campanha', async () => {
+      const { broadcast: campaign } = await notifications.enqueueBroadcast(base([tenantId]));
+      await notifications.dispatchPending();
+
+      expect(portal.sent.map((s) => s.tag)).toContain(`GPTMAKER|BROADCAST|${campaign.id}`);
+      expect(await rowsOf(campaign.id)).toMatchObject([{ status: 'SENT', sentTo: ['508'] }]);
+    });
+
+    it('campanha grande não atrasa o aviso urgente e ocupa só parte do lote', async () => {
+      const portals = await Promise.all(Array.from({ length: 30 }, () => newTenant()));
+      const { broadcast: campaign } = await notifications.enqueueBroadcast(base(portals));
+      await notifications.notify({
+        tenantId,
+        type: 'CREDIT_ZERO',
+        dedupeKey: 'urgente',
+        message: 'sem créditos',
+      });
+
+      await notifications.dispatchPending();
+
+      const urgent = (await logs()).find((row) => row.type === 'CREDIT_ZERO')!;
+      expect(urgent.status).toBe('SENT');
+      const statuses = (await rowsOf(campaign.id)).map((row) => row.status);
+      expect(statuses.filter((status) => status === 'SENT')).toHaveLength(25);
+      expect(statuses.filter((status) => status === 'PENDING')).toHaveLength(5);
+
+      await notifications.dispatchPending();
+      expect((await rowsOf(campaign.id)).every((row) => row.status === 'SENT')).toBe(true);
     });
   });
 

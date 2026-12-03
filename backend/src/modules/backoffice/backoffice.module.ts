@@ -5,6 +5,7 @@ import { BillingModule } from '../billing';
 import { CrmToolsModule } from '../crm-tools';
 import { GptMakerModule } from '../gptmaker';
 import { ModelsModule } from '../models';
+import { NotificationsModule } from '../notifications';
 import { PaymentsModule } from '../payments';
 import { ReconciliationModule } from '../reconciliation';
 import { TenancyModule } from '../tenancy';
@@ -13,6 +14,9 @@ import { AdminAuthGuard } from './admin-auth.guard';
 import { AdminAuthService } from './admin-auth.service';
 import { AdminAuditInterceptor } from './admin-audit.interceptor';
 import { AuditController } from './audit.controller';
+import { BroadcastAdminController } from './broadcast-admin.controller';
+import { BroadcastAdminService } from './broadcast-admin.service';
+import { BroadcastAudienceService } from './broadcast-audience.service';
 import { AuditQueryService } from './audit-query.service';
 import { AuditService } from './audit.service';
 import { CrmGuidanceAdminController } from './crm-guidance-admin.controller';
@@ -49,6 +53,7 @@ import { WorkspaceAdminService } from './workspace-admin.service';
     CrmToolsModule,
     GptMakerModule,
     ModelsModule,
+    NotificationsModule,
     PaymentsModule,
     ReconciliationModule,
     TenancyModule,
@@ -62,6 +67,7 @@ import { WorkspaceAdminService } from './workspace-admin.service';
     WorkspaceAdminController,
     ReconciliationAdminController,
     AuditController,
+    BroadcastAdminController,
     OperationsAdminController,
     FunctionsAdminController,
     FunctionBlocksAdminController,
@@ -73,6 +79,8 @@ import { WorkspaceAdminService } from './workspace-admin.service';
     AuditService,
     AuditQueryService,
     AdminAuditInterceptor,
+    BroadcastAdminService,
+    BroadcastAudienceService,
     OperatorService,
     PlanRightsService,
     TenantsAdminService,

@@ -34,7 +34,7 @@ assinatura da plataforma recusada. Exemplo: `dc logs --since 1h backend-worker |
 
 | Job                          | Cron           | Função                                              |
 | ---------------------------- | -------------- | --------------------------------------------------- |
-| `notification-dispatch`      | a cada 30 s    | avisos ao cliente (crédito, pagamento)              |
+| `notification-dispatch`      | a cada 30 s    | avisos ao cliente (crédito, pagamento, campanhas)   |
 | `payments-outbox`            | a cada 1 min   | espelha agentes na assinatura da plataforma         |
 | `subscription-events-sweep`  | a cada 1 min   | republica eventos de assinatura pendentes           |
 | `installation-events-sweep`  | a cada 1 min   | republica eventos de instalação pendentes           |
@@ -443,3 +443,63 @@ Detalhes de uso em `docs/gptmaker-mcp.md` (seção "Conexões MCP do cliente").
 - **"Não foi possível conectar ao servidor MCP" (422 ou 503)**: URL inacessível pela internet, transporte errado (`SSE` × `STREAMABLEHTTP`) ou cabeçalho de autenticação incorreto. O app não guarda a conexão que falhou ao criar.
 - **Conexão sobrando no GPTMaker**: se a remoção da conexão antiga falhar após uma edição, o log traz `conexão MCP sem uso não removida` com o `mcpId` (nunca cabeçalhos). Remover manualmente pelo painel do GPTMaker, se necessário.
 - Os logs desse módulo nunca contêm URL, cabeçalhos nem corpo de resposta; só a categoria do erro.
+
+## 11. Notificações em massa (campanhas)
+
+Aba **Notificações** do backoffice (`/admin/notifications`). Spec: `backoffice-broadcast-notifications`.
+
+### Como disparar
+
+1. **Nova campanha**: título (uso interno, não vai ao cliente) e o texto em português (obrigatório). Inglês e
+   espanhol são opcionais; portal sem texto no idioma dele recebe o de português. A mensagem sai com o prefixo
+   "ThinkFlow AI:" e aceita BB-code do Bitrix24.
+2. **Público**: _Aplicar filtro_ monta a lista (só portais `ACTIVE`) e substitui a lista atual; _Adicionar portal
+   à mão_ busca por domínio ou código (aceita qualquer portal não desinstalado, inclusive suspenso). Dá para
+   filtrar e depois remover ou acrescentar portais. O atalho **Instalou e não ativou o trial** marca "trial não
+   ativado" + "instalado há pelo menos 1 dia".
+3. **Revisar e enviar** abre o resumo (total, portais por idioma, quem cai no texto em português). Só `ADMIN`
+   envia; `SUPPORT` consulta. O envio é auditado (`broadcast.sent` na tela **Auditoria**).
+
+"Trial não ativado" = portal **sem linha em `subscription_state`**, linha que só nasce com o evento
+`subscription.trial_started` da plataforma. Por isso o corte de 1 dia: quem acabou de ativar, com o evento ainda
+em trânsito, aparece como "não ativado". A lista mostra a assinatura e a data de instalação de cada portal.
+
+### Como o envio anda
+
+- Cada portal vira uma linha de `notification_log` (`type = 'BROADCAST'`, `broadcast_id`) e sai pelo job
+  `notification-dispatch`, para os destinatários que o administrador do portal escolheu; sem nenhum, os
+  administradores vistos e quem instalou o app (portal que nunca configurou nada cai neste caso).
+- O job manda os avisos urgentes (crédito, pagamento) **antes** e no máximo **25 linhas de campanha por
+  execução** (a cada 30 s). Uma campanha de 500 portais leva cerca de 10 minutos; a aba **Histórico** mostra os
+  portais como _pendentes_ enquanto isso (botão _Atualizar_).
+- Clicar duas vezes ou reenviar após erro não duplica: a tela usa a mesma chave enquanto o conteúdo não muda, e a
+  campanha tem no máximo uma linha por portal. Duas campanhas diferentes com o mesmo texto **podem** chegar ao
+  mesmo portal.
+
+### Falhas (`FAILED`)
+
+O detalhe da campanha mostra o motivo por portal (`last_error`):
+
+- `app desinstalado`: o portal desinstalou depois do envio.
+- `nenhum destinatário ativo`: ninguém ativo para receber (sem destinatários, sem administradores vistos e o dono
+  do token inativo).
+- `recusado para todos`: o Bitrix24 recusou o aviso para todos os usuários.
+- Outro texto: erro de integração depois de 10 tentativas (espera de 1 min até 1 h entre elas) ou erro
+  definitivo do Bitrix24.
+
+Não há reenvio de uma linha: para tentar de novo, crie **nova campanha** escolhendo à mão os portais que
+falharam. Na dúvida, consulte (somente leitura):
+
+```sql
+select b.title, n.status, count(*)
+from broadcast b join notification_log n on n.broadcast_id = b.id
+group by b.title, n.status;
+```
+
+### Deploy e rollback
+
+- A migration `0029` só adiciona (valor `BROADCAST` no enum `notification_type`, tabela `broadcast`, coluna e
+  índice em `notification_log`). Ela roda no start da API.
+- Conclua o deploy de **todas** as instâncias (API e worker) antes do primeiro disparo: um worker antigo não
+  prioriza os avisos urgentes sobre as campanhas.
+- Voltar o código é seguro; o valor do enum e a tabela ficam no banco sem efeito.
