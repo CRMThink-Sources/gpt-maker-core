@@ -73,7 +73,9 @@ export class HumanHandoff {
     const gptmakerChatId =
       origin && input.gptmakerChatId
         ? input.gptmakerChatId
-        : gptmakerChatIdFor(owner.gptmakerAgentId, input.tenantId, input.dialogId);
+        : owner.gptmakerAgentId
+          ? gptmakerChatIdFor(owner.gptmakerAgentId, input.tenantId, input.dialogId)
+          : null;
     await this.human.set({
       tenantId: input.tenantId,
       agentId,
@@ -107,14 +109,21 @@ export class HumanHandoff {
               }),
       );
     }
-    await this.tolerant('start-human no GPTMaker', () => this.gptmaker.startHuman(gptmakerChatId));
+    // Agente de motor interno não tem chat no GPTMaker: o diálogo só muda de estado aqui.
+    if (gptmakerChatId) {
+      await this.tolerant('start-human no GPTMaker', () =>
+        this.gptmaker.startHuman(gptmakerChatId),
+      );
+    }
     // O atendimento do agente acaba na transferência: `stop-human` o deixa RESOLVED no GPTMaker
     // (com o `transferAt` do passo anterior), e as métricas de tempo de atendimento fecham. O
     // agente não volta a responder: enquanto o diálogo está com humano, o app não repassa as
     // mensagens (docs/gptmaker-api.md §7).
-    await this.tolerant('encerrar o atendimento no GPTMaker', () =>
-      this.gptmaker.stopHuman(gptmakerChatId),
-    );
+    if (gptmakerChatId) {
+      await this.tolerant('encerrar o atendimento no GPTMaker', () =>
+        this.gptmaker.stopHuman(gptmakerChatId),
+      );
+    }
     this.logger.log({ dialogId: input.dialogId }, 'diálogo transferido para atendimento humano');
     return 'started';
   }
@@ -136,7 +145,9 @@ export class HumanHandoff {
     const owner = await this.owner(input.tenantId, state.agentId);
     const gptmakerChatId =
       state.gptmakerChatId ??
-      (owner ? gptmakerChatIdFor(owner.gptmakerAgentId, input.tenantId, input.dialogId) : null);
+      (owner?.gptmakerAgentId
+        ? gptmakerChatIdFor(owner.gptmakerAgentId, input.tenantId, input.dialogId)
+        : null);
     await this.human.set({
       tenantId: input.tenantId,
       dialogId: input.dialogId,
@@ -168,7 +179,7 @@ export class HumanHandoff {
   private async owner(
     tenantId: string,
     agentId: string,
-  ): Promise<{ gptmakerAgentId: string; installationId: number } | null> {
+  ): Promise<{ gptmakerAgentId: string | null; installationId: number } | null> {
     const [row] = await this.db
       .select({ gptmakerAgentId: agent.gptmakerAgentId, installationId: tenant.installationId })
       .from(agent)

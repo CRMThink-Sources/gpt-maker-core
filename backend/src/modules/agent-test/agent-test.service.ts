@@ -27,12 +27,23 @@ import { EXCHANGES, USAGE_EVENTS } from '../../shared/messaging/topology';
 import { metricsRegistry } from '../../shared/metrics/metrics';
 import { DistributedLock } from '../../shared/redis/distributed-lock';
 import { REDIS } from '../../shared/redis/redis.module';
-import { BalanceReader, type UsageResponseEvent } from '../billing';
-import { GptMakerClient, GptMakerError } from '../gptmaker';
+import { BalanceReader, engineUsageEvent, type UsageResponseEvent } from '../billing';
+import { ConversationEngines } from '../engine';
+import { GptMakerError } from '../gptmaker';
+import { engineOf } from '../models';
 import { newTestDialogKey, testContextId, testDialogOf } from './test-dialog';
 
 type Conversation = typeof agentTestConversation.$inferSelect;
 type Message = typeof agentTestMessage.$inferSelect;
+
+/** Agente dono da conversa de teste, com o necessário para escolher o motor. */
+interface OwnerRow {
+  id: string;
+  /** `null` em agente de motor interno. */
+  gptmakerAgentId: string | null;
+  modelCode: string;
+  modelProvider: typeof aiModel.$inferSelect.provider;
+}
 
 /** Quem testa: o usuário da sessão, no tenant dela. */
 export interface Tester {
@@ -71,7 +82,7 @@ export class AgentTestService {
   private readonly lock: DistributedLock;
 
   constructor(
-    private readonly gptmaker: GptMakerClient,
+    private readonly engines: ConversationEngines,
     private readonly balance: BalanceReader,
     private readonly amqp: AmqpConnection,
     @Inject(DB) private readonly db: Database,
@@ -181,7 +192,7 @@ export class AgentTestService {
 
   private async exchange(
     tester: Tester,
-    owner: { id: string; gptmakerAgentId: string; modelCode: string },
+    owner: OwnerRow,
     conversation: Conversation,
     text: string,
   ): Promise<TestExchangeView> {
@@ -202,13 +213,21 @@ export class AgentTestService {
 
     const started = Date.now();
     let replyText: string;
+    let response: Awaited<ReturnType<ConversationEngines['reply']>>;
     try {
-      const response = await this.gptmaker.sendMessage(owner.gptmakerAgentId, {
+      response = await this.engines.reply({
+        engine: engineOf({ provider: owner.modelProvider }),
+        tenantId: tester.tenantId,
+        agentId: owner.id,
+        gptmakerAgentId: owner.gptmakerAgentId,
         contextId: conversation.contextId,
         chatName: `Teste — ${tester.userName}`.slice(0, 120),
-        prompt: text,
+        text,
+        attachment: null,
+        messageId: `test:${conversation.id}:${question!.id}`,
+        source: 'test',
       });
-      replyText = (response.message ?? '').trim();
+      replyText = (response?.message ?? '').trim();
       if (!replyText) throw new Error('resposta sem texto');
     } catch (error) {
       await this.db
@@ -246,7 +265,10 @@ export class AgentTestService {
       })
       .returning();
     await this.touch(conversation.id);
-    await this.publishUsage(tester, owner, conversation, question!.id);
+    // Aviso de limite do motor não é resposta do modelo: sem débito.
+    if (response?.billable !== false) {
+      await this.publishUsage(tester, owner, conversation, question!.id, response?.usage);
+    }
     messages.inc({ outcome: 'answered' });
     this.logger.log(
       { conversationId: conversation.id, durationMs: Date.now() - started },
@@ -261,6 +283,7 @@ export class AgentTestService {
     owner: { id: string; modelCode: string },
     conversation: Conversation,
     questionId: string,
+    usage?: Parameters<typeof engineUsageEvent>[0],
   ): Promise<void> {
     const event: UsageResponseEvent = {
       messageId: `test:${conversation.id}:${questionId}`,
@@ -271,6 +294,7 @@ export class AgentTestService {
       replyMessageId: null,
       respondedAt: new Date().toISOString(),
       source: 'test',
+      ...(usage ? { usage: engineUsageEvent(usage) } : {}),
     };
     try {
       await this.amqp.publish(EXCHANGES.usageEvents, USAGE_EVENTS.response, event, {
@@ -278,7 +302,8 @@ export class AgentTestService {
         messageId: event.messageId,
       });
     } catch (error) {
-      // A resposta já foi entregue; a reconciliação diária cobra o que faltar.
+      // A resposta já foi entregue; a reconciliação diária cobra o que faltar no GPTMaker. Agente de
+      // motor interno não entra nela: aqui o alerta é o único registro (conversa de teste, baixo valor).
       this.logger.error(
         { alert: true, messageId: event.messageId, err: error },
         'consumo da resposta de teste não publicado',
@@ -290,7 +315,7 @@ export class AgentTestService {
     tester: Tester,
     agentId: string,
     options: { mustBeActive?: boolean } = {},
-  ): Promise<{ id: string; gptmakerAgentId: string; modelCode: string; status: string }> {
+  ): Promise<OwnerRow & { status: string }> {
     if (!/^[\da-f-]{36}$/i.test(agentId)) throw agentNotFound();
     const [row] = await this.db
       .select({
@@ -298,6 +323,7 @@ export class AgentTestService {
         gptmakerAgentId: agent.gptmakerAgentId,
         status: agent.status,
         modelCode: aiModel.code,
+        modelProvider: aiModel.provider,
       })
       .from(agent)
       .innerJoin(aiModel, eq(aiModel.id, agent.modelId))

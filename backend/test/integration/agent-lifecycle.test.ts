@@ -45,7 +45,7 @@ describe('inativação e reativação automáticas dos agentes', () => {
         webhookTokenHash: randomUUID(),
       })
       .returning();
-    return row!;
+    return row! as NonNullable<typeof row> & { gptmakerAgentId: string };
   }
 
   async function subscription(values: Partial<typeof subscriptionState.$inferInsert>) {

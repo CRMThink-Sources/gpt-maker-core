@@ -230,5 +230,22 @@
     "FUNCTION_ANSWERS_INVALID": "Revise las respuestas del formulario",
     "MODEL_NOT_ALLOWED": "Modelo inactivo o no permitido por el plan",
     "AGENT_CREATION_IN_PROGRESS": "Se está creando otro asistente; espere e inténtelo de nuevo"
+  },
+  "engine": {
+    "switchTitle": "Cambiar el modelo cambia el motor del asistente",
+    "switchBody": "Este modelo responde por otro motor. La conversación se reinicia sin el contexto anterior: el historial de cada cliente no se traslada.",
+    "switchConfirm": "Entendido, quiero cambiar de motor",
+    "unsupportedTitle": "Lo que el motor interno aún no cubre",
+    "unsupportedHint": "Estas funciones no funcionan con el modelo elegido; las que se configuran aquí quedan deshabilitadas.",
+    "unsupported": {
+      "client_mcp": "Conexiones MCP del cliente",
+      "calendar": "Agenda",
+      "triggers": "Disparadores",
+      "video_training": "Entrenamiento por video",
+      "audio_input": "Audio recibido (se ignora)",
+      "reminder": "Recordatorio al cliente",
+      "message_grouping": "Agrupación de mensajes"
+    },
+    "disabledByEngine": "No disponible en este motor"
   }
 }

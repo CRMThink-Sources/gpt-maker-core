@@ -5,6 +5,7 @@ import { Logger } from 'nestjs-pino';
 import { ApiModule } from './api.module';
 import { loadEnv } from './config/env';
 import { contextMiddleware } from './shared/context/context.middleware';
+import { configureInternalEngine } from './modules/models';
 import { configureFieldCipher } from './shared/crypto/field-cipher';
 import { corsOptions } from './shared/http/cors';
 import { runMigrations } from './shared/database/migrate';
@@ -14,6 +15,7 @@ async function bootstrap(): Promise<void> {
   const env = loadEnv({ ...process.env, APP_ROLE: 'api' });
   initMetrics(env.APP_ROLE);
   configureFieldCipher(env.DATA_ENCRYPTION_KEY);
+  configureInternalEngine(env.INTERNAL_ENGINE_ENABLED);
   if (env.RUN_MIGRATIONS) await runMigrations(env.DATABASE_URL);
 
   // rawBody: webhooks assinados (crmthink-platform) validam HMAC sobre o corpo original.

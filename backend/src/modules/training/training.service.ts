@@ -1,3 +1,8 @@
+import {
+  type WithGptmakerId,
+  hasGptmakerId,
+  requireGptmakerId,
+} from '../../shared/http/agent-mirror';
 import { createHash, randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
@@ -404,7 +409,7 @@ export class TrainingService {
     id: string,
     access: ManagedAccess = {},
   ): Promise<void> {
-    const owner = await this.agents.getById(tenantId, agentId);
+    const owner = requireGptmakerId(await this.agents.getById(tenantId, agentId));
     await this.withAgentLock(owner.id, async () => {
       const row = await this.getRow(owner, id);
       assertAccess(row, access);
@@ -418,7 +423,10 @@ export class TrainingService {
    * Apaga o treinamento no GPTMaker (ausente lá conta como apagado; agente fora de sincronia ou
    * sem id remoto não chama nada) e descarta documento e imagem do storage.
    */
-  private async deleteRemoteAndMedia(owner: Agent | undefined, row: Training): Promise<void> {
+  private async deleteRemoteAndMedia(
+    owner: WithGptmakerId<Agent> | undefined,
+    row: Training,
+  ): Promise<void> {
     if (owner && owner.status !== 'OUT_OF_SYNC') {
       const remoteId = await this.remoteIdOf(owner, row);
       if (remoteId) {
@@ -445,7 +453,9 @@ export class TrainingService {
     ref: { id: string; tenantId: string; agentId: string },
     now = new Date(),
   ): Promise<boolean> {
-    const owner = await this.agents.findById(ref.tenantId, ref.agentId);
+    const found = await this.agents.findById(ref.tenantId, ref.agentId);
+    // Sem espelho no GPTMaker não há o que apagar lá (motor interno).
+    const owner = found && hasGptmakerId(found) ? found : undefined;
     return this.withAgentLock(ref.agentId, async () => {
       const [row] = await this.db
         .select()
@@ -614,7 +624,7 @@ export class TrainingService {
    * Id do GPTMaker; se a criação não conseguiu identificá-lo, tenta de novo pelo conteúdo e o
    * grava. `null` se ainda não aparece na listagem do GPTMaker.
    */
-  private async remoteIdOf(owner: Agent, row: Training): Promise<string | null> {
+  private async remoteIdOf(owner: WithGptmakerId<Agent>, row: Training): Promise<string | null> {
     if (row.gptmakerTrainingId) return row.gptmakerTrainingId;
     const found = await this.callGptMaker(() => this.findCreated(owner, row.type, matcherFor(row)));
     if (found) {
@@ -806,7 +816,7 @@ export class TrainingService {
   }
 
   /** Agente do tenant (404 se de outro) e sincronizado com o GPTMaker. */
-  private async trainableAgent(tenantId: string, agentId: string): Promise<Agent> {
+  private async trainableAgent(tenantId: string, agentId: string): Promise<WithGptmakerId<Agent>> {
     const owner = await this.agents.getById(tenantId, agentId);
     if (owner.status === 'OUT_OF_SYNC') {
       throw new DomainError(
@@ -815,7 +825,8 @@ export class TrainingService {
         HttpStatus.CONFLICT,
       );
     }
-    return owner;
+    // Base de conhecimento do motor interno: change `motor-conhecimento`.
+    return requireGptmakerId(owner);
   }
 
   /**
@@ -825,7 +836,7 @@ export class TrainingService {
    * `PROCESSING` e a sincronização com o GPTMaker o completa.
    */
   private async createRemoteAndLocal(
-    owner: Agent,
+    owner: WithGptmakerId<Agent>,
     local: Omit<typeof training.$inferInsert, 'tenantId' | 'agentId'>,
     remote: GptMakerCreateTraining,
     matches: (candidate: GptMakerTraining) => boolean,
@@ -877,7 +888,7 @@ export class TrainingService {
    * registro local e casa exatamente com o conteúdo enviado. Melhor esforço: erro só vai ao log.
    */
   private async discardRemoteCreated(
-    owner: Agent,
+    owner: WithGptmakerId<Agent>,
     type: GptMakerTrainingType,
     matches: (candidate: GptMakerTraining) => boolean,
   ): Promise<void> {
@@ -901,7 +912,7 @@ export class TrainingService {
   }
 
   private async findCreated(
-    owner: Agent,
+    owner: WithGptmakerId<Agent>,
     type: GptMakerTrainingType,
     matches: (candidate: GptMakerTraining) => boolean,
   ): Promise<string | null> {

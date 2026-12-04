@@ -1,19 +1,28 @@
 import { HttpStatus } from '@nestjs/common';
-import type { AiModelProvider } from '@gptmaker/contracts';
+import type { AiModelProvider, EngineKind } from '@gptmaker/contracts';
 import { DomainError } from '../../shared/http/api-exception.filter';
 
 /**
- * Guarda de modelo interno (spec openrouter-models, design D3). Enquanto o motor próprio de
- * execução não existir (projeto 2 da substituição do GPTMaker), modelo `openrouter` não aparece em
- * nenhuma listagem do portal, não é atribuído a agente e nunca vira `prefferModel` no GPTMaker.
- * Este é o ÚNICO ponto a mudar quando o motor entrar: o projeto do motor troca a regra por uma
- * baseada no `engine` do agente.
+ * Guarda de modelo interno (spec openrouter-models e internal-engine, designs D3 e D5). Com o
+ * motor próprio desligado (`INTERNAL_ENGINE_ENABLED=false`, o padrão), modelo `openrouter` não
+ * aparece em nenhuma listagem do portal, não é atribuído a agente e nunca vira `prefferModel` no
+ * GPTMaker. Ligado, é atribuível a quem o plano e a liberação por portal permitem. Em qualquer
+ * caso, nunca é padrão nem substituto na remoção de outro modelo.
+ *
+ * O interruptor é configurado no boot (`main.api.ts` e `main.worker.ts`), como a cifra de colunas;
+ * testes o ligam e desligam com `configureInternalEngine`.
  */
-export const INTERNAL_ENGINE_AVAILABLE = false;
+let internalEngineEnabled = false;
+
+export function configureInternalEngine(enabled: boolean): void {
+  internalEngineEnabled = enabled;
+}
+
+export const isInternalEngineEnabled = (): boolean => internalEngineEnabled;
 
 /** Provedores que agentes e listagens do portal podem usar agora. */
 export function assignableProviders(): AiModelProvider[] {
-  return INTERNAL_ENGINE_AVAILABLE ? ['gptmaker', 'openrouter'] : ['gptmaker'];
+  return internalEngineEnabled ? ['gptmaker', 'openrouter'] : ['gptmaker'];
 }
 
 export const isAssignable = (model: { provider: AiModelProvider }): boolean =>
@@ -29,3 +38,7 @@ export function assertAssignable(model: { provider: AiModelProvider }): void {
     );
   }
 }
+
+/** Motor que responde um agente com este modelo: pelo provedor do modelo (design D2). */
+export const engineOf = (model: { provider: AiModelProvider }): EngineKind =>
+  model.provider === 'openrouter' ? 'internal' : 'gptmaker';

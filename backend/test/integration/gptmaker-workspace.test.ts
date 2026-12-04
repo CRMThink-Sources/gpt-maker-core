@@ -64,7 +64,7 @@ describe('workspace GPTMaker: sync, health e limite', () => {
         webhookTokenHash: randomUUID(),
       })
       .returning();
-    return row!;
+    return row! as NonNullable<typeof row> & { gptmakerAgentId: string };
   }
 
   /** Workspace remoto: página 0 com os agentes, página 1 vazia. */

@@ -230,5 +230,22 @@
     "FUNCTION_ANSWERS_INVALID": "Review the form answers",
     "MODEL_NOT_ALLOWED": "Model inactive or not allowed by the plan",
     "AGENT_CREATION_IN_PROGRESS": "Another assistant is being created; wait and try again"
+  },
+  "engine": {
+    "switchTitle": "Changing the model changes the assistant's engine",
+    "switchBody": "This model answers through a different engine. The conversation restarts without the previous context: each customer's history does not carry over.",
+    "switchConfirm": "I understand, switch the engine",
+    "unsupportedTitle": "What the internal engine does not cover yet",
+    "unsupportedHint": "These features do not work with the chosen model; the ones configured here are disabled.",
+    "unsupported": {
+      "client_mcp": "Customer MCP connections",
+      "calendar": "Calendar",
+      "triggers": "Triggers",
+      "video_training": "Video training",
+      "audio_input": "Received audio (ignored)",
+      "reminder": "Customer reminder",
+      "message_grouping": "Message grouping"
+    },
+    "disabledByEngine": "Unavailable on this engine"
   }
 }

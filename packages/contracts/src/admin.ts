@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { EngineKind } from './agents';
 import type { Locale } from './locale';
 import type { AiModelProvider, ModelPriceDrift, ModelPriceSnapshot } from './models';
 
@@ -192,7 +193,10 @@ export interface AdminTenantDetail extends AdminTenantRow {
   agentList: Array<{
     id: string;
     name: string;
-    gptmakerAgentId: string;
+    /** `null` em agente de motor interno, que não tem espelho no GPTMaker. */
+    gptmakerAgentId: string | null;
+    /** Motor que responde o agente, derivado do provedor do modelo (spec internal-engine). */
+    engine: EngineKind;
     status: 'ACTIVE' | 'INACTIVE' | 'DELETED' | 'OUT_OF_SYNC';
     inactiveReason: string | null;
     model: string | null;

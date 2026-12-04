@@ -45,7 +45,7 @@ Passos: (1) carrega agente e modelo (já no alvo); (2) monta o prompt de sistema
 Tabela de cumprimento no código (um mapa por setting): `splitMessages` (divide a resposta em mensagens por parágrafo/tamanho), `enabledEmoji` (instrução de prompt), `limitSubjects` (instrução de prompt com o limite), `signMessages` (assina com o nome do agente), `timezone` (data/hora do prompt), `enabledHumanTransfer` (habilita a transferência por limite e por falha; ferramenta de transferência vem na change de intenções), `maxDailyMessages` (limite diário), `onLackKnowLedge` (usado quando houver base, na change de conhecimento), `prefferModel` (o modelo). `enabledReminder` e `messageGroupingTime` não são suportados: a view do agente expõe a lista de não suportadas por motor para a tela avisar.
 
 ### D9. Histórico
-Tabela `conversation_message` (`id`, `tenantId`, `agentId`, `dialogKey`, `role`, `contentEncrypted` via `FieldCipher`, `toolCallsEncrypted`, `inputTokens`, `outputTokens`, `createdAt`), índices por `(tenantId, agentId, dialogKey, createdAt)` e por `createdAt` para a varredura de retenção. Sempre filtrado por `tenantId`. Job `conversation-retention` apaga o que passou de `ENGINE_HISTORY_RETENTION_DAYS` (padrão 90) em lotes. O teste do agente usa o diálogo de teste (`testContextId`) no mesmo histórico, sem chave especial; apagar a conversa de teste apaga as mensagens.
+Tabela `conversation_message` (`id`, `tenantId`, `agentId`, `dialogKey`, `role`, `content` via `FieldCipher`, `toolCalls`, `inputTokens`, `outputTokens`, `createdAt`), índices por `(tenantId, agentId, dialogKey, createdAt)` e por `createdAt` para a varredura de retenção. Sempre filtrado por `tenantId`. Job `conversation-retention` apaga o que passou de `ENGINE_HISTORY_RETENTION_DAYS` (padrão 90) em lotes. O teste do agente usa o diálogo de teste (`testContextId`) no mesmo histórico, sem chave especial; apagar a conversa de teste apaga as mensagens.
 *Alternativa descartada:* guardar no Redis. A retenção é longa e o histórico precisa sobreviver a reinício.
 
 ### D10. Medição e débito
@@ -71,6 +71,20 @@ Contrato do agente ganha `engine` e `unsupported` (lista de recursos não suport
 - **Contagem de tokens aproximada pode estourar o contexto** → reserva de segurança; erro `VALIDATION` do provedor vira falha permanente (nada debitado) em vez de loop.
 - **Custo da CRMThink acima do crédito** → `engine_usage` e a métrica de margem desde o primeiro dia; débito fixo preservado.
 - **Modelos que não aceitam `data_collection = deny`** → erro claro do provedor; o operador cadastra outro modelo.
+- **Agente interno que cai para o modelo padrão do GPTMaker sem espelho** (downgrade de plano ou modelo removido, em `agent-plan-models.ts` e `model-catalog.service.ts`) → fica com `engine = gptmaker` e `gptmakerAgentId = null`; o `GptMakerEngine` lança `EngineError('NOT_CONFIGURED')` (permanente: DLQ e atendente, sem débito) até o operador trocar o modelo, o que cria o espelho (D4).
+- **Modelo sem visão recebendo imagem** → o catálogo não informa suporte a imagem; o motor envia a imagem e, se o provedor recusar (`VALIDATION`), refaz a chamada só com o texto, em vez de falhar a conversa.
+
+## Decisões da implementação (desvios e acréscimos ao desenho acima)
+
+- **Cache da resposta e resolução do anexo ficam no `ConversationService`**, não no `GptMakerEngine` (D1): valem para os dois motores, evitam nova chamada ao modelo (e novos tokens) em retentativa e impedem dependência `engine` → `channel`.
+- **`OpenRouterChatClient` fica em `models/openrouter`** (D6) e é injetado no `InternalEngine` pelo `ModelsModule`; `engine` importa `models` só pelo `index.ts`.
+- **`maxDailyMessagesLimitAction`** (blocos de 30 s a 1 h, `BLOCK`, `TRANSFER`) também é setting do agente e vale para o `maxDailyMessages` próprio dele (D11): bloqueio temporário e `BLOCK` calam o agente; `TRANSFER` (padrão) avisa e transfere. Os limites protetivos da CRMThink seguem o desenho: aviso fixo uma vez por diálogo e período, depois transferência (se `enabledHumanTransfer`) ou silêncio.
+- **Aviso de limite não é resposta do modelo**: `EngineReply.billable = false` publica a mensagem no Bitrix sem `usage.response` (sem débito nem uso); `EngineReply.handoff = true` faz o consumidor chamar o `HumanHandoff` depois de publicar.
+- **`splitMessages`** vira instrução de prompt (mensagens curtas, um parágrafo por mensagem): o canal publica uma mensagem por resposta, com idempotência por mensagem de entrada. `signMessages` prefixa `*Nome:*`.
+- **Custo estimado é calculado no consumidor de débito** (preço do modelo no momento do processamento), não no evento; o evento leva só tokens e o custo informado pelo OpenRouter.
+- **Ciclos esgotados**: o laço de ferramentas para em `ENGINE_MAX_TOOL_ROUNDS` com `EngineError('NOT_READY')` (permanente), sem histórico nem débito. Retentativa da mesma mensagem conta uma vez no limite (`engine:counted:<messageId>`) e o aviso de limite guarda a mensagem que o levou (`engine:notice:*`) para ser refeito se o envio falhar.
+- **`INTERNAL_ENGINE_ENABLED=true` exige `OPENROUTER_API_KEY`** na validação do ambiente.
+- **`AvailableModel.engine`** vem da lista de modelos do portal e permite à tela avisar a troca de motor antes de enviar; o servidor continua exigindo `confirmEngineSwitch`.
 
 ## Migration Plan
 

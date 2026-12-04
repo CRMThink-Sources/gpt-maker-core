@@ -1,3 +1,4 @@
+import { type WithGptmakerId, requireGptmakerId } from '../../shared/http/agent-mirror';
 import { randomBytes } from 'node:crypto';
 import { HttpStatus, Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import {
@@ -98,7 +99,7 @@ export class CrmAccessService implements OnModuleInit, AgentChangeListener {
       );
     }
     const outcome = await this.lock.runExclusive(`crm-access:${owner.id}`, LOCK_TTL_MS, () =>
-      input.enabled ? this.enable(owner) : this.disable(owner),
+      input.enabled ? this.enable(requireGptmakerId(owner)) : this.disable(owner),
     );
     if (!outcome.ran) throw busy();
     return this.toView(outcome.result);
@@ -127,7 +128,7 @@ export class CrmAccessService implements OnModuleInit, AgentChangeListener {
     }
   }
 
-  private async enable(owner: Agent): Promise<Access> {
+  private async enable(owner: WithGptmakerId<Agent>): Promise<Access> {
     const current = await this.rowOf(owner.id);
     if (current?.status === 'CONNECTED') return current;
     // Restos de uma tentativa ou desativação anterior que não conseguiu limpar o GPTMaker.
@@ -214,7 +215,7 @@ export class CrmAccessService implements OnModuleInit, AgentChangeListener {
     return ok;
   }
 
-  private async createIntention(owner: Agent, token: string): Promise<string> {
+  private async createIntention(owner: WithGptmakerId<Agent>, token: string): Promise<string> {
     const created = await this.gptmaker.createIntention(
       owner.gptmakerAgentId,
       systemIntention(this.env.API_PUBLIC_URL, token),

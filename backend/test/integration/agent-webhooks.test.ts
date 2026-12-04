@@ -61,7 +61,7 @@ describe('webhooks dos agentes', () => {
         status,
       })
       .returning();
-    return row!;
+    return row! as NonNullable<typeof row> & { gptmakerAgentId: string };
   }
 
   beforeAll(async () => {

@@ -1,3 +1,4 @@
+import { hasGptmakerId } from '../../shared/http/agent-mirror';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { AdminWorkspaceView, AgentView, WorkspaceSyncView } from '@gptmaker/contracts';
 import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
@@ -114,7 +115,7 @@ export class WorkspaceAdminService {
           removedLocally: f.agentId !== null,
         };
       }),
-      outOfSync: outOfSync.map((row) => ({
+      outOfSync: outOfSync.filter(hasGptmakerId).map((row) => ({
         agentId: row.agentId,
         name: row.name,
         gptmakerAgentId: row.gptmakerAgentId,

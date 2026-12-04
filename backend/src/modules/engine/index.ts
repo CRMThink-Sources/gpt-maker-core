@@ -1,0 +1,13 @@
+// API pública do módulo: outros módulos só importam daqui.
+export { ConversationEngines } from './conversation-engines';
+export { EngineError, type EngineErrorKind } from './engine.errors';
+export { EngineModule } from './engine.module';
+export type {
+  ConversationEngine,
+  EngineAttachment,
+  EngineInput,
+  EngineReply,
+  EngineUsage,
+} from './engine.types';
+export { ConversationHistoryService, approxTokens } from './conversation-history.service';
+export { ConversationRetentionJob } from './conversation-retention.job';

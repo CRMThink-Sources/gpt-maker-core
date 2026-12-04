@@ -1,3 +1,4 @@
+import { requireGptmakerId } from '../../shared/http/agent-mirror';
 import { HttpStatus, Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import {
   type CompiledAgent,
@@ -42,7 +43,7 @@ export async function transferTargets(
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     }
-    targets.set(transfer.key, row.gptmakerAgentId);
+    targets.set(transfer.key, requireGptmakerId(row).gptmakerAgentId);
   }
   return targets;
 }
