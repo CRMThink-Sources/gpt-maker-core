@@ -27,6 +27,9 @@ export const envSchema = z.object({
   /** Limite global de chamadas por segundo (token único, somado entre api e worker). */
   GPTMAKER_RATE_LIMIT_PER_SECOND: z.coerce.number().int().positive().default(5),
   GPTMAKER_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+  // Catálogo público de modelos do OpenRouter (spec openrouter-models); sem chave nesta etapa.
+  OPENROUTER_API_URL: z.url().default('https://openrouter.ai/api/v1'),
+  OPENROUTER_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
   /** `/conversation` é síncrono na v1 e pode demorar (design D5). */
   GPTMAKER_CONVERSATION_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
   /** `mcp/add` conecta no servidor MCP do cliente antes de responder (medido: ~49 s no Bitrix). */

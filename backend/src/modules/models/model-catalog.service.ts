@@ -9,17 +9,20 @@ import {
   type RemoveModelInput,
   type UpdateModelInput,
 } from '@gptmaker/contracts';
-import { and, asc, count, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
 import {
   agent,
   aiModel,
   aiModelCostHistory,
+  aiModelTenantAccess,
   planAllowedModel,
   planEntitlement,
 } from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
 import { GPTMAKER_KNOWN_MODELS, GptMakerClient } from '../gptmaker';
+import { assignableProviders, isAssignable } from './internal-model-guard';
+import { isUniqueViolation } from './pg-errors';
 
 export type AiModel = typeof aiModel.$inferSelect;
 
@@ -165,6 +168,8 @@ export class ModelCatalogService {
         .where(and(eq(aiModel.id, id), isNull(aiModel.deletedAt)))
         .for('update');
       if (!current) throw notFound();
+      // Modelo interno nunca é o padrão: o padrão é o fallback de todo agente (spec openrouter-models).
+      if (current.provider !== 'gptmaker') throw internalNotDefault();
       if (!current.active) throw inactiveDefault();
       await tx
         .update(aiModel)
@@ -231,7 +236,7 @@ export class ModelCatalogService {
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
       });
-      if (replacement.id === id || !replacement.active) {
+      if (replacement.id === id || !replacement.active || !isAssignable(replacement)) {
         throw new DomainError(
           'REPLACEMENT_MODEL_INVALID',
           'O substituto deve ser outro modelo ativo',
@@ -324,8 +329,12 @@ export class ModelCatalogService {
     return this.listAllowedForPlan(planSpaId);
   }
 
-  /** Modelos que o tenant do plano pode escolher: permitidos, ativos e não removidos. */
-  listAllowedForPlan(planSpaId: string): Promise<AllowedModel[]> {
+  /**
+   * Modelos que o tenant do plano pode escolher: permitidos, ativos e não removidos. Modelo interno
+   * fica de fora enquanto o motor não existir (guarda) e, quando houver restrição por portal, só
+   * entra para os tenants da lista (`tenantId`). Sem `tenantId`, modelo restrito não é listado.
+   */
+  listAllowedForPlan(planSpaId: string, tenantId?: string): Promise<AllowedModel[]> {
     return this.db
       .select({
         id: aiModel.id,
@@ -342,11 +351,17 @@ export class ModelCatalogService {
           eq(planAllowedModel.planSpaId, planSpaId),
           eq(aiModel.active, true),
           isNull(aiModel.deletedAt),
+          inArray(aiModel.provider, assignableProviders()),
+          tenantAccessFilter(tenantId),
         ),
       )
       .orderBy(asc(aiModel.creditsPerResponse), asc(aiModel.displayName));
   }
 
+  /**
+   * Acesso só pelo plano, sem olhar a lista de portais; modelo restrito a portais nunca passa aqui.
+   * Rotas do portal devem usar `isAllowedForTenant`, que aplica a regra completa.
+   */
   async isAllowedForPlan(planSpaId: string, modelId: string): Promise<boolean> {
     const [row] = await this.db
       .select({ total: count() })
@@ -358,6 +373,29 @@ export class ModelCatalogService {
           eq(planAllowedModel.modelId, modelId),
           eq(aiModel.active, true),
           isNull(aiModel.deletedAt),
+          inArray(aiModel.provider, assignableProviders()),
+        ),
+      );
+    return (row?.total ?? 0) > 0;
+  }
+
+  /**
+   * Regra completa de acesso (spec openrouter-models): o plano do tenant permite o modelo E, se o
+   * modelo é restrito a portais, o tenant está na lista. A liberação por portal vale além do plano.
+   */
+  async isAllowedForTenant(planSpaId: string, tenantId: string, modelId: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ total: count() })
+      .from(planAllowedModel)
+      .innerJoin(aiModel, eq(aiModel.id, planAllowedModel.modelId))
+      .where(
+        and(
+          eq(planAllowedModel.planSpaId, planSpaId),
+          eq(planAllowedModel.modelId, modelId),
+          eq(aiModel.active, true),
+          isNull(aiModel.deletedAt),
+          inArray(aiModel.provider, assignableProviders()),
+          tenantAccessFilter(tenantId),
         ),
       );
     return (row?.total ?? 0) > 0;
@@ -451,14 +489,25 @@ const isDefault = () =>
     HttpStatus.CONFLICT,
   );
 
-function isUniqueViolation(error: unknown, constraint: string): boolean {
-  for (
-    let current: unknown = error;
-    current && typeof current === 'object';
-    current = (current as { cause?: unknown }).cause
-  ) {
-    const pg = current as { code?: string; constraint?: string };
-    if (pg.code === '23505' && pg.constraint === constraint) return true;
-  }
-  return false;
+const internalNotDefault = () =>
+  new DomainError(
+    'MODEL_INTERNAL_NOT_DEFAULT',
+    'Um modelo interno não pode ser o modelo padrão',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+  );
+
+/**
+ * Restrição por portal: modelo sem restrição vale para todos; restrito só para tenant na lista
+ * (sem `tenantId`, o restrito não passa).
+ */
+function tenantAccessFilter(tenantId: string | undefined) {
+  if (!tenantId) return eq(aiModel.restrictToTenants, false);
+  return or(
+    eq(aiModel.restrictToTenants, false),
+    sql`exists (
+      select 1 from ${aiModelTenantAccess}
+      where ${aiModelTenantAccess.modelId} = ${aiModel.id}
+        and ${aiModelTenantAccess.tenantId} = ${tenantId}
+    )`,
+  );
 }
