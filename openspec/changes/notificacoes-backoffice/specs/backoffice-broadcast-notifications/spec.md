@@ -22,7 +22,7 @@ O operador SHALL compor a campanha com um título interno (não enviado ao clien
 - **THEN** o envio é recusado com erro de validação
 
 ### Requirement: Texto no idioma do portal
-Cada portal SHALL receber o texto do idioma do seu `locale`; sem texto nesse idioma, SHALL receber o texto em `pt-BR`. A mensagem SHALL começar com o prefixo `ThinkFlow AI:` em negrito, como os demais avisos do app.
+Cada portal SHALL receber o texto do idioma do seu `locale`; sem texto nesse idioma, SHALL receber o texto em `pt-BR`. A mensagem SHALL ser enviada exatamente como o operador a escreveu, sem o prefixo `ThinkFlow AI:` usado nos avisos automáticos.
 
 #### Scenario: Portal em inglês com tradução
 - **WHEN** o portal tem `locale = en` e a campanha tem texto em inglês

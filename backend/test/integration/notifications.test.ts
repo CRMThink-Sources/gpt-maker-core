@@ -256,9 +256,9 @@ describe('avisos do app', () => {
       const byTenant = new Map(rows.map((row) => [row.tenantId, row]));
       expect(rows.every((row) => row.type === 'BROADCAST' && row.status === 'PENDING')).toBe(true);
       expect(rows.every((row) => row.dedupeKey === campaign.id)).toBe(true);
-      expect(byTenant.get(en)!.message).toBe('[B]ThinkFlow AI[/B]: Activate your trial.');
-      expect(byTenant.get(es)!.message).toBe('[B]ThinkFlow AI[/B]: Ative o seu trial.');
-      expect(byTenant.get(pt)!.message).toBe('[B]ThinkFlow AI[/B]: Ative o seu trial.');
+      expect(byTenant.get(en)!.message).toBe('Activate your trial.');
+      expect(byTenant.get(es)!.message).toBe('Ative o seu trial.');
+      expect(byTenant.get(pt)!.message).toBe('Ative o seu trial.');
     });
 
     it('repetir a mesma chave devolve a campanha sem enfileirar de novo', async () => {
