@@ -2,12 +2,14 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type Redis from 'ioredis';
 import { REDIS } from '../../shared/redis/redis.module';
 import {
-  type GptMakerConversationRequest,
-  type GptMakerConversationResponse,
-  GptMakerClient,
-  GptMakerError,
-} from '../gptmaker';
-import { type ChatAttachment, ChatMedia } from './chat-media';
+  ConversationEngines,
+  EngineError,
+  type EngineAttachment,
+  type EngineReply,
+} from '../engine';
+import { GptMakerError } from '../gptmaker';
+import { OpenRouterChatError } from '../models';
+import { ChatMedia } from './chat-media';
 import type { ForwardTarget } from './inbound-gate';
 import { dialogKey, type InboundMessage } from './inbound-message';
 import { messageIdOf } from './inbound-retry';
@@ -26,6 +28,10 @@ export function replyCacheKey(message: InboundMessage): string {
  * Vai direto para a DLQ.
  */
 export function isPermanentConversationError(error: unknown): boolean {
+  if (error instanceof EngineError) return true;
+  // Motor interno: chave ausente/recusada, pedido inválido ou resposta fora do contrato não
+  // melhoram com retry; limite, 5xx e timeout seguem o retry da fila e depois a DLQ.
+  if (error instanceof OpenRouterChatError) return error.isPermanent;
   return (
     error instanceof GptMakerError &&
     ['VALIDATION', 'NOT_FOUND', 'UNAUTHORIZED', 'INVALID_RESPONSE'].includes(error.kind)
@@ -33,49 +39,52 @@ export function isPermanentConversationError(error: unknown): boolean {
 }
 
 /**
- * Pergunta ao agente no GPTMaker (`POST /agent/{id}/conversation`) com `contextId =
- * tenantId:dialogId`, um contexto por diálogo do portal. Texto vai como `prompt`; o primeiro
- * anexo vai na variante do tipo (imagem, áudio, vídeo, documento) com o texto de legenda; os
- * demais anexos ficam de fora (uma mídia por chamada). Sem texto nem anexo utilizável ⇒ `null`.
+ * Pergunta ao motor do agente (GPTMaker ou interno, escolhido pelo gate) com `contextId =
+ * tenantId:dialogId`, um contexto por diálogo do portal. Resolve o primeiro anexo para um link que
+ * o motor baixa (os demais ficam de fora: uma mídia por chamada). A resposta fica guardada até ser
+ * publicada (retentativa não pergunta de novo, nem gasta outra chamada ao modelo). Sem texto nem
+ * anexo utilizável ⇒ `null`.
  */
 @Injectable()
 export class ConversationService {
   private readonly logger = new Logger(ConversationService.name);
 
   constructor(
-    private readonly gptmaker: GptMakerClient,
+    private readonly engines: ConversationEngines,
     private readonly media: ChatMedia,
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
-  async ask(
-    message: InboundMessage,
-    target: ForwardTarget,
-  ): Promise<GptMakerConversationResponse | null> {
+  async ask(message: InboundMessage, target: ForwardTarget): Promise<EngineReply | null> {
     const cached = await this.cachedReply(message);
     if (cached) return cached;
 
-    const request = await this.buildRequest(message, target);
-    if (!request) return null;
-    const reply = await this.gptmaker.sendMessage(target.gptmakerAgentId, request);
+    const attachment = await this.resolveAttachment(message, target);
+    const reply = await this.engines.reply({
+      engine: target.engine,
+      tenantId: message.tenantId,
+      agentId: message.agentId,
+      gptmakerAgentId: target.gptmakerAgentId,
+      contextId: dialogKey(message),
+      ...(message.user.name ? { chatName: message.user.name } : {}),
+      text: message.text,
+      attachment,
+      messageId: messageIdOf(message),
+      source: 'channel',
+    });
+    if (!reply) return null;
     try {
       await this.redis.set(replyCacheKey(message), JSON.stringify(reply), 'EX', REPLY_TTL_SECONDS);
     } catch (error) {
-      this.logger.warn({ err: error }, 'resposta do GPTMaker não guardada no Redis');
+      this.logger.warn({ err: error }, 'resposta não guardada no Redis');
     }
     return reply;
   }
 
-  private async buildRequest(
+  private async resolveAttachment(
     message: InboundMessage,
     target: ForwardTarget,
-  ): Promise<GptMakerConversationRequest | null> {
-    const base = {
-      contextId: dialogKey(message),
-      ...(message.user.name ? { chatName: message.user.name } : {}),
-    };
-    const text = message.text.trim();
-
+  ): Promise<EngineAttachment | null> {
     const fileIds = attachmentFileIds(message.params);
     if (!fileIds.length && hasUnknownAttachment(message.params)) {
       this.logger.warn(
@@ -83,38 +92,22 @@ export class ConversationService {
         'anexo em formato desconhecido; só o texto segue',
       );
     }
-    let media: ChatAttachment | null = null;
-    if (fileIds.length) {
-      if (fileIds.length > 1) {
-        this.logger.warn({ fileIds }, 'mais de um anexo; só o primeiro vai ao GPTMaker');
-      }
-      media = await this.media.resolve({
-        installationId: target.installationId,
-        botId: message.botId,
-        fileId: fileIds[0]!,
-      });
+    if (!fileIds.length) return null;
+    if (fileIds.length > 1) {
+      this.logger.warn({ fileIds }, 'mais de um anexo; só o primeiro segue ao motor');
     }
-
-    switch (media?.kind) {
-      case 'image':
-        return { ...base, image: media.url, ...(text ? { prompt: text } : {}) };
-      case 'audio':
-        if (text)
-          this.logger.warn('texto junto com áudio não vai ao GPTMaker (variante sem prompt)');
-        return { ...base, audio: media.url };
-      case 'video':
-        return { ...base, video: media.url, ...(text ? { prompt: text } : {}) };
-      case 'document':
-        return { ...base, document: media.url, ...(text ? { prompt: text } : {}) };
-      default:
-        return text ? { ...base, prompt: text } : null;
-    }
+    const media = await this.media.resolve({
+      installationId: target.installationId,
+      botId: message.botId,
+      fileId: fileIds[0]!,
+    });
+    return media ? { kind: media.kind, url: media.url, fileName: media.fileName } : null;
   }
 
-  private async cachedReply(message: InboundMessage): Promise<GptMakerConversationResponse | null> {
+  private async cachedReply(message: InboundMessage): Promise<EngineReply | null> {
     try {
       const raw = await this.redis.get(replyCacheKey(message));
-      return raw ? (JSON.parse(raw) as GptMakerConversationResponse) : null;
+      return raw ? (JSON.parse(raw) as EngineReply) : null;
     } catch (error) {
       this.logger.warn({ err: error }, 'resposta guardada indisponível no Redis');
       return null;

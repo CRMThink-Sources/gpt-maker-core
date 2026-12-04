@@ -1,7 +1,8 @@
+import { hasGptmakerId } from '../../shared/http/agent-mirror';
 import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { and, asc, eq, gt, notInArray } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, notInArray } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
@@ -82,7 +83,11 @@ export class AgentWebhooksSync implements OnApplicationBootstrap {
   /** Agentes que existem no GPTMaker (não removidos nem `OUT_OF_SYNC`), em lotes por `id`. */
   async reconcile(): Promise<{ checked: number; updated: number; failed: number }> {
     const cursor = await this.redis.get(CURSOR_KEY);
-    const live = notInArray(agent.status, ['DELETED', 'OUT_OF_SYNC']);
+    // Agente de motor interno não tem webhooks no GPTMaker.
+    const live = and(
+      notInArray(agent.status, ['DELETED', 'OUT_OF_SYNC']),
+      isNotNull(agent.gptmakerAgentId),
+    );
     const rows = await this.db
       .select({
         id: agent.id,
@@ -100,7 +105,7 @@ export class AgentWebhooksSync implements OnApplicationBootstrap {
     const base = this.env.API_PUBLIC_URL;
     let updated = 0;
     let failed = 0;
-    for (const row of rows) {
+    for (const row of rows.filter(hasGptmakerId)) {
       try {
         const current = await this.gptmaker.getWebhooks(row.gptmakerAgentId);
         if (webhooksMatch(current, base, row.webhookTokenHash)) continue;

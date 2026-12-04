@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { type AdminTenantDetail, type AdminTenantRow, toLocale } from '@gptmaker/contracts';
 import { and, desc, eq, gte, ilike, ne, or, sql } from 'drizzle-orm';
+import { engineOf } from '../models';
 import { DB, type Database } from '../../shared/database/database.module';
 import {
   agent,
@@ -127,6 +128,7 @@ export class TenantsAdminService {
           status: agent.status,
           inactiveReason: agent.inactiveReason,
           model: aiModel.displayName,
+          provider: aiModel.provider,
         })
         .from(agent)
         .leftJoin(aiModel, eq(aiModel.id, agent.modelId))
@@ -175,7 +177,10 @@ export class TenantsAdminService {
         : null,
       trialEndsAt: balance?.trialEndsAt?.toISOString() ?? null,
       expiresAt: balance?.expiresAt?.toISOString() ?? null,
-      agentList: agents,
+      agentList: agents.map(({ provider, ...rest }) => ({
+        ...rest,
+        engine: provider ? engineOf({ provider }) : ('gptmaker' as const),
+      })),
       entries: entries.map((e) => ({
         id: e.id,
         createdAt: e.createdAt.toISOString(),

@@ -73,7 +73,7 @@ O motor interno MUST responder usando o comportamento configurado no agente (nom
 - **THEN** o áudio é ignorado, nada é respondido nem debitado, e o fato é registrado sem o conteúdo
 
 ### Requirement: Configurações do agente no motor interno
-O motor interno MUST cumprir as configurações do agente que o GPTMaker cumpre hoje, exceto `enabledReminder` e `messageGroupingTime`, que MUST ser informadas na tela do agente como não suportadas neste motor. Isso inclui dividir a resposta em mensagens (`splitMessages`), emojis (`enabledEmoji`), limitar assuntos (`limitSubjects`), assinar mensagens (`signMessages`), fuso (`timezone`), transferência para humano (`enabledHumanTransfer`), limite diário de mensagens (`maxDailyMessages`) e o comportamento sem conhecimento (`onLackKnowLedge`).
+O motor interno MUST cumprir as configurações do agente que o GPTMaker cumpre hoje, exceto `enabledReminder` e `messageGroupingTime`, que MUST ser informadas na tela do agente como não suportadas neste motor. Neste corte, `splitMessages` é cumprido pedindo ao modelo mensagens curtas em parágrafos (o canal publica uma mensagem por resposta), e `enabledHumanTransfer` (ferramenta de transferência) e `onLackKnowLedge` (base de conhecimento) passam a ter efeito nas changes `motor-intencoes-crm` e `motor-conhecimento`; ficam aceitos e guardados desde já. Isso inclui dividir a resposta em mensagens (`splitMessages`), emojis (`enabledEmoji`), limitar assuntos (`limitSubjects`), assinar mensagens (`signMessages`), fuso (`timezone`), transferência para humano (`enabledHumanTransfer`), limite diário de mensagens (`maxDailyMessages`) e o comportamento sem conhecimento (`onLackKnowLedge`).
 
 #### Scenario: Configuração cumprida
 - **WHEN** um agente de motor interno tem a assinatura de mensagens ligada
@@ -123,6 +123,22 @@ O sistema MUST limitar, por agente e por tenant, os tokens por resposta, o núme
 #### Scenario: Limite diário atingido sem transferência
 - **WHEN** o agente atinge o limite diário e a transferência está desligada
 - **THEN** o cliente recebe a mensagem neutra uma vez e as mensagens seguintes do período não são respondidas
+
+#### Scenario: Limite próprio do agente
+- **WHEN** o agente atinge o `maxDailyMessages` que o cliente configurou
+- **THEN** a ação escolhida vale: pausa de 30 s a 1 h e parar no dia deixam o agente em silêncio sem aviso, e transferir (padrão) envia o aviso neutro uma vez e passa o diálogo a um humano
+
+#### Scenario: Retentativa não gasta o limite
+- **WHEN** a mesma mensagem é reprocessada por falha do provedor
+- **THEN** ela conta uma única vez no limite diário, e a retentativa da mensagem que recebeu o aviso o entrega de novo
+
+#### Scenario: Aviso de limite não é debitado
+- **WHEN** o aviso de limite diário é entregue ao cliente
+- **THEN** ele não é tratado como resposta do modelo: não gera débito nem registro de uso
+
+#### Scenario: Ciclos de ferramenta esgotados
+- **WHEN** o modelo continua pedindo ferramentas além do máximo de ciclos configurado
+- **THEN** a resposta falha com erro permanente, nada é gravado no histórico nem debitado
 
 #### Scenario: Outros agentes seguem
 - **WHEN** um agente atinge seu limite

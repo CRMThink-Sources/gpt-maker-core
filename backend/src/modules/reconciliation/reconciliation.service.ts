@@ -1,3 +1,4 @@
+import { hasGptmakerId } from '../../shared/http/agent-mirror';
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { and, eq, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
@@ -151,20 +152,23 @@ export class ReconciliationService {
     if (days.length === 0) return [];
     // Removido até um dia antes do primeiro dia ainda pode ter consumo nele.
     const since = new Date(`${days[0]}T00:00:00Z`);
-    const rows = await this.db
-      .select({
-        id: agent.id,
-        tenantId: agent.tenantId,
-        gptmakerAgentId: agent.gptmakerAgentId,
-        deletedAt: agent.deletedAt,
-      })
-      .from(agent)
-      .where(
-        and(
-          ne(agent.status, 'OUT_OF_SYNC'),
-          or(isNull(agent.deletedAt), gte(agent.deletedAt, since)),
-        ),
-      );
+    // Agente de motor interno não consome no GPTMaker: fora da conciliação com ele.
+    const rows = (
+      await this.db
+        .select({
+          id: agent.id,
+          tenantId: agent.tenantId,
+          gptmakerAgentId: agent.gptmakerAgentId,
+          deletedAt: agent.deletedAt,
+        })
+        .from(agent)
+        .where(
+          and(
+            ne(agent.status, 'OUT_OF_SYNC'),
+            or(isNull(agent.deletedAt), gte(agent.deletedAt, since)),
+          ),
+        )
+    ).filter(hasGptmakerId);
     const outcomes: ReconciliationOutcome[] = [];
     for (const day of days) {
       for (const row of rows) {
@@ -247,15 +251,17 @@ export class ReconciliationService {
     const pending = await this.redis.smembers(PENDING_KEY);
     if (pending.length === 0) return [];
     const ids = [...new Set(pending.map((entry) => entry.split('|')[0]!))];
-    const rows = await this.db
-      .select({
-        id: agent.id,
-        tenantId: agent.tenantId,
-        gptmakerAgentId: agent.gptmakerAgentId,
-        deletedAt: agent.deletedAt,
-      })
-      .from(agent)
-      .where(inArray(agent.id, ids));
+    const rows = (
+      await this.db
+        .select({
+          id: agent.id,
+          tenantId: agent.tenantId,
+          gptmakerAgentId: agent.gptmakerAgentId,
+          deletedAt: agent.deletedAt,
+        })
+        .from(agent)
+        .where(inArray(agent.id, ids))
+    ).filter(hasGptmakerId);
     const outcomes: ReconciliationOutcome[] = [];
     for (const entry of pending) {
       const [agentId, day] = entry.split('|') as [string, string];

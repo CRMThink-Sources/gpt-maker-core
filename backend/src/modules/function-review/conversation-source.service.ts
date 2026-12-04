@@ -1,3 +1,4 @@
+import { type WithGptmakerId, hasGptmakerId } from '../../shared/http/agent-mirror';
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   CONVERSATION_MAX_MESSAGES,
@@ -64,9 +65,10 @@ export class ConversationSourceService {
     cursor: number,
   ): Promise<ConversationList> {
     const agent = await this.agents.getById(tenantId, agentId);
-    return source === 'TEST'
-      ? this.listTests(agent, cursor)
-      : this.listReal(scopeOf(agent), cursor);
+    if (source === 'TEST') return this.listTests(agent, cursor);
+    // Conversas reais vêm dos chats do GPTMaker; agente de motor interno não tem (ainda).
+    if (!hasGptmakerId(agent)) return { conversations: [], nextCursor: null };
+    return this.listReal(scopeOf(agent), cursor);
   }
 
   /**
@@ -80,9 +82,9 @@ export class ConversationSourceService {
     conversationId: string,
   ): Promise<ConversationMessages> {
     const agent = await this.agents.getById(tenantId, agentId);
-    return source === 'TEST'
-      ? this.testMessages(agent, conversationId)
-      : this.realMessages(scopeOf(agent), conversationId);
+    if (source === 'TEST') return this.testMessages(agent, conversationId);
+    if (!hasGptmakerId(agent)) throw notFound();
+    return this.realMessages(scopeOf(agent), conversationId);
   }
 
   // Teste -----------------------------------------------------------------------------------
@@ -282,7 +284,7 @@ type ScopeWithAgent = ChatScope;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function scopeOf(agent: Agent): ScopeWithAgent {
+function scopeOf(agent: WithGptmakerId<Agent>): ScopeWithAgent {
   return { gptmakerAgentId: agent.gptmakerAgentId, tenantId: agent.tenantId };
 }
 

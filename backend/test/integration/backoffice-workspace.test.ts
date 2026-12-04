@@ -130,7 +130,7 @@ describe('backoffice: workspace GPTMaker', () => {
       .returning();
     await db.insert(workspaceSyncFinding).values({
       kind: 'MISSING',
-      gptmakerAgentId: lost!.gptmakerAgentId,
+      gptmakerAgentId: lost!.gptmakerAgentId!,
       agentId: lost!.id,
     });
     await db.insert(workspaceSyncFinding).values({

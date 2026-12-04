@@ -4,6 +4,37 @@ import { businessHoursSchema, outOfHoursMessageSchema, type BusinessHours } from
 export const agentTypeSchema = z.enum(['SUPPORT', 'SALE', 'PERSONAL']);
 export const communicationTypeSchema = z.enum(['FORMAL', 'NORMAL', 'RELAXED']);
 export const agentStatusSchema = z.enum(['ACTIVE', 'INACTIVE', 'OUT_OF_SYNC']);
+/** Motor que responde o agente: definido pelo provedor do modelo (spec internal-engine). */
+export const engineKindSchema = z.enum(['gptmaker', 'internal']);
+export type EngineKind = z.infer<typeof engineKindSchema>;
+
+/** Recursos que o motor interno ainda não cobre; a tela avisa e desabilita (spec internal-engine). */
+export const unsupportedFeatureSchema = z.enum([
+  'client_mcp',
+  'calendar',
+  'triggers',
+  'video_training',
+  'audio_input',
+  'reminder',
+  'message_grouping',
+]);
+export type UnsupportedFeature = z.infer<typeof unsupportedFeatureSchema>;
+
+/** O que o motor interno ainda não cobre neste corte (spec internal-engine); o GPTMaker cobre tudo. */
+export const UNSUPPORTED_ON_INTERNAL_ENGINE: readonly UnsupportedFeature[] = [
+  'client_mcp',
+  'calendar',
+  'triggers',
+  'video_training',
+  'audio_input',
+  'reminder',
+  'message_grouping',
+];
+
+/** Recursos sem suporte no motor do agente. */
+export function unsupportedFeaturesOf(engine: EngineKind): UnsupportedFeature[] {
+  return engine === 'internal' ? [...UNSUPPORTED_ON_INTERNAL_ENGINE] : [];
+}
 
 const optionalText = (max: number) => z.string().trim().max(max).optional();
 const requiredText = (max: number) => z.string().trim().min(1).max(max);
@@ -119,12 +150,20 @@ export const updateAgentSchema = z
     outOfHoursMessage: outOfHoursMessageSchema.nullable(),
     /** Fora do horário, transfere o diálogo ao operador livre (spec agent-business-hours). */
     outOfHoursTransfer: z.boolean(),
+    /**
+     * Confirmação do aviso de que a conversa recomeça sem contexto ao trocar entre o motor do
+     * GPTMaker e o interno; obrigatória nessa troca (spec internal-engine).
+     */
+    confirmEngineSwitch: z.boolean(),
   })
   .partial()
   .strict()
-  .refine((input) => Object.values(input).some((value) => value !== undefined), {
-    message: 'informe ao menos um campo',
-  });
+  .refine(
+    // A confirmação sozinha não altera nada: precisa vir com a troca de modelo.
+    ({ confirmEngineSwitch: _confirm, ...input }) =>
+      Object.values(input).some((value) => value !== undefined),
+    { message: 'informe ao menos um campo' },
+  );
 export type UpdateAgentInput = z.input<typeof updateAgentSchema>;
 
 /** Modelo que o tenant pode escolher para o agente (`GET /app/models`). */
@@ -135,6 +174,8 @@ export interface AvailableModel {
   description: string | null;
   creditsPerResponse: number;
   isDefault: boolean;
+  /** Motor que responde com este modelo; a tela avisa na troca entre motores. */
+  engine: EngineKind;
 }
 
 /** Agente como o frontend o vê: nome sem o prefixo do tenant e sem ids do GPTMaker. */
@@ -149,6 +190,10 @@ export interface AgentView {
   jobSite: string | null;
   jobDescription: string | null;
   model: { id: string; code: string; displayName: string; creditsPerResponse: number };
+  /** Motor que responde o agente, derivado do provedor do modelo. */
+  engine: EngineKind;
+  /** Recursos que não funcionam no motor do agente (vazio no GPTMaker). */
+  unsupported: UnsupportedFeature[];
   settings: AgentSettings;
   businessHours: BusinessHours | null;
   outOfHoursMessage: string | null;

@@ -1,3 +1,4 @@
+import { hasGptmakerId } from '../../shared/http/agent-mirror';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
@@ -96,10 +97,13 @@ export class TrainingSyncService {
 
   /** Agentes ativos e inativos; removidos e fora de sincronia não têm treinamentos no GPTMaker. */
   async syncAll(now = new Date()): Promise<TrainingSyncSummary> {
-    const agents = await this.db
-      .select({ id: agent.id, tenantId: agent.tenantId, gptmakerAgentId: agent.gptmakerAgentId })
-      .from(agent)
-      .where(inArray(agent.status, ['ACTIVE', 'INACTIVE']));
+    // Agente de motor interno não tem espelho no GPTMaker: nada a sincronizar.
+    const agents = (
+      await this.db
+        .select({ id: agent.id, tenantId: agent.tenantId, gptmakerAgentId: agent.gptmakerAgentId })
+        .from(agent)
+        .where(inArray(agent.status, ['ACTIVE', 'INACTIVE']))
+    ).filter(hasGptmakerId);
     const summary = emptySummary();
     for (const row of agents) {
       summary.agents++;

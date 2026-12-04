@@ -1,15 +1,19 @@
-import { isWithinBusinessHours } from '@gptmaker/contracts';
+import { type EngineKind, isWithinBusinessHours } from '@gptmaker/contracts';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
 import { agent, aiModel, tenant } from '../../shared/database/schema/index';
 import { BalanceReader } from '../billing';
+import { engineOf } from '../models';
 import { HumanAttendance } from './human-attendance';
 import type { InboundMessage } from './inbound-message';
 
 /** Para onde a mensagem liberada vai: agente no GPTMaker, portal do tenant e modelo (débito). */
 export interface ForwardTarget {
-  gptmakerAgentId: string;
+  /** Motor que responde, pelo provedor do modelo do agente no momento do gate (design D2). */
+  engine: EngineKind;
+  /** `null` em agente de motor interno, que não tem espelho no GPTMaker. */
+  gptmakerAgentId: string | null;
   installationId: number;
   /** Código do modelo do agente no momento do processamento (design D8: débito por modelo). */
   modelCode: string;
@@ -53,6 +57,7 @@ export class InboundGate {
         tenantStatus: tenant.status,
         installationId: tenant.installationId,
         modelCode: aiModel.code,
+        modelProvider: aiModel.provider,
         businessHours: agent.businessHours,
         outOfHoursMessage: agent.outOfHoursMessage,
         outOfHoursTransfer: agent.outOfHoursTransfer,
@@ -86,6 +91,7 @@ export class InboundGate {
     return {
       kind: 'forward',
       target: {
+        engine: engineOf({ provider: row.modelProvider }),
         gptmakerAgentId: row.gptmakerAgentId,
         installationId: Number(row.installationId),
         modelCode: row.modelCode,

@@ -4,9 +4,15 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { desc, eq, sql } from 'drizzle-orm';
 import { newTraceId, runWithContext } from '../../shared/context/request-context';
 import { DB, type Database } from '../../shared/database/database.module';
-import { aiModel } from '../../shared/database/schema/index';
+import { aiModel, aiPricingSetting, engineUsage } from '../../shared/database/schema/index';
 import { QUEUES } from '../../shared/messaging/topology';
 import { CreditAlerts } from './credit-alerts';
+import {
+  engineMarginLossTotal,
+  estimateCostUsd,
+  marginOf,
+  type EngineUsageEvent,
+} from './engine-usage';
 import { LedgerService, type OperationResult } from './ledger.service';
 
 /** Pausa antes de devolver à fila um evento que falhou (banco fora), para não girar em falso. */
@@ -28,6 +34,11 @@ export interface UsageResponseEvent {
   respondedAt: string;
   /** `test`: resposta de conversa de teste do app (spec agent-test-chat); padrão `channel`. */
   source?: 'channel' | 'test';
+  /**
+   * Tokens medidos pelo motor interno (o GPTMaker não informa). Só vira linha em `engine_usage`;
+   * o débito continua sendo o custo fixo por resposta do modelo, sem depender disto.
+   */
+  usage?: EngineUsageEvent;
 }
 
 export type UsageDebitOutcome = 'debited' | 'duplicate' | 'unknown-model';
@@ -68,13 +79,33 @@ export class UsageDebitConsumer {
   }
 
   async debit(event: UsageResponseEvent): Promise<UsageDebitOutcome> {
+    const { outcome, cost } = await this.applyDebit(event);
+    // Também na reentrega: se a gravação do uso falhou depois do débito, a nova tentativa a refaz.
+    if (outcome !== 'unknown-model' && event.usage && cost !== null) {
+      // Telemetria: o débito já está feito. Erro aqui (ex.: agente removido) não pode reenfileirar
+      // a mensagem para sempre nem atrasar a fila de uso; vira alerta.
+      try {
+        await this.recordUsage(event, event.usage, cost);
+      } catch (error) {
+        this.logger.error(
+          { alert: true, messageId: event.messageId, err: error },
+          'uso do motor interno não gravado; débito mantido',
+        );
+      }
+    }
+    return outcome;
+  }
+
+  private async applyDebit(
+    event: UsageResponseEvent,
+  ): Promise<{ outcome: UsageDebitOutcome; cost: number | null }> {
     const cost = await this.currentCost(event.modelCode);
     if (cost === null) {
       this.logger.error(
         { alert: true, messageId: event.messageId, modelCode: event.modelCode },
         'modelo da resposta fora do catálogo; sem débito (a reconciliação corrige)',
       );
-      return 'unknown-model';
+      return { outcome: 'unknown-model', cost: null };
     }
     const result: OperationResult = await this.ledger.debit({
       tenantId: event.tenantId,
@@ -87,14 +118,78 @@ export class UsageDebitConsumer {
       refId: event.messageId,
       createdBy: 'system:usage',
     });
-    if (!result.applied) return 'duplicate';
+    if (!result.applied) return { outcome: 'duplicate', cost };
     this.logger.log(
       { messageId: event.messageId, cost, balance: result.balance.total },
       'resposta debitada',
     );
     // 80% e saldo zerado: uma vez por ciclo (11.5).
     await this.alerts.afterDebit(event.tenantId, result.balance);
-    return 'debited';
+    return { outcome: 'debited', cost };
+  }
+
+  /**
+   * Uma linha por mensagem em `engine_usage` (chave única ⇒ idempotente) e, só na primeira
+   * gravação, a métrica de margem: custo estimado em reais acima do valor dos créditos debitados.
+   */
+  private async recordUsage(
+    event: UsageResponseEvent,
+    usage: EngineUsageEvent,
+    creditsDebited: number,
+  ): Promise<void> {
+    const [model] = await this.db
+      .select({
+        id: aiModel.id,
+        pricePromptUsd: aiModel.pricePromptUsd,
+        priceCompletionUsd: aiModel.priceCompletionUsd,
+      })
+      .from(aiModel)
+      .where(eq(aiModel.code, event.modelCode))
+      .orderBy(sql`${aiModel.deletedAt} is not null`, desc(aiModel.deletedAt))
+      .limit(1);
+    if (!model) return;
+    const estimated = estimateCostUsd(usage, {
+      pricePromptUsd: model.pricePromptUsd === null ? null : Number(model.pricePromptUsd),
+      priceCompletionUsd:
+        model.priceCompletionUsd === null ? null : Number(model.priceCompletionUsd),
+    });
+    const inserted = await this.db
+      .insert(engineUsage)
+      .values({
+        tenantId: event.tenantId,
+        agentId: event.agentId,
+        modelId: model.id,
+        messageId: event.messageId,
+        source: event.source ?? 'channel',
+        promptTokens: usage.promptTokens,
+        completionTokens: usage.completionTokens,
+        estimatedCostUsd: estimated.toFixed(12),
+        reportedCostUsd: usage.reportedCostUsd == null ? null : usage.reportedCostUsd.toFixed(12),
+      })
+      .onConflictDoNothing({ target: engineUsage.messageId })
+      .returning({ id: engineUsage.id });
+    if (inserted.length === 0) return;
+
+    const [pricing] = await this.db.select().from(aiPricingSetting).limit(1);
+    if (!pricing) return;
+    const margin = marginOf({
+      estimatedCostUsd: estimated,
+      usdBrl: Number(pricing.usdBrl),
+      creditsDebited,
+      creditValueBrl: Number(pricing.creditValueBrl),
+    });
+    if (margin.loss) {
+      engineMarginLossTotal.inc({ model: event.modelCode });
+      this.logger.warn(
+        {
+          alert: true,
+          messageId: event.messageId,
+          modelCode: event.modelCode,
+          marginBrl: margin.marginBrl,
+        },
+        'resposta do motor interno com custo acima dos créditos debitados',
+      );
+    }
   }
 
   /** Custo do modelo agora: o não removido com o código; senão o removido mais recente. */

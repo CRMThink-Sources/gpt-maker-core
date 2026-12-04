@@ -427,7 +427,7 @@ export class ModelCatalogService {
     for (const row of rows) {
       try {
         // Agente fora de sincronia não existe no GPTMaker: só o registro local muda.
-        if (row.status !== 'OUT_OF_SYNC') {
+        if (row.status !== 'OUT_OF_SYNC' && row.gptmakerAgentId) {
           // Semântica do PUT (merge ou substituição) não documentada: envia as settings locais junto.
           await this.gptmaker.updateAgentSettings(row.gptmakerAgentId, {
             ...row.settings,

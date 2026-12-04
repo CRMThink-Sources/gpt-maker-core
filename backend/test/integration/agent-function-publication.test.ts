@@ -648,7 +648,7 @@ describe('publicação da função do agente', () => {
       const owner2 = {
         id: view.id,
         tenantId: owner.tenantId,
-        gptmakerAgentId: row!.gptmakerAgentId,
+        gptmakerAgentId: row!.gptmakerAgentId!,
       };
       // A ausência só é confirmada na segunda passada.
       await trainingSync.syncAgent(owner2);

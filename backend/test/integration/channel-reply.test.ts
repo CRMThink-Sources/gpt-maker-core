@@ -46,7 +46,12 @@ describe('publicação da resposta no Bitrix', () => {
     },
   } as unknown as AmqpConnection;
 
-  const target = { gptmakerAgentId: 'gm-1', installationId: 77, modelCode: 'GPT_5_MINI' };
+  const target = {
+    engine: 'gptmaker' as const,
+    gptmakerAgentId: 'gm-1',
+    installationId: 77,
+    modelCode: 'GPT_5_MINI',
+  };
 
   const message = (): InboundMessage => ({
     tenantId,
@@ -235,6 +240,28 @@ describe('publicação da resposta no Bitrix', () => {
       publisher.publish(message(), target, { message: '', images: [] }, 0),
     ).resolves.toBe('empty');
     expect(await sends()).toEqual([]);
+    expect(events).toEqual([]);
+  });
+
+  it('resposta do motor interno leva os tokens medidos no evento de uso', async () => {
+    await stubSend();
+    await publisher.publish(
+      message(),
+      target,
+      { message: 'Oi', usage: { promptTokens: 40, completionTokens: 9, reportedCostUsd: 0.001 } },
+      0,
+    );
+    expect(events[0]!.body).toMatchObject({
+      usage: { engine: 'internal', promptTokens: 40, completionTokens: 9, reportedCostUsd: 0.001 },
+    });
+  });
+
+  it('aviso do sistema (billable false) sai no Bitrix mas não gera evento de uso', async () => {
+    await stubSend();
+    await expect(
+      publisher.publish(message(), target, { message: 'Limite atingido', billable: false }, 0),
+    ).resolves.toBe('sent');
+    expect(await sends()).toHaveLength(1);
     expect(events).toEqual([]);
   });
 

@@ -1,3 +1,6 @@
+import { ConversationEngines } from '../../src/modules/engine';
+import { GptMakerEngine } from '../../src/modules/engine/gptmaker.engine';
+import { InternalEngine } from '../../src/modules/engine/internal.engine';
 import { randomUUID } from 'node:crypto';
 import { RedisContainer, StartedRedisContainer } from '@testcontainers/redis';
 import Redis from 'ioredis';
@@ -28,7 +31,12 @@ describe('encaminhamento ao GPTMaker', () => {
   let media: ChatMedia;
   let service: ConversationService;
 
-  const target = { gptmakerAgentId: AGENT, installationId: 77, modelCode: 'GPT_5_MINI' };
+  const target = {
+    engine: 'gptmaker' as const,
+    gptmakerAgentId: AGENT,
+    installationId: 77,
+    modelCode: 'GPT_5_MINI',
+  };
 
   const message = (overrides: Partial<InboundMessage> = {}): InboundMessage => ({
     tenantId: randomUUID(),
@@ -126,7 +134,15 @@ describe('encaminhamento ao GPTMaker', () => {
       { timeoutMs: 5000, maxAttempts: 1, acquire: async () => {} },
     );
     media = new ChatMedia(bitrix);
-    service = new ConversationService(gptmaker, media, redis);
+    service = new ConversationService(
+      new ConversationEngines(new GptMakerEngine(gptmaker), {
+        reply: async () => {
+          throw new Error('motor interno não usado neste teste');
+        },
+      } as unknown as InternalEngine),
+      media,
+      redis,
+    );
   }, 180_000);
 
   beforeEach(async () => {

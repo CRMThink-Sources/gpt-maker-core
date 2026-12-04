@@ -1,3 +1,4 @@
+import { hasGptmakerId } from '../shared/http/agent-mirror';
 import 'reflect-metadata';
 import { parseArgs } from 'node:util';
 import { inArray } from 'drizzle-orm';
@@ -47,10 +48,12 @@ async function main(): Promise<void> {
   const counts = { renamed: 0, pending: 0, ok: 0, manual: 0, failed: 0 };
   try {
     const db = drizzle(pool, { schema });
-    const agents = await db
-      .select()
-      .from(schema.agent)
-      .where(inArray(schema.agent.status, ['ACTIVE', 'INACTIVE']));
+    const agents = (
+      await db
+        .select()
+        .from(schema.agent)
+        .where(inArray(schema.agent.status, ['ACTIVE', 'INACTIVE']))
+    ).filter(hasGptmakerId);
 
     for (const row of agents) {
       const label = `${row.name} (${row.gptmakerAgentId})`;

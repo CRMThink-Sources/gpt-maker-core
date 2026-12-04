@@ -1,3 +1,8 @@
+import {
+  type WithGptmakerId,
+  hasGptmakerId,
+  requireGptmakerId,
+} from '../../shared/http/agent-mirror';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { HttpStatus, Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
@@ -205,7 +210,11 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
     const owner = await this.agents.getById(tenantId, agentId);
     let rows = await this.rowsOf(owner);
     // Criada sem id (listagem do GPTMaker falhou na hora): tenta localizar agora.
-    if (rows.some((row) => row.gptmakerIntentionId === null) && owner.status !== 'OUT_OF_SYNC') {
+    if (
+      rows.some((row) => row.gptmakerIntentionId === null) &&
+      owner.status !== 'OUT_OF_SYNC' &&
+      hasGptmakerId(owner)
+    ) {
       try {
         await this.withAgentLock(owner.id, () => this.resolvePending(owner));
         rows = await this.rowsOf(owner);
@@ -320,7 +329,7 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
     id: string,
     access: ManagedAccess = {},
   ): Promise<void> {
-    const owner = await this.agents.getById(tenantId, agentId);
+    const owner = requireGptmakerId(await this.agents.getById(tenantId, agentId));
     await this.withAgentLock(owner.id, async () => {
       const current = await this.rowOf(owner, id);
       assertAccess(current, access);
@@ -472,7 +481,7 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
     }
   }
 
-  private async editableAgent(tenantId: string, agentId: string): Promise<Agent> {
+  private async editableAgent(tenantId: string, agentId: string): Promise<WithGptmakerId<Agent>> {
     const owner = await this.agents.getById(tenantId, agentId);
     if (owner.status === 'OUT_OF_SYNC') {
       throw new DomainError(
@@ -481,7 +490,8 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
         HttpStatus.CONFLICT,
       );
     }
-    return owner;
+    // Intenções do motor interno: change `motor-intencoes-crm`.
+    return requireGptmakerId(owner);
   }
 
   /** Ids do GPTMaker já ligados a intenções locais do agente (inclusive removidas). */
@@ -495,7 +505,7 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
     return new Set(rows.map((row) => row.id!));
   }
 
-  private remoteIntentions(owner: Agent): Promise<GptMakerIntention[]> {
+  private remoteIntentions(owner: WithGptmakerId<Agent>): Promise<GptMakerIntention[]> {
     return collectAllPages(
       (page, pageSize) => this.gptmaker.listIntentions(owner.gptmakerAgentId, { page, pageSize }),
       PAGE_SIZE,
@@ -505,7 +515,7 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
 
   /** Intenção do GPTMaker ainda sem dono local com esse nome. */
   private async findCreated(
-    owner: Agent,
+    owner: WithGptmakerId<Agent>,
     name: string,
     known: Set<string>,
   ): Promise<string | null> {
@@ -515,7 +525,7 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
     );
   }
 
-  private async resolvePending(owner: Agent): Promise<void> {
+  private async resolvePending(owner: WithGptmakerId<Agent>): Promise<void> {
     const pending = (await this.rowsOf(owner)).filter((row) => row.gptmakerIntentionId === null);
     if (!pending.length) return;
     const known = await this.knownIds(owner);
@@ -533,7 +543,7 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
     }
   }
 
-  private async remoteIdOf(owner: Agent, row: Intention): Promise<string> {
+  private async remoteIdOf(owner: WithGptmakerId<Agent>, row: Intention): Promise<string> {
     if (row.gptmakerIntentionId) return row.gptmakerIntentionId;
     const found = await this.callGptMaker(async () =>
       this.findCreated(owner, row.name, await this.knownIds(owner)),

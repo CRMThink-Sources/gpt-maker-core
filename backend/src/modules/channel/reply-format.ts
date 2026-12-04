@@ -1,4 +1,4 @@
-import type { GptMakerConversationResponse } from '../gptmaker';
+import type { EngineReply } from '../engine';
 
 /** Limite do `message` no `imbot.v2.Chat.Message.send`; acima disso o Bitrix corta sem erro. */
 export const BITRIX_MESSAGE_MAX = 20_000;
@@ -39,12 +39,12 @@ export function fileNameOfUrl(url: string, fallback: string): string {
 }
 
 /**
- * Campos do `imbot.v2.Chat.Message.send` para a resposta do GPTMaker: texto em BB-code e mídia
+ * Campos do `imbot.v2.Chat.Message.send` para a resposta do motor: texto em BB-code e mídia
  * como `attach` pelo link do próprio GPTMaker (imagem ⇒ bloco `IMAGE`; áudio e documento ⇒
  * `FILE`, o Bitrix não tem bloco de áudio). Sem texto nem mídia ⇒ `null`.
  */
 export function replyFields(
-  reply: GptMakerConversationResponse,
+  reply: Pick<EngineReply, 'message' | 'images' | 'audios' | 'documents'>,
 ): { message?: string; attach?: { BLOCKS: AttachBlock[] } } | null {
   const text = reply.message?.trim() ? fitMessage(toBbCode(reply.message.trim())) : undefined;
   const blocks: AttachBlock[] = [

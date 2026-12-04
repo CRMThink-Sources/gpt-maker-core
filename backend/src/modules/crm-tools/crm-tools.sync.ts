@@ -65,7 +65,9 @@ export class CrmToolsSync implements OnApplicationBootstrap {
     let failed = 0;
     for (const { access, gptmakerAgentId } of rows) {
       const token = access.tokenEncrypted;
-      if (!token || !access.gptmakerMcpId || !access.gptmakerIntentionId) continue;
+      if (!token || !access.gptmakerMcpId || !access.gptmakerIntentionId || !gptmakerAgentId) {
+        continue;
+      }
       try {
         if (urlChanged) {
           await this.gptmaker.updateIntention(

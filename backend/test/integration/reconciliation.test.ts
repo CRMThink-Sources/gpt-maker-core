@@ -137,7 +137,7 @@ describe('reconciliação diária', () => {
         webhookTokenHash: randomUUID(),
       })
       .returning();
-    row = { id: a!.id, tenantId, gptmakerAgentId: a!.gptmakerAgentId };
+    row = { id: a!.id, tenantId, gptmakerAgentId: a!.gptmakerAgentId! };
     await ledger.credit({
       tenantId,
       key: `grant:${tenantId}`,

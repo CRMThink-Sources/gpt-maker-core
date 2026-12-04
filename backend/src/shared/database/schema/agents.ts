@@ -35,7 +35,8 @@ export const agent = pgTable(
     tenantId: uuid('tenant_id')
       .notNull()
       .references(() => tenant.id),
-    gptmakerAgentId: text('gptmaker_agent_id').notNull(),
+    /** `null` em agente de motor interno, que não tem espelho no GPTMaker (spec internal-engine). */
+    gptmakerAgentId: text('gptmaker_agent_id'),
     /** Nome do agente, igual ao do GPTMaker (agentes antigos lá podem ter o prefixo `[<tenantCode>]`). */
     name: text('name').notNull(),
     avatarUrl: text('avatar_url'),

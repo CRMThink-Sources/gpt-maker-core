@@ -23,6 +23,7 @@ import type { NoCreditHandler } from '../../src/modules/channel/no-credit.handle
 import type { OutOfHoursHandler } from '../../src/modules/channel/out-of-hours.handler';
 import type { ReplyPublisher } from '../../src/modules/channel/reply-publisher';
 import { GptMakerError } from '../../src/modules/gptmaker/gptmaker.errors';
+import { OpenRouterChatError } from '../../src/modules/models';
 import { configureFieldCipher } from '../../src/shared/crypto/field-cipher';
 import { runMigrations } from '../../src/shared/database/migrate';
 import * as schema from '../../src/shared/database/schema/index';
@@ -65,16 +66,21 @@ describe('gate das mensagens do chatbot', () => {
     return row!;
   }
 
-  async function newAgent(tenantId: string, status: (typeof agent.$inferInsert)['status']) {
+  async function newAgent(
+    tenantId: string,
+    status: (typeof agent.$inferInsert)['status'],
+    options: { modelId?: string; gptmakerAgentId?: string | null } = {},
+  ) {
     const [row] = await db
       .insert(agent)
       .values({
         tenantId,
-        gptmakerAgentId: `gm-${randomUUID()}`,
+        gptmakerAgentId:
+          options.gptmakerAgentId === undefined ? `gm-${randomUUID()}` : options.gptmakerAgentId,
         name: 'Ana',
         type: 'SUPPORT',
         communicationType: 'NORMAL',
-        modelId,
+        modelId: options.modelId ?? modelId,
         webhookTokenHash: randomUUID(),
         status,
       })
@@ -101,10 +107,16 @@ describe('gate das mensagens do chatbot', () => {
       businessHours?: (typeof agent.$inferInsert)['businessHours'];
       outOfHoursMessage?: string;
       outOfHoursTransfer?: boolean;
+      /** Agente de motor interno: modelo OpenRouter e sem espelho no GPTMaker. */
+      internalModelId?: string;
     } = {},
   ) {
     const owner = await newTenant(options.tenantStatus);
-    const bot = await newAgent(owner.id, options.agentStatus ?? 'ACTIVE');
+    const bot = await newAgent(
+      owner.id,
+      options.agentStatus ?? 'ACTIVE',
+      options.internalModelId ? { modelId: options.internalModelId, gptmakerAgentId: null } : {},
+    );
     if (
       options.businessHours !== undefined ||
       options.outOfHoursMessage !== undefined ||
@@ -208,10 +220,56 @@ describe('gate das mensagens do chatbot', () => {
       await expect(gate.check(message)).resolves.toEqual({
         kind: 'forward',
         target: {
+          engine: 'gptmaker',
           gptmakerAgentId: bot.gptmakerAgentId,
           installationId: Number(owner.installationId),
           modelCode: 'GPT_5_MINI',
         },
+      });
+    });
+
+    describe('motor do agente', () => {
+      async function internalModel() {
+        const code = `openai/gate-${randomBytes(3).toString('hex')}`;
+        const [row] = await db
+          .insert(aiModel)
+          .values({
+            code,
+            displayName: 'Interno',
+            creditsPerResponse: 1,
+            provider: 'openrouter',
+            openrouterModelId: code,
+            pricePromptUsd: '0.0000004',
+            priceCompletionUsd: '0.0000016',
+            priceSnapshotAt: new Date(),
+          })
+          .returning();
+        return row!;
+      }
+
+      it('modelo interno ⇒ motor interno, sem id no GPTMaker', async () => {
+        const model = await internalModel();
+        const { owner, message } = await scenario({ internalModelId: model.id });
+        await expect(gate.check(message)).resolves.toEqual({
+          kind: 'forward',
+          target: {
+            engine: 'internal',
+            gptmakerAgentId: null,
+            installationId: Number(owner.installationId),
+            modelCode: model.code,
+          },
+        });
+      });
+
+      it('troca de modelo entre duas mensagens muda o motor da segunda', async () => {
+        const model = await internalModel();
+        const { bot, message } = await scenario();
+        const first = await gate.check(message);
+        expect(first).toMatchObject({ kind: 'forward', target: { engine: 'gptmaker' } });
+
+        await db.update(agent).set({ modelId: model.id }).where(eq(agent.id, bot.id));
+        const second = await gate.check(message);
+        expect(second).toMatchObject({ kind: 'forward', target: { engine: 'internal' } });
       });
     });
 
@@ -543,6 +601,17 @@ describe('gate das mensagens do chatbot', () => {
       expect(await new PendingHandoffs(redis).peek(message.tenantId, message.dialogId)).toBeNull();
     });
 
+    it('limite diário do motor interno com transferência: aviso publicado e diálogo ao humano', async () => {
+      const { message } = await scenario();
+      const withHandoff = {
+        ask: async () => ({ message: 'Limite', handoff: true, billable: false }),
+      } as unknown as ConversationService;
+      handedOff.length = 0;
+      await consumerWith(gate, withHandoff).process(message, 0);
+      expect(published.map((m) => m.messageId)).toContain(message.messageId);
+      expect(handedOff).toEqual([{ dialogId: message.dialogId, userId: undefined }]);
+    });
+
     it('falha no gate vai para a retentativa com a tentativa atual', async () => {
       const { message } = await scenario();
       const failing = { check: async () => Promise.reject(new Error('banco fora')) };
@@ -565,6 +634,33 @@ describe('gate das mensagens do chatbot', () => {
       expect(retried).toEqual([]);
       expect(deadLettered).toMatchObject([{ attempt: 0, error: { kind: 'VALIDATION' } }]);
       expect(failed).toMatchObject([{ message: { messageId: message.messageId }, attempts: 1 }]);
+    });
+
+    it('falha permanente do motor interno vai direto para a DLQ e o diálogo para o operador', async () => {
+      const { message } = await scenario();
+      const rejecting = {
+        ask: async () => {
+          throw new OpenRouterChatError('UNAUTHORIZED', 'chave recusada', 401);
+        },
+      } as unknown as ConversationService;
+      await consumerWith(gate, rejecting).process(message, 0);
+      expect(retried).toEqual([]);
+      expect(deadLettered).toMatchObject([{ attempt: 0, error: { kind: 'UNAUTHORIZED' } }]);
+      expect(failed).toMatchObject([{ message: { messageId: message.messageId }, attempts: 1 }]);
+      expect(published.map((m) => m.messageId)).not.toContain(message.messageId);
+    });
+
+    it('falha transitória do motor interno reenfileira e o diálogo continua com o bot', async () => {
+      const { message } = await scenario();
+      const unavailable = {
+        ask: async () => {
+          throw new OpenRouterChatError('UPSTREAM', 'respondeu 503', 503);
+        },
+      } as unknown as ConversationService;
+      await consumerWith(gate, unavailable).process(message, 1);
+      expect(deadLettered).toEqual([]);
+      expect(retried).toMatchObject([{ attempt: 1, error: { kind: 'UPSTREAM' } }]);
+      expect(failed).toEqual([]);
     });
 
     it('sem conseguir reagendar, devolve à fila', async () => {
