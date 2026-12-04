@@ -30,7 +30,7 @@ import {
   TenantAgentLimitService,
   WEBHOOK_EVENTS,
 } from '../gptmaker';
-import { type AiModel, ModelCatalogService } from '../models';
+import { type AiModel, assertAssignable, isAssignable, ModelCatalogService } from '../models';
 import { OUTBOX_OPERATIONS, PaymentsOutbox } from '../payments';
 import type { TenantStatus } from '../tenancy';
 import { AgentAccessPolicy } from './agent-access.policy';
@@ -100,10 +100,10 @@ export class AgentService {
    */
   async availableModels(tenantId: string): Promise<AvailableModel[]> {
     const [models, planId] = await Promise.all([this.models.list(), this.planOf(tenantId)]);
-    const allowed = planId ? await this.models.listAllowedForPlan(planId) : [];
+    const allowed = planId ? await this.models.listAllowedForPlan(planId, tenantId) : [];
     const byId = new Map<string, AvailableModel>(allowed.map((model) => [model.id, model]));
     const fallback = models.find((model) => model.isDefault && model.active);
-    if (fallback && !byId.has(fallback.id)) {
+    if (fallback && isAssignable(fallback) && !byId.has(fallback.id)) {
       byId.set(fallback.id, {
         id: fallback.id,
         code: fallback.code,
@@ -603,10 +603,12 @@ export class AgentService {
       );
     }
     if (!model?.active) throw modelNotAllowed();
+    // Modelo interno não vai a agente (nem como `prefferModel` no GPTMaker) até o motor existir.
+    assertAssignable(model);
     if (model.isDefault) return model;
 
     const planId = await this.planOf(tenantId);
-    if (!planId || !(await this.models.isAllowedForPlan(planId, model.id))) {
+    if (!planId || !(await this.models.isAllowedForTenant(planId, tenantId, model.id))) {
       throw modelNotAllowed();
     }
     return model;

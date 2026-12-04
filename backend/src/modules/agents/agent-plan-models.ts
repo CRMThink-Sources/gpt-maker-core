@@ -50,7 +50,7 @@ export class AgentPlanModels implements TenantLifecycleListener, OnModuleInit {
       return [];
     }
     const allowed = new Set(
-      (await this.models.listAllowedForPlan(projection.planId)).map((model) => model.id),
+      (await this.models.listAllowedForPlan(projection.planId, tenantId)).map((model) => model.id),
     );
     allowed.add(fallback.id);
 

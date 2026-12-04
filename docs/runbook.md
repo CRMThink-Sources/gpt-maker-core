@@ -503,3 +503,21 @@ group by b.title, n.status;
 - Conclua o deploy de **todas** as instâncias (API e worker) antes do primeiro disparo: um worker antigo não
   prioriza os avisos urgentes sobre as campanhas.
 - Voltar o código é seguro; o valor do enum e a tabela ficam no banco sem efeito.
+
+## 12. Modelos internos (OpenRouter): câmbio e divergência de preço
+
+Backoffice → **Modelos**. Spec: `openrouter-models`. Enquanto o motor próprio não existe, modelo interno só é
+cadastrado e liberado por portal: não é atribuível a agente, não aparece no portal e nunca vai ao GPTMaker.
+
+- **Parâmetros de preço** (botão no topo da tela): valor de 1 crédito (R$), câmbio USD→BRL, margem, tokens médios
+  de entrada/saída. O câmbio é **manual**: confirmar o do dia antes de cadastrar ou reajustar modelos. Mostra autor
+  e data da última alteração; "Ainda no valor de partida" indica que ninguém confirmou. Só `ADMIN` altera. É só
+  sugestão: o custo em créditos gravado é decisão do operador.
+- **Divergência de preço**: a lista compara o preço gravado com o catálogo atual do OpenRouter (cache de 5 min).
+  O valor gravado nunca muda sozinho. Para acertar, usar **Atualizar preço** (mostra gravado × atual e a nova
+  sugestão; o custo em créditos só muda se o operador informar, e isso entra no histórico de custo).
+- **Catálogo indisponível** (`OPENROUTER_CATALOG_UNAVAILABLE`, 503): o OpenRouter não respondeu e não há cópia de
+  até 24 h; o resto da tela segue. Tentar de novo em instantes. Com cópia antiga, a tela avisa que está desatualizada.
+- **Restrição por portal**: botão **Portais**. Com a restrição ligada, só os portais da lista (e cujo plano permite
+  o modelo) o enxergam; desligar preserva a lista. Alterações são auditadas (`model.tenant_access_changed`).
+- Auditoria: `model.created`, `model.price_refreshed`, `pricing_settings.updated`.

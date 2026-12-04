@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Locale } from './locale';
+import type { AiModelProvider, ModelPriceDrift, ModelPriceSnapshot } from './models';
 
 /**
  * Backoffice (spec admin-backoffice, design D17): operadores com senha + TOTP, perfis `ADMIN`
@@ -239,6 +240,16 @@ export interface AdminModelView {
   agentsUsing: number;
   /** Planos que liberam o modelo. */
   plansAllowing: number;
+  provider: AiModelProvider;
+  /** Só para modelo interno (`provider = openrouter`). */
+  openrouterModelId: string | null;
+  restrictToTenants: boolean;
+  /** Portais da lista de liberação (a lista vale só com `restrictToTenants`). */
+  tenantsAllowed: number;
+  /** Foto de preço do cadastro; `null` para modelo do GPTMaker. */
+  priceSnapshot: ModelPriceSnapshot | null;
+  /** Preenchido só quando o preço atual do OpenRouter diverge do gravado. */
+  priceDrift: ModelPriceDrift | null;
   /**
    * Reconciliação dos últimos 30 dias: média real (créditos do GPTMaker ÷ respostas), custo
    * sugerido (média dos últimos 7 dias) e se está defasado (7 dias seguidos fora do custo).

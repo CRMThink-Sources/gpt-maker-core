@@ -2,14 +2,31 @@ import { Inject, Injectable } from '@nestjs/common';
 import type {
   AdminModelCostChange,
   AdminModelView,
+  CreateInternalModelInput,
   CreateModelInput,
+  ModelTenantAccessInput,
+  ModelTenantAccessView,
+  OpenRouterCatalogView,
+  PricingSettingsInput,
+  PricingSettingsView,
+  RefreshModelPriceInput,
   RemoveModelInput,
   UpdateModelInput,
 } from '@gptmaker/contracts';
-import { ne, sql } from 'drizzle-orm';
+import { eq, ne, sql } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
-import { agent, backofficeUser, planAllowedModel } from '../../shared/database/schema/index';
-import { type AiModel, ModelCatalogService } from '../models';
+import {
+  agent,
+  aiModelTenantAccess,
+  backofficeUser,
+  planAllowedModel,
+} from '../../shared/database/schema/index';
+import {
+  type AiModel,
+  InternalModelService,
+  ModelCatalogService,
+  PricingSettingsService,
+} from '../models';
 import { ModelCostInsights } from '../reconciliation';
 import { AuditService } from './audit.service';
 
@@ -19,6 +36,33 @@ const snapshot = (model: AiModel) => ({
   active: model.active,
   isDefault: model.isDefault,
 });
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const pickSettings = (view: PricingSettingsView) => ({
+  creditValueBrl: view.creditValueBrl,
+  usdBrl: view.usdBrl,
+  marginPct: view.marginPct,
+  avgInputTokens: view.avgInputTokens,
+  avgOutputTokens: view.avgOutputTokens,
+});
+
+/** Foto de preço do cadastro; só existe para modelo interno. */
+function toPriceSnapshot(model: AiModel): AdminModelView['priceSnapshot'] {
+  if (
+    model.pricePromptUsd === null ||
+    model.priceCompletionUsd === null ||
+    !model.priceSnapshotAt
+  ) {
+    return null;
+  }
+  return {
+    pricePromptUsd: Number(model.pricePromptUsd),
+    priceCompletionUsd: Number(model.priceCompletionUsd),
+    contextLength: model.contextLength,
+    takenAt: model.priceSnapshotAt.toISOString(),
+  };
+}
 
 /**
  * Catálogo de modelos no backoffice (spec ai-model-catalog e admin-backoffice; tarefas 15.3 e
@@ -30,6 +74,8 @@ const snapshot = (model: AiModel) => ({
 export class ModelsAdminService {
   constructor(
     private readonly catalog: ModelCatalogService,
+    private readonly internal: InternalModelService,
+    private readonly pricing: PricingSettingsService,
     private readonly insights: ModelCostInsights,
     private readonly audit: AuditService,
     @Inject(DB) private readonly db: Database,
@@ -37,7 +83,7 @@ export class ModelsAdminService {
 
   async list(): Promise<AdminModelView[]> {
     const models = await this.catalog.list();
-    const [using, allowing, insights] = await Promise.all([
+    const [using, allowing, tenantAccess, drifts, insights] = await Promise.all([
       this.db
         .select({ modelId: agent.modelId, total: sql<number>`count(*)::int` })
         .from(agent)
@@ -47,6 +93,11 @@ export class ModelsAdminService {
         .select({ modelId: planAllowedModel.modelId, total: sql<number>`count(*)::int` })
         .from(planAllowedModel)
         .groupBy(planAllowedModel.modelId),
+      this.db
+        .select({ modelId: aiModelTenantAccess.modelId, total: sql<number>`count(*)::int` })
+        .from(aiModelTenantAccess)
+        .groupBy(aiModelTenantAccess.modelId),
+      this.internal.priceDrifts(models),
       this.insights.byModel(new Map(models.map((m) => [m.code, m.creditsPerResponse]))),
     ]);
     return models
@@ -60,6 +111,12 @@ export class ModelsAdminService {
         isDefault: model.isDefault,
         agentsUsing: using.find((u) => u.modelId === model.id)?.total ?? 0,
         plansAllowing: allowing.find((a) => a.modelId === model.id)?.total ?? 0,
+        provider: model.provider,
+        openrouterModelId: model.openrouterModelId,
+        restrictToTenants: model.restrictToTenants,
+        tenantsAllowed: tenantAccess.find((t) => t.modelId === model.id)?.total ?? 0,
+        priceSnapshot: toPriceSnapshot(model),
+        priceDrift: drifts.get(model.id) ?? null,
         insight: insights.get(model.code) ?? {
           average: null,
           real: 0,
@@ -98,6 +155,101 @@ export class ModelsAdminService {
       ...snapshot(model),
     });
     return model;
+  }
+
+  /** Catálogo do OpenRouter com preço, sugestão de créditos e se cada modelo já está cadastrado. */
+  openrouterCatalog(): Promise<OpenRouterCatalogView> {
+    return this.internal.catalog();
+  }
+
+  async createInternal(input: CreateInternalModelInput, actor: string): Promise<AiModel> {
+    const model = await this.internal.create(input);
+    await this.record(actor, 'model.created', model.id, null, {
+      code: model.code,
+      provider: model.provider,
+      openrouterModelId: model.openrouterModelId,
+      pricePromptUsd: model.pricePromptUsd,
+      priceCompletionUsd: model.priceCompletionUsd,
+      ...snapshot(model),
+    });
+    return model;
+  }
+
+  /** Atualiza o preço gravado para o atual do catálogo (e, se vier, o custo em créditos). */
+  async refreshPrice(id: string, input: RefreshModelPriceInput, actor: string): Promise<AiModel> {
+    const before = await this.catalog.get(id);
+    const after = await this.internal.refreshPrice(id, input, actor);
+    await this.record(
+      actor,
+      'model.price_refreshed',
+      id,
+      {
+        ...snapshot(before),
+        pricePromptUsd: before.pricePromptUsd,
+        priceCompletionUsd: before.priceCompletionUsd,
+      },
+      {
+        ...snapshot(after),
+        pricePromptUsd: after.pricePromptUsd,
+        priceCompletionUsd: after.priceCompletionUsd,
+      },
+    );
+    return after;
+  }
+
+  tenantAccess(id: string): Promise<ModelTenantAccessView> {
+    return this.internal.getTenantAccess(id);
+  }
+
+  async setTenantAccess(
+    id: string,
+    input: ModelTenantAccessInput,
+    actor: string,
+  ): Promise<ModelTenantAccessView> {
+    const change = await this.internal.setTenantAccess(id, input, actor);
+    await this.record(
+      actor,
+      'model.tenant_access_changed',
+      id,
+      { restrictToTenants: change.restrictionBefore },
+      {
+        restrictToTenants: change.view.restrictToTenants,
+        addedTenantIds: change.added,
+        removedTenantIds: change.removed,
+      },
+    );
+    return change.view;
+  }
+
+  async pricingSettings(): Promise<PricingSettingsView> {
+    return this.withOperatorName(await this.pricing.get());
+  }
+
+  async updatePricingSettings(
+    input: PricingSettingsInput,
+    actor: string,
+  ): Promise<PricingSettingsView> {
+    const before = await this.pricing.get();
+    const after = await this.pricing.update(input, actor);
+    await this.audit.record({
+      actorId: actor,
+      action: 'pricing_settings.updated',
+      entityType: 'ai_pricing_setting',
+      entityId: null,
+      before: pickSettings(before),
+      after: pickSettings(after),
+    });
+    return this.withOperatorName(after);
+  }
+
+  /** A tela mostra o nome do operador, não o id (como no histórico de custo). */
+  private async withOperatorName(view: PricingSettingsView): Promise<PricingSettingsView> {
+    if (!view.updatedBy || !UUID.test(view.updatedBy)) return view;
+    const [operator] = await this.db
+      .select({ name: backofficeUser.name })
+      .from(backofficeUser)
+      .where(eq(backofficeUser.id, view.updatedBy));
+    return { ...view, updatedBy: operator?.name ?? view.updatedBy };
   }
 
   async update(id: string, input: UpdateModelInput, actor: string): Promise<AiModel> {

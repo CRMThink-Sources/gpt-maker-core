@@ -121,6 +121,26 @@ describe('serviço de agentes', () => {
 
   const attempts = () => db.select().from(agentCreationAttempt);
 
+  /** Modelo interno (OpenRouter) liberado no plano do tenant: mesmo assim não pode ir a agente. */
+  async function internalModelOnPlan(tenantId: string) {
+    const openrouterModelId = `openai/interno-${randomBytes(3).toString('hex')}`;
+    const [row] = await db
+      .insert(aiModel)
+      .values({
+        code: openrouterModelId,
+        displayName: 'Interno',
+        creditsPerResponse: 1,
+        provider: 'openrouter',
+        openrouterModelId,
+        pricePromptUsd: '0.0000004',
+        priceCompletionUsd: '0.0000016',
+        priceSnapshotAt: new Date(),
+      })
+      .returning();
+    await allowOnPlan(tenantId, row!.id);
+    return row!;
+  }
+
   async function allowOnPlan(tenantId: string, modelId: string) {
     const planSpaId = `plan-${randomUUID()}`;
     await db
@@ -318,6 +338,13 @@ describe('serviço de agentes', () => {
     it('modelo inexistente: MODEL_NOT_ALLOWED', async () => {
       const error = await errorOf(service.create(owner, form({ modelId: randomUUID() })));
       expect(error).toMatchObject({ code: 'MODEL_NOT_ALLOWED' });
+      await expectNoRemoteCall();
+    });
+
+    it('modelo interno, mesmo liberado no plano: MODEL_NOT_ASSIGNABLE sem criar agente', async () => {
+      const internal = await internalModelOnPlan(owner.tenantId);
+      const error = await errorOf(service.create(owner, form({ modelId: internal.id })));
+      expect(error).toMatchObject({ code: 'MODEL_NOT_ASSIGNABLE' });
       await expectNoRemoteCall();
     });
 
@@ -681,6 +708,20 @@ describe('serviço de agentes', () => {
       const error = await errorOf(service.update(owner, existing.id, { modelId: premiumModel.id }));
       expect(error).toMatchObject({ code: 'MODEL_NOT_ALLOWED' });
       expect(await remoteCalls()).toEqual({ profile: 0, settings: 0 });
+    });
+
+    it('troca para modelo interno: MODEL_NOT_ASSIGNABLE sem chamar o GPTMaker', async () => {
+      await stubEdit();
+      const internal = await internalModelOnPlan(owner.tenantId);
+      const error = await errorOf(service.update(owner, existing.id, { modelId: internal.id }));
+      expect(error).toMatchObject({ code: 'MODEL_NOT_ASSIGNABLE' });
+      expect(await remoteCalls()).toEqual({ profile: 0, settings: 0 });
+    });
+
+    it('modelo interno não aparece entre os modelos disponíveis do portal', async () => {
+      const internal = await internalModelOnPlan(owner.tenantId);
+      const codes = (await service.availableModels(owner.tenantId)).map((m) => m.code);
+      expect(codes).not.toContain(internal.code);
     });
 
     it('manter o modelo atual não passa pela regra do plano', async () => {

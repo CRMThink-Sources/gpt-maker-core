@@ -41,16 +41,17 @@ Cache no Redis, TTL 5 min, com cópia "obsoleta" mais longa (24 h) servida com i
 Função pura `suggestCredits(pricing, settings)` retorna o resultado e os termos da conta. O valor final gravado vem sempre do operador; a função só alimenta a sugestão e a sugestão recalculada do aviso de divergência. O frontend exibe o que o servidor devolve, sem reimplementar a fórmula.
 
 ### D6. Parâmetros de preço
-Singleton `ai_pricing_setting` (linha única, `updated_by`, `updated_at`) com `credit_value_brl`, `usd_brl`, `margin_pct`, `avg_input_tokens`, `avg_output_tokens`. Seed com os padrões (R$ 0,0788; câmbio e margem iniciais definidos pelo operador no primeiro uso, com valores de partida visíveis). Câmbio manual de propósito, sem dependência externa. Alteração gera registro de auditoria do backoffice.
+Singleton `ai_pricing_setting` (linha única, `updated_by`, `updated_at`) com `credit_value_brl`, `usd_brl`, `margin_pct`, `avg_input_tokens`, `avg_output_tokens`. Sem seed na migration: a linha é criada na primeira leitura (`ON CONFLICT DO NOTHING`) com os valores de partida do schema (R$ 0,0788; câmbio 5,5; margem 100%; 3.000/500 tokens), visíveis e editáveis pelo operador. Câmbio manual de propósito, sem dependência externa. Alteração gera registro de auditoria do backoffice.
 
 ### D7. Preço gravado pelo servidor
-No `POST`/`PATCH`, o servidor busca o item no catálogo (cache) e grava preços, contexto e `price_snapshot_at`; o corpo da requisição só carrega `openrouterModelId`, nome e créditos. Reajuste de divergência é um `PATCH` com confirmação explícita ("atualizar preço gravado"), que também registra `ai_model_cost_history` se o custo mudar.
+No `POST /admin/models/internal` o servidor busca o item no catálogo (cache) e grava preço, contexto e `price_snapshot_at`; o corpo só carrega `openrouterModelId`, nome, descrição e créditos (qualquer preço enviado é ignorado). O reajuste de divergência é a ação explícita `POST /admin/models/:id/refresh-price`: relê o catálogo, atualiza a foto de preço e, se o operador informar, o custo em créditos (com `ai_model_cost_history`, sob trava de linha). A lógica fica em `InternalModelService`, que reaproveita o `ai_model` e as regras do `ModelCatalogService`.
 
 ### D8. Divergência calculada na leitura
 `priceDrift` é derivado na listagem comparando preço gravado × cache atual; nada é persistido. Sem cache disponível, não sinaliza.
 
 ### D9. API e contratos
-Rotas sob `@AdminAuth`: `GET /admin/models/openrouter/catalog`, extensão de `POST/PATCH /admin/models`, `GET/PUT /admin/models/:id/tenants`, `GET/PUT /admin/models/pricing-settings`. Rotas literais declaradas antes de `:id`. Schemas zod e tipos em `@gptmaker/contracts` (rebuild obrigatório). Erros via `DomainError`.
+Rotas sob `@AdminAuth` (escrita só `ADMIN`, leitura para qualquer operador): `GET /admin/models/openrouter/catalog`, `POST /admin/models/internal` (cadastro do modelo interno), `POST /admin/models/:id/refresh-price` (reajuste explícito do preço gravado), `GET/PUT /admin/models/:id/tenants`, `GET/PUT /admin/models/pricing-settings`. O `PATCH /admin/models/:id` existente segue editando nome, descrição e custo, inclusive de modelo interno. Rotas literais declaradas antes das `:id`.
+*Decisão de implementação:* o cadastro interno tem rota própria em vez de estender o `POST /admin/models`, para não alterar o contrato do cadastro do GPTMaker que o frontend atual já usa; o reajuste de preço também é uma rota própria (ação explícita) em vez de um `PATCH` com flag. Schemas zod e tipos em `@gptmaker/contracts` (rebuild obrigatório). Erros via `DomainError`.
 
 ### D10. Frontend
 `/admin/models` ganha seletor GPTMaker/Interno, lista pesquisável do catálogo (busca local, o catálogo tem centenas de itens), painel da conta aberta, interruptor de restrição com seletor de tenants, selo "Interno", aviso de divergência e seção de parâmetros de preço. Cliente de API em `lib/`; lógica pura (formatação de preço por milhão, filtro de busca) em `lib/` com teste sem renderizar.
