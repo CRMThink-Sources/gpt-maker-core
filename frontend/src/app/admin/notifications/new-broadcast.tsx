@@ -359,7 +359,7 @@ export function NewBroadcast({ onSent }: { onSent: (message: string) => void }) 
           </span>
         </Field>
         <p className="text-xs text-zinc-500">
-          A mensagem sai com o prefixo “ThinkFlow AI:” e aceita o formato de texto do Bitrix24 (ex.:
+          A mensagem sai exatamente como escrita e aceita o formato de texto do Bitrix24 (ex.:
           [B]negrito[/B]).
         </p>
       </Card>
@@ -651,7 +651,7 @@ export function NewBroadcast({ onSent }: { onSent: (message: string) => void }) 
             <div>
               <p className="mb-1 text-xs font-medium text-zinc-500">Texto em português</p>
               <p className="whitespace-pre-wrap rounded-lg bg-zinc-50 p-3">
-                ThinkFlow AI: {messages['pt-BR'].trim()}
+                {messages['pt-BR'].trim()}
               </p>
             </div>
           </div>

@@ -144,7 +144,7 @@ describe('Nova campanha de notificação', () => {
     fireEvent.click(review());
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/2 portais/)).toBeTruthy();
-    expect(within(dialog).getByText(/ThinkFlow AI: Ative o seu trial\./)).toBeTruthy();
+    expect(within(dialog).getByText(/^Ative o seu trial\.$/)).toBeTruthy();
     expect(sent.some((s) => s.path === '/admin/notifications/broadcasts')).toBe(false);
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Enviar para 2 portais' }));
