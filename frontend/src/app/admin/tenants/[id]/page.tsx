@@ -13,8 +13,8 @@ import { Alert, Badge, buttonClass, Card, Loading, PageHeader, Spinner } from '@
 import { ApiRequestError } from '@/lib/platform-session';
 import { Field, inputClass } from '../../../app/agents/agent-fields';
 import { useAdmin, useOperator } from '../../admin-provider';
-import { AgentEngine } from '../../agent-engine';
 import { credits, dateTime, TenantStatusBadge } from '../shared';
+import { TenantAgentList } from './agent-list';
 import { TenantFailures } from './failures';
 import { SubscriptionSection } from './subscription';
 
@@ -35,12 +35,6 @@ const NOTIFICATION_LABELS: Record<string, string> = {
   PERIOD_ENDING: 'Fim de período',
   MODEL_DOWNGRADED: 'Modelo trocado',
   TEST: 'Teste',
-};
-
-const AGENT_STATUS: Record<string, string> = {
-  ACTIVE: 'Ativo',
-  INACTIVE: 'Inativo',
-  OUT_OF_SYNC: 'Fora de sincronia',
 };
 
 function message(e: unknown, fallback: string): string {
@@ -305,26 +299,7 @@ export default function AdminTenantPage() {
           {tenant.agentList.length === 0 ? (
             <p className="px-5 py-4 text-sm text-zinc-500">Nenhum agente.</p>
           ) : (
-            <ul className="divide-y divide-zinc-100">
-              {tenant.agentList.map((a) => (
-                <li
-                  key={a.id}
-                  className="flex items-center justify-between gap-3 px-5 py-3 text-sm"
-                >
-                  <div>
-                    <p className="font-medium text-zinc-900">{a.name}</p>
-                    <p className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-500">
-                      {a.model ?? 'sem modelo'} ·{' '}
-                      <AgentEngine engine={a.engine} gptmakerAgentId={a.gptmakerAgentId} />
-                    </p>
-                  </div>
-                  <Badge tone={a.status === 'ACTIVE' ? 'green' : 'zinc'}>
-                    {AGENT_STATUS[a.status] ?? a.status}
-                    {a.inactiveReason ? ` · ${a.inactiveReason}` : ''}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
+            <TenantAgentList tenantId={tenant.id} agents={tenant.agentList} />
           )}
         </Card>
 

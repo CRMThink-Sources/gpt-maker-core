@@ -577,3 +577,23 @@ agente usa a ação escolhida na tela (pausa de 30 s a 1 h, parar no dia, transf
 O texto das conversas fica em `conversation_message` cifrado (`FieldCipher`) por 90 dias e nunca vai a log. Toda
 chamada ao OpenRouter envia `provider.data_collection = deny`. Política de privacidade/aviso ao cliente final (LGPD)
 ainda pendente de definição do dono do produto.
+
+## 13. Visão do agente no backoffice
+
+Página somente leitura em `/admin/tenants/<portal>/agents/<agente>` (aberta pelo nome do agente no detalhe do portal),
+para qualquer operador autenticado, com três abas: Configuração, Conteúdo treinado e Uso e custo. Não há nenhuma ação
+sobre o agente (pausar, editar etc. ficam para uma change futura).
+
+- **Endpoints**: `GET /admin/tenants/:id/agents/:agentId` (ficha + treinamentos, intenções e funções) e
+  `GET /admin/tenants/:id/agents/:agentId/usage?from=AAAA-MM-DD&to=AAAA-MM-DD` (padrão: últimos 30 dias; máximo 92).
+- **Auditoria**: cada abertura da ficha grava `agent.view` (operador, portal e agente; nunca o conteúdo lido) em
+  Auditoria → filtro "Leitura de agentes". Se a gravação falhar, a ficha **não é entregue** (503 `AUDIT_UNAVAILABLE`, log
+  `auditoria agent.view não gravada`): tratar como falha do banco, não liberar o conteúdo por outro caminho. A consulta de
+  uso não audita (só números).
+- **O que a ficha mostra**: comportamento, perfil, horário, settings, tipo/estado/tags/expiração dos treinamentos
+  (nome do documento ou só o domínio do site; nunca o texto, a URL completa nem a chave do storage), intenções (nome e
+  quando usar; nunca cabeçalhos nem URL) e a função aplicada. O texto das conversas **não** é exibido (LGPD pendente).
+- **Uso e margem**: dias em horário de Brasília. Margem = créditos debitados × valor do crédito − custo estimado (US$ ×
+  câmbio), só de conversas reais; o teste do agente aparece à parte. Usa o câmbio e o valor do crédito **de hoje**
+  (Modelos → parâmetros de preço), então mudar esses valores reprecifica o histórico exibido. Estorno e ajuste não entram.
+  Agente do GPTMaker mostra "sem medição".
