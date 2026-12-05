@@ -40,11 +40,13 @@ const ACTIONS: Record<string, string> = {
   'reconciliation.dismissed': 'Descartou ajuste da reconciliação',
   'subscription.checked': 'Conferiu assinatura com a plataforma',
   'operations.dlq_purged': 'Descartou mensagens da DLQ',
+  'agent.view': 'Leu o conteúdo de um agente',
 };
 
 const GROUPS = [
   { value: '', label: 'Todas as ações' },
   { value: 'tenant.', label: 'Portais' },
+  { value: 'agent.', label: 'Leitura de agentes' },
   { value: 'operator.', label: 'Operadores e acesso' },
   { value: 'plan.', label: 'Planos' },
   { value: 'model.', label: 'Modelos' },
