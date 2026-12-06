@@ -597,3 +597,36 @@ sobre o agente (pausar, editar etc. ficam para uma change futura).
   câmbio), só de conversas reais; o teste do agente aparece à parte. Usa o câmbio e o valor do crédito **de hoje**
   (Modelos → parâmetros de preço), então mudar esses valores reprecifica o histórico exibido. Estorno e ajuste não entram.
   Agente do GPTMaker mostra "sem medição".
+
+## 14. Base de conhecimento do motor interno (pgvector)
+
+Agente de modelo interno (OpenRouter) consulta os treinamentos de **texto** em uma base própria no Postgres (spec
+`agent-knowledge-base`). Site, vídeo e documento não são consultados nesse motor; a imagem do texto não é enviada ao cliente.
+
+- **Imagem do Postgres**: `infra/postgres/Dockerfile` (`postgres:16-alpine` + pgvector, mesma base e mesmo volume de
+  antes; **não** trocar para a imagem Debian do pgvector, porque a ordenação de textos muda e índices corrompem).
+  Dev: `docker compose -f infra/docker-compose.yml up -d --build postgres`. Testes de integração: o Vitest constrói
+  `gptmaker-postgres:test` sozinho (precisa de Docker). Produção/staging: o workflow `Release` publica
+  `ghcr.io/<dono>/gptmaker-postgres:pg16-pgvector0.8.0` (tag estável; o cache mantém o mesmo digest, então um deploy comum
+  não recria o contêiner do banco).
+- **Primeira subida no staging (ensaio obrigatório antes da produção)**: 1) backup do banco (`pg_dump`); 2) deploy do
+  `develop`; 3) `docker compose ... ps` com o Postgres saudável e `psql -c '\dx'` mostrando `vector`; 4) a migration
+  `CREATE EXTENSION IF NOT EXISTS vector` roda no start da API; 5) criar um texto num agente interno e conferir que ele
+  passa a "Pronto" e é usado na resposta. Rollback: voltar a tag anterior do compose; a extensão e a tabela
+  `training_chunk` ficam e são ignoradas pelo código antigo.
+- **Como indexa**: criar/editar um texto grava `PROCESSING` e publica `knowledge.index`; o worker gera o vetor
+  (`EMBEDDING_MODEL`, 1536 dimensões, mesma `OPENROUTER_API_KEY`) e marca `DONE`. A varredura do worker (a cada minuto)
+  refaz o que ficou parado: texto em processamento há mais de 3 minutos e os textos de um agente que acabou de trocar
+  para o motor interno. Passa a `FAILED` em erro permanente ou depois de 1 dia sem conseguir.
+- **Reenfileirar manualmente**: basta o texto estar `PROCESSING` com `updated_at` antigo (a varredura o pega); para um
+  `FAILED`, o cliente usa "Tentar de novo" na tela ou edita o texto.
+- **Métricas/logs**: `knowledge_index_total{outcome}` (indexed, skipped, stale, retry, failed),
+  `knowledge_search_failures_total` (a busca falhou e a resposta saiu sem trechos; o log traz só a categoria do erro,
+  nunca a pergunta). Custo do embedding: `engine_usage.embedding_tokens` e `embedding_cost_usd` (somado ao custo estimado
+  da resposta, logo entra na margem).
+- **Ajustes por ambiente**: `KNOWLEDGE_TOP_K` (padrão 4), `KNOWLEDGE_MAX_DISTANCE` (padrão 0,6; menor = mais exigente),
+  `EMBEDDING_MODEL`, `EMBEDDING_TIMEOUT_MS`, `EMBEDDING_PRICE_USD_PER_TOKEN`. Trocar de modelo de embedding com outra
+  dimensão exige migration e reindexação (`embedding_model` fica gravado em cada trecho).
+- **Voltar para o GPTMaker**: os textos feitos enquanto o agente era interno **não** são enviados ao GPTMaker ao voltar
+  (e os apagados localmente podem voltar da sincronização). O portal avisa isso na troca; a decisão de reenviar fica para o
+  dono do produto.
