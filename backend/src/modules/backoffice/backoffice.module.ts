@@ -9,6 +9,8 @@ import { NotificationsModule } from '../notifications';
 import { PaymentsModule } from '../payments';
 import { ReconciliationModule } from '../reconciliation';
 import { TenancyModule } from '../tenancy';
+import { AgentAdminController } from './agent-admin.controller';
+import { AgentAdminService } from './agent-admin.service';
 import { AdminAuthController } from './admin-auth.controller';
 import { AdminAuthGuard } from './admin-auth.guard';
 import { AdminAuthService } from './admin-auth.service';
@@ -63,6 +65,7 @@ import { WorkspaceAdminService } from './workspace-admin.service';
     OperatorsController,
     PlanRightsController,
     TenantsAdminController,
+    AgentAdminController,
     ModelsAdminController,
     WorkspaceAdminController,
     ReconciliationAdminController,
@@ -84,6 +87,7 @@ import { WorkspaceAdminService } from './workspace-admin.service';
     OperatorService,
     PlanRightsService,
     TenantsAdminService,
+    AgentAdminService,
     ModelsAdminService,
     WorkspaceAdminService,
     ReconciliationAdminService,

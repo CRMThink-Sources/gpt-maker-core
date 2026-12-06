@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
@@ -12,6 +13,10 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { createdAt, timestamptz, updatedAt } from '../columns';
+import { tenant } from './tenancy';
+
+/** Quem executa o modelo: GPTMaker (`code` = `prefferModel`) ou o motor próprio via OpenRouter. */
+export const aiModelProvider = pgEnum('ai_model_provider', ['gptmaker', 'openrouter']);
 
 /** Catálogo de modelos de IA (spec ai-model-catalog). `code` = valor de `prefferModel` no GPTMaker. */
 export const aiModel = pgTable(
@@ -24,6 +29,16 @@ export const aiModel = pgTable(
     creditsPerResponse: integer('credits_per_response').notNull(),
     active: boolean('active').notNull().default(true),
     isDefault: boolean('is_default').notNull().default(false),
+    /** Spec openrouter-models: modelo interno (`openrouter`) usa o id do OpenRouter também em `code`. */
+    provider: aiModelProvider('provider').notNull().default('gptmaker'),
+    openrouterModelId: text('openrouter_model_id'),
+    /** Com `true`, só os tenants de `ai_model_tenant_access` acessam o modelo (design D2). */
+    restrictToTenants: boolean('restrict_to_tenants').notNull().default(false),
+    /** Foto de preço do cadastro, em USD por token (numeric guarda a precisão exata). */
+    pricePromptUsd: numeric('price_prompt_usd', { precision: 20, scale: 12 }),
+    priceCompletionUsd: numeric('price_completion_usd', { precision: 20, scale: 12 }),
+    contextLength: integer('context_length'),
+    priceSnapshotAt: timestamptz('price_snapshot_at'),
     deletedAt: timestamptz('deleted_at'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -38,6 +53,71 @@ export const aiModel = pgTable(
       .on(t.isDefault)
       .where(sql`${t.isDefault} and ${t.deletedAt} is null`),
     check('ai_model_credits_positive', sql`${t.creditsPerResponse} > 0`),
+    // Modelo interno exige o id do OpenRouter e a foto de preço completa.
+    check(
+      'ai_model_openrouter_fields',
+      sql`${t.provider} <> 'openrouter' or (
+        ${t.openrouterModelId} is not null
+        and ${t.pricePromptUsd} is not null
+        and ${t.priceCompletionUsd} is not null
+        and ${t.priceSnapshotAt} is not null
+      )`,
+    ),
+    check(
+      'ai_model_price_non_negative',
+      sql`coalesce(${t.pricePromptUsd}, 0) >= 0 and coalesce(${t.priceCompletionUsd}, 0) >= 0`,
+    ),
+    // O mesmo modelo do OpenRouter não é cadastrado duas vezes entre os não removidos.
+    uniqueIndex('ai_model_openrouter_id_uq')
+      .on(t.openrouterModelId)
+      .where(sql`${t.openrouterModelId} is not null and ${t.deletedAt} is null`),
+  ],
+);
+
+/** Liberação de modelo interno por portal (spec openrouter-models). Vale com `restrict_to_tenants`. */
+export const aiModelTenantAccess = pgTable(
+  'ai_model_tenant_access',
+  {
+    modelId: uuid('model_id')
+      .notNull()
+      .references(() => aiModel.id),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenant.id),
+    createdBy: text('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.modelId, t.tenantId] }),
+    index('ai_model_tenant_access_tenant_idx').on(t.tenantId),
+  ],
+);
+
+/**
+ * Parâmetros da sugestão de créditos (design D6). Linha única (`id = true`), criada na primeira
+ * leitura com os valores de partida; R$ 0,0788 = R$ 197 ÷ 2.500 créditos do plano mais barato.
+ */
+export const aiPricingSetting = pgTable(
+  'ai_pricing_setting',
+  {
+    id: boolean('id').primaryKey().default(true),
+    creditValueBrl: numeric('credit_value_brl', { precision: 12, scale: 6 })
+      .notNull()
+      .default('0.0788'),
+    usdBrl: numeric('usd_brl', { precision: 12, scale: 4 }).notNull().default('5.5'),
+    marginPct: numeric('margin_pct', { precision: 10, scale: 2 }).notNull().default('100'),
+    avgInputTokens: integer('avg_input_tokens').notNull().default(3000),
+    avgOutputTokens: integer('avg_output_tokens').notNull().default(500),
+    updatedBy: text('updated_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('ai_pricing_setting_singleton', sql`${t.id}`),
+    check(
+      'ai_pricing_setting_positive',
+      sql`${t.creditValueBrl} > 0 and ${t.usdBrl} > 0 and ${t.marginPct} >= 0
+        and ${t.avgInputTokens} > 0 and ${t.avgOutputTokens} > 0`,
+    ),
   ],
 );
 

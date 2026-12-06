@@ -30,7 +30,9 @@ x-backend-env: &backend-env
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # postgres:16-alpine + pgvector (infra/postgres/Dockerfile): compilado na primeira subida.
+    build: ./postgres
+    image: gptmaker-postgres:dev
     environment:
       POSTGRES_USER: gptmaker
       POSTGRES_PASSWORD: gptmaker

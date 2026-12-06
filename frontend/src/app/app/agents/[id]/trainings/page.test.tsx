@@ -6,6 +6,7 @@ import AgentTrainingsPage from './page';
 const api = vi.fn();
 let params = new URLSearchParams();
 const replace = vi.fn();
+let engine: 'gptmaker' | 'internal' = 'gptmaker';
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => params,
@@ -16,7 +17,7 @@ vi.mock('../../../session-provider', () => ({
   useAppSession: () => ({ session: { canManage: true }, api: (...a: unknown[]) => api(...a) }),
 }));
 vi.mock('../agent-context', () => ({
-  useAgent: () => ({ agent: { id: 'ag1', status: 'ACTIVE' } }),
+  useAgent: () => ({ agent: { id: 'ag1', status: 'ACTIVE', engine } }),
 }));
 
 const training = (i: number, extra: Record<string, unknown> = {}) => ({
@@ -66,6 +67,7 @@ beforeEach(() => {
   api.mockReset();
   replace.mockReset();
   params = new URLSearchParams();
+  engine = 'gptmaker';
 });
 afterEach(cleanup);
 
@@ -286,5 +288,36 @@ describe('aviso do guia do time de atendentes (spec agent-team-guide)', () => {
     render(<AgentTrainingsPage />);
     await screen.findByText('Treinamento número 1');
     expect(screen.queryByRole('link', { name: LINK })).toBeNull();
+  });
+});
+
+describe('agente de motor interno', () => {
+  it('avisa o que não é tratado e não mostra a dica do modo avançado', async () => {
+    engine = 'internal';
+    mockApi(listing([training(1)]));
+    render(<AgentTrainingsPage />);
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+    expect(screen.getByText('Este agente usa o motor interno')).toBeTruthy();
+    expect(screen.getByText(/Sites, vídeos e documentos não são tratados/)).toBeTruthy();
+    expect(screen.queryByText(/modo avançado/)).toBeNull();
+  });
+
+  it('só oferece texto ao adicionar, mesmo no modo avançado', async () => {
+    engine = 'internal';
+    api.mockImplementation((path: string) =>
+      Promise.resolve(path.endsWith('/function') ? { mode: 'ADVANCED' } : listing([])),
+    );
+    render(<AgentTrainingsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar treinamento' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(screen.queryByText('Site')).toBeNull();
+    expect(screen.queryByText('Vídeo')).toBeNull();
+  });
+
+  it('agente do GPTMaker não mostra o aviso do motor interno', async () => {
+    mockApi(listing([training(1)]));
+    render(<AgentTrainingsPage />);
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+    expect(screen.queryByText('Este agente usa o motor interno')).toBeNull();
   });
 });

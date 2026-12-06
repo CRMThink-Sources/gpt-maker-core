@@ -8,10 +8,11 @@ import { EXCHANGES, USAGE_EVENTS } from '../../shared/messaging/topology';
 import { REDIS } from '../../shared/redis/redis.module';
 import type { UsageResponseEvent } from '../billing';
 import { BitrixClient } from '../bitrix';
-import type { GptMakerConversationResponse } from '../gptmaker';
+import type { EngineReply } from '../engine';
 import type { ForwardTarget } from './inbound-gate';
 import type { InboundMessage } from './inbound-message';
 import { messageIdOf } from './inbound-retry';
+import { engineUsageEvent } from '../billing';
 import { replyFields } from './reply-format';
 
 /** Marca de resposta já enviada ao Bitrix: a retentativa não manda de novo ao cliente. */
@@ -43,13 +44,13 @@ export class ReplyPublisher {
   async publish(
     message: InboundMessage,
     target: ForwardTarget,
-    reply: GptMakerConversationResponse,
+    reply: EngineReply,
     attempt: number,
     now = new Date(),
   ): Promise<PublishOutcome> {
     const fields = replyFields(reply);
     if (!fields) {
-      this.logger.warn({ messageId: message.messageId }, 'GPTMaker respondeu sem texto nem mídia');
+      this.logger.warn({ messageId: message.messageId }, 'o motor respondeu sem texto nem mídia');
       return 'empty';
     }
 
@@ -67,6 +68,14 @@ export class ReplyPublisher {
     }
 
     await this.record(message, target, replyMessageId, attempt);
+    // Aviso do sistema (limite diário) não é resposta do modelo: sai no Bitrix, sem débito.
+    if (reply.billable === false) {
+      this.logger.log(
+        { messageId: message.messageId, replyMessageId },
+        'aviso do motor enviado; sem débito',
+      );
+      return marked ? 'already-sent' : 'sent';
+    }
     const event: UsageResponseEvent = {
       messageId: messageIdOf(message),
       tenantId: message.tenantId,
@@ -75,6 +84,7 @@ export class ReplyPublisher {
       modelCode: target.modelCode,
       replyMessageId,
       respondedAt: now.toISOString(),
+      ...(reply.usage ? { usage: engineUsageEvent(reply.usage) } : {}),
     };
     await this.amqp.publish(EXCHANGES.usageEvents, USAGE_EVENTS.response, event, {
       persistent: true,

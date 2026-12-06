@@ -58,7 +58,9 @@ export class AgentLifecycleListener implements TenantLifecycleListener, OnModule
     let inactivated = 0;
     for (const row of rows) {
       if (row.status === 'ACTIVE') {
-        await this.remote(() => this.gptmaker.inactivateAgent(row.gptmakerAgentId));
+        const mirror = row.gptmakerAgentId;
+        // Agente de motor interno não tem espelho no GPTMaker: só o registro local muda.
+        if (mirror) await this.remote(() => this.gptmaker.inactivateAgent(mirror));
         await this.save(tenantId, row.id, { status: 'ACTIVE', inactiveReason: null }, reason);
         inactivated += 1;
       } else if (row.inactiveReason !== 'MANUAL' && row.inactiveReason !== reason) {
@@ -77,7 +79,8 @@ export class AgentLifecycleListener implements TenantLifecycleListener, OnModule
       (row) => row.status === 'INACTIVE' && isSystemReason(row.inactiveReason),
     );
     for (const row of rows) {
-      await this.remote(() => this.gptmaker.activateAgent(row.gptmakerAgentId));
+      const mirror = row.gptmakerAgentId;
+      if (mirror) await this.remote(() => this.gptmaker.activateAgent(mirror));
       await this.save(tenantId, row.id, { status: 'INACTIVE', inactiveReason: row.inactiveReason });
     }
     if (rows.length) this.logger.log({ count: rows.length }, 'agentes reativados');

@@ -1,6 +1,12 @@
 'use client';
 
-import type { AgentSettings, AgentView, AvailableModel } from '@gptmaker/contracts';
+import type {
+  AgentSettings,
+  AgentView,
+  AvailableModel,
+  EngineKind,
+  UnsupportedFeature,
+} from '@gptmaker/contracts';
 import {
   useMemo,
   useRef,
@@ -14,6 +20,7 @@ import {
 import { useT } from '@/i18n';
 import { ChatIcon, ClockIcon, LinkIcon, SparkIcon, UserIcon } from '@/components/icons';
 import { buttonClass, Card } from '@/components/ui';
+import { needsEngineConfirmation, selectedEngine, unsupportedOn } from '@/lib/agent-engine';
 import {
   type AgentFormValues,
   Field,
@@ -178,26 +185,30 @@ function SwitchRow({
   onChange,
   label,
   hint,
+  unavailable,
 }: {
   checked: boolean;
   onChange: (value: boolean) => void;
   label: string;
   hint: string;
+  /** Texto de indisponível: a chave fica desligada e travada (recurso que o motor não cobre). */
+  unavailable?: string;
 }) {
   return (
     <div className="flex items-center justify-between gap-6 px-5 py-3.5">
       <div className="text-sm">
         <p className="font-medium text-zinc-800">{label}</p>
-        <p className="mt-0.5 text-xs text-zinc-500">{hint}</p>
+        <p className="mt-0.5 text-xs text-zinc-500">{unavailable ?? hint}</p>
       </div>
       <button
         type="button"
         role="switch"
-        aria-checked={checked}
+        aria-checked={unavailable ? false : checked}
         aria-label={label}
+        disabled={unavailable !== undefined}
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-60 ${
-          checked ? 'bg-brand-600' : 'bg-zinc-200'
+          checked && !unavailable ? 'bg-brand-600' : 'bg-zinc-200'
         }`}
       >
         <span
@@ -224,7 +235,10 @@ export function AgentForm({
   section: active,
   onSectionChange: setActive,
   mcp,
+  engine = 'gptmaker',
 }: {
+  /** Motor atual do agente; trocar para um modelo de outro motor pede confirmação. */
+  engine?: EngineKind;
   /** Painel da seção "Conexões MCP"; sem ele (ex.: agente ainda não criado) a seção não existe. */
   mcp?: ReactNode;
   initial: AgentFormValues;
@@ -239,15 +253,25 @@ export function AgentForm({
   const t = useT('agentForm');
   const [values, setValues] = useState<AgentFormValues>(initial);
   const [saving, setSaving] = useState(false);
+  // Modelo para o qual a troca foi confirmada: escolher outro modelo exige confirmar de novo.
+  const [confirmedModelId, setConfirmedModelId] = useState<string | null>(null);
   // Um campo inválido por tentativa de salvar: o primeiro leva à sua seção.
   const invalidHandled = useRef(false);
 
-  const set = <K extends keyof AgentFormValues>(key: K, value: AgentFormValues[K]) =>
+  const set = <K extends keyof AgentFormValues>(key: K, value: AgentFormValues[K]) => {
+    // Escolher outro modelo desfaz a confirmação da troca de motor (vale só para o escolhido).
+    if (key === 'modelId') setConfirmedModelId(null);
     setValues((current) => ({ ...current, [key]: value }));
+  };
   const setSetting = <K extends keyof AgentSettings>(key: K, value: AgentSettings[K]) =>
     setValues((current) => ({ ...current, settings: { ...current.settings, [key]: value } }));
 
   const hoursProblem = businessHoursProblem(values.businessHours, t);
+  const chosenEngine = selectedEngine(models, { modelId: initial.modelId, engine }, values.modelId);
+  const switching = needsEngineConfirmation(engine, chosenEngine);
+  const switchConfirmed = confirmedModelId === values.modelId;
+  const unsupported = unsupportedOn(chosenEngine);
+  const isUnsupported = (feature: UnsupportedFeature) => unsupported.includes(feature);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -255,9 +279,13 @@ export function AgentForm({
       setActive('hours');
       return;
     }
+    if (switching && !switchConfirmed) {
+      setActive('model');
+      return;
+    }
     setSaving(true);
     try {
-      await onSubmit(values);
+      await onSubmit(switching ? { ...values, confirmEngineSwitch: true } : values);
     } finally {
       setSaving(false);
     }
@@ -314,6 +342,23 @@ export function AgentForm({
 
           <Section section={sectionOf('model')} active={active === 'model'} disabled={disabled}>
             <ModelFields values={values} set={set} models={models} currentModel={currentModel} />
+            {switching && (
+              <div
+                role="status"
+                className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+              >
+                <p className="font-medium">{t('engine.switchTitle')}</p>
+                <p className="mt-1">{t('engine.switchBody')}</p>
+                <label className="mt-3 flex items-center gap-2 font-medium">
+                  <input
+                    type="checkbox"
+                    checked={switchConfirmed}
+                    onChange={(e) => setConfirmedModelId(e.target.checked ? values.modelId : null)}
+                  />
+                  {t('engine.switchConfirm')}
+                </label>
+              </div>
+            )}
           </Section>
 
           <Section
@@ -322,10 +367,26 @@ export function AgentForm({
             disabled={disabled}
             flush
           >
+            {unsupported.length > 0 && (
+              <div className="border-b border-zinc-100 bg-zinc-50 px-5 py-4 text-sm text-zinc-700">
+                <p className="font-medium">{t('engine.unsupportedTitle')}</p>
+                <p className="mt-1 text-xs text-zinc-500">{t('engine.unsupportedHint')}</p>
+                <ul className="mt-2 list-disc space-y-0.5 pl-5">
+                  {unsupported.map((feature) => (
+                    <li key={feature}>{t(`engine.unsupported.${feature}`)}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="divide-y divide-zinc-100">
               {TOGGLES.map((toggle) => (
                 <SwitchRow
                   key={toggle}
+                  unavailable={
+                    toggle === 'enabledReminder' && isUnsupported('reminder')
+                      ? t('engine.disabledByEngine')
+                      : undefined
+                  }
                   label={t(`toggles.${toggle}.label`)}
                   hint={t(`toggles.${toggle}.hint`)}
                   checked={settings[toggle] ?? false}
@@ -338,6 +399,7 @@ export function AgentForm({
                 <Field label={t('service.groupMessages')}>
                   <select
                     className={inputClass}
+                    disabled={isUnsupported('message_grouping')}
                     value={settings.messageGroupingTime ?? ''}
                     onChange={(e) =>
                       setSetting(
@@ -437,7 +499,11 @@ export function AgentForm({
                 >
                   {t('bar.discard')}
                 </button>
-                <button type="submit" disabled={saving} className={buttonClass('primary')}>
+                <button
+                  type="submit"
+                  disabled={saving || (switching && !switchConfirmed)}
+                  className={buttonClass('primary')}
+                >
                   {saving ? t('bar.saving') : t('bar.save')}
                 </button>
               </div>

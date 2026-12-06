@@ -1,0 +1,235 @@
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { and, eq } from 'drizzle-orm';
+import { ENV } from '../../config/config.module';
+import type { Env } from '../../config/env';
+import { DB, type Database } from '../../shared/database/database.module';
+import { agent, aiModel } from '../../shared/database/schema/index';
+import {
+  OpenRouterChatClient,
+  OpenRouterChatError,
+  type ChatMessage,
+  type ChatCompletion,
+} from '../models';
+import { KNOWLEDGE_PROVIDER, noKnowledge, type KnowledgeProvider } from '../knowledge';
+import { approxTokens, ConversationHistoryService } from './conversation-history.service';
+import { EngineLimits } from './engine-limits';
+import { EngineError } from './engine.errors';
+import type { ConversationEngine, EngineInput, EngineReply } from './engine.types';
+import { ENGINE_TOOLBOX, noTools, type EngineToolbox } from './internal-extensions';
+import { applyReplySettings, buildSystemPrompt, type PromptAgent } from './internal-prompt';
+
+/** Contexto assumido quando o catálogo não informa o tamanho (comum a modelos baratos). */
+const DEFAULT_CONTEXT_TOKENS = 32_000;
+const IMAGE_MARKER = '[o cliente enviou uma imagem]';
+
+/**
+ * Motor próprio sobre o OpenRouter (spec internal-engine, design D7): prompt do agente, histórico
+ * do diálogo, imagem recebida e laço de ciclos de ferramenta (vazio neste corte). Nunca chama o
+ * GPTMaker. Erros do chat sobem como `OpenRouterChatError` e seguem a regra de retry da fila.
+ */
+@Injectable()
+export class InternalEngine implements ConversationEngine {
+  private readonly logger = new Logger(InternalEngine.name);
+
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly history: ConversationHistoryService,
+    private readonly chat: OpenRouterChatClient,
+    private readonly limits: EngineLimits,
+    @Inject(ENV) private readonly env: Env,
+    @Optional()
+    @Inject(KNOWLEDGE_PROVIDER)
+    private readonly knowledge: KnowledgeProvider = noKnowledge,
+    @Optional() @Inject(ENGINE_TOOLBOX) private readonly toolbox: EngineToolbox = noTools,
+  ) {}
+
+  async reply(input: EngineInput, now = new Date()): Promise<EngineReply | null> {
+    const text = input.text.trim();
+    const image = input.attachment?.kind === 'image' ? input.attachment : null;
+    if (!text && !image) {
+      // Áudio, vídeo e documento sem texto: o motor interno não os lê neste corte. Só o tipo é
+      // registrado, nunca o conteúdo.
+      this.logger.warn(
+        { messageId: input.messageId, attachment: input.attachment?.kind ?? null },
+        'mensagem sem texto nem imagem: ignorada pelo motor interno',
+      );
+      return null;
+    }
+
+    const { row, model } = await this.load(input);
+    const promptAgent: PromptAgent = {
+      name: row.name,
+      type: row.type,
+      communicationType: row.communicationType,
+      behavior: row.behavior,
+      jobName: row.jobName,
+      jobSite: row.jobSite,
+      jobDescription: row.jobDescription,
+      settings: row.settings as PromptAgent['settings'],
+    };
+
+    // Antes de qualquer chamada ao modelo: estourar o limite não custa tokens nem derruba o resto.
+    const admission = await this.limits.admit(
+      { id: row.id, tenantId: row.tenantId, settings: promptAgent.settings },
+      input.contextId,
+      input.messageId,
+      now,
+    );
+    if (!admission.allowed) {
+      this.logger.warn(
+        { messageId: input.messageId, agentId: input.agentId, notice: admission.notice !== null },
+        'limite diário do motor interno atingido',
+      );
+      return admission.notice
+        ? { message: admission.notice, handoff: admission.handoff, billable: false }
+        : null;
+    }
+
+    // A busca nunca derruba a resposta (falha vira resposta sem trechos). Só o texto do cliente
+    // vira pergunta: imagem sem legenda não tem o que buscar.
+    const found = await this.knowledge.search({
+      tenantId: input.tenantId,
+      agentId: input.agentId,
+      text,
+    });
+    const system = buildSystemPrompt(promptAgent, now, found.snippets);
+    const userText = text || IMAGE_MARKER;
+
+    const outputReserve = this.env.ENGINE_MAX_OUTPUT_TOKENS;
+    const budget =
+      (model.contextLength ?? DEFAULT_CONTEXT_TOKENS) -
+      outputReserve -
+      approxTokens(system) -
+      approxTokens(userText);
+    const past = await this.history.load(input.tenantId, input.agentId, input.contextId, budget);
+
+    const messages: ChatMessage[] = [
+      { role: 'system', content: system },
+      ...past.map((m): ChatMessage =>
+        m.role === 'USER'
+          ? { role: 'user', content: m.content }
+          : { role: 'assistant', content: m.content },
+      ),
+    ];
+    const tools = await this.toolbox.definitions(input);
+    const completion = await this.converse(
+      model.openrouterModelId,
+      messages,
+      image ? { text: userText, imageUrl: image.url } : { text: userText },
+      tools.length ? tools : undefined,
+      input,
+    );
+
+    const message = applyReplySettings(completion.content ?? '', promptAgent);
+    if (!message) throw new OpenRouterChatError('INVALID_RESPONSE', 'o modelo respondeu vazio');
+
+    await this.history.append(input.tenantId, input.agentId, input.contextId, [
+      { role: 'USER', content: userText, inputTokens: approxTokens(userText) },
+      {
+        role: 'ASSISTANT',
+        content: completion.content!.trim(),
+        outputTokens: completion.usage.completionTokens,
+      },
+    ]);
+    return {
+      message,
+      usage: {
+        ...completion.usage,
+        ...(found.usage && {
+          embeddingTokens: found.usage.tokens,
+          embeddingCostUsd: found.usage.costUsd,
+        }),
+      },
+    };
+  }
+
+  /**
+   * Chama o chat e, se o modelo pedir ferramentas, executa e devolve o resultado, até o máximo de
+   * ciclos. Imagem recusada pelo modelo (sem suporte a visão) refaz a chamada só com o texto.
+   */
+  private async converse(
+    model: string,
+    base: ChatMessage[],
+    user: { text: string; imageUrl?: string },
+    tools: Parameters<OpenRouterChatClient['complete']>[0]['tools'],
+    input: EngineInput,
+  ): Promise<ChatCompletion> {
+    let withImage = user.imageUrl !== undefined;
+    const userMessage = (): ChatMessage =>
+      withImage
+        ? {
+            role: 'user',
+            content: [
+              { type: 'text', text: user.text },
+              { type: 'image_url', image_url: { url: user.imageUrl! } },
+            ],
+          }
+        : { role: 'user', content: user.text };
+
+    const messages: ChatMessage[] = [...base, userMessage()];
+    const total = { promptTokens: 0, completionTokens: 0, reportedCostUsd: null as number | null };
+    for (let round = 0; round <= this.env.ENGINE_MAX_TOOL_ROUNDS; round++) {
+      let result: ChatCompletion;
+      try {
+        result = await this.chat.complete({
+          model,
+          messages,
+          tools,
+          maxTokens: this.env.ENGINE_MAX_OUTPUT_TOKENS,
+        });
+      } catch (error) {
+        if (withImage && error instanceof OpenRouterChatError && error.kind === 'VALIDATION') {
+          // Modelo sem visão: responde ao texto em vez de falhar a conversa inteira.
+          this.logger.warn(
+            { messageId: input.messageId },
+            'modelo recusou a imagem; seguindo só com o texto',
+          );
+          withImage = false;
+          messages[messages.length - 1] = userMessage();
+          round--;
+          continue;
+        }
+        throw error;
+      }
+      total.promptTokens += result.usage.promptTokens;
+      total.completionTokens += result.usage.completionTokens;
+      if (result.usage.reportedCostUsd !== null) {
+        total.reportedCostUsd = (total.reportedCostUsd ?? 0) + result.usage.reportedCostUsd;
+      }
+      if (result.toolCalls.length === 0) return { ...result, usage: total };
+
+      messages.push({ role: 'assistant', content: result.content, tool_calls: result.toolCalls });
+      for (const call of result.toolCalls) {
+        messages.push({
+          role: 'tool',
+          tool_call_id: call.id,
+          content: await this.toolbox.run(call, input),
+        });
+      }
+    }
+    throw new EngineError(
+      'NOT_READY',
+      `o modelo excedeu ${this.env.ENGINE_MAX_TOOL_ROUNDS} ciclos de ferramenta sem responder`,
+    );
+  }
+
+  private async load(input: EngineInput) {
+    const [found] = await this.db
+      .select({ agent, model: aiModel })
+      .from(agent)
+      .innerJoin(aiModel, eq(aiModel.id, agent.modelId))
+      // Sempre pelo tenant do diálogo: o agente de outro tenant nunca é lido (D9).
+      .where(and(eq(agent.id, input.agentId), eq(agent.tenantId, input.tenantId)))
+      .limit(1);
+    if (!found)
+      throw new EngineError('NOT_CONFIGURED', 'Agente não encontrado para o motor interno');
+    const { model } = found;
+    if (model.provider !== 'openrouter' || !model.openrouterModelId) {
+      throw new EngineError('NOT_CONFIGURED', 'O modelo do agente não é do motor interno');
+    }
+    return {
+      row: found.agent,
+      model: { openrouterModelId: model.openrouterModelId, contextLength: model.contextLength },
+    };
+  }
+}

@@ -16,6 +16,7 @@ import { configureFieldCipher, fieldCipher } from '../../src/shared/crypto/field
 import { runMigrations } from '../../src/shared/database/migrate';
 import * as schema from '../../src/shared/database/schema/index';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { agent, agentIntention, aiModel, intentionExecution, tenant } = schema;
 const TOKEN = 'token-da-intencao-1234567890';
@@ -42,7 +43,7 @@ describe('intenção com ações no Bitrix24', () => {
 
   beforeAll(async () => {
     [postgres, redisContainer] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
     ]);
     configureFieldCipher(randomBytes(32).toString('base64'));

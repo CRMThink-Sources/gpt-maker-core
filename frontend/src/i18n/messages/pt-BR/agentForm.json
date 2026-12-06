@@ -230,5 +230,26 @@
     "FUNCTION_ANSWERS_INVALID": "Revise as respostas do formulário",
     "MODEL_NOT_ALLOWED": "Modelo inativo ou não permitido pelo plano",
     "AGENT_CREATION_IN_PROGRESS": "Outro atendente está sendo criado; aguarde e tente de novo"
+  },
+  "engine": {
+    "switchTitle": "Trocar o modelo muda o motor do atendente",
+    "switchBody": "Este modelo responde por outro motor. A conversa recomeça sem o contexto anterior: o histórico de cada cliente não acompanha a troca. Os treinamentos de texto feitos enquanto o agente usa o motor interno não são enviados ao GPTMaker se você voltar para ele.",
+    "switchConfirm": "Entendi, quero trocar de motor",
+    "unsupportedTitle": "O que o motor interno ainda não cobre",
+    "unsupportedHint": "Estes recursos não funcionam com o modelo escolhido; os que dependem de configuração aqui ficam desabilitados.",
+    "unsupported": {
+      "client_mcp": "Conexões MCP do cliente",
+      "calendar": "Agenda",
+      "triggers": "Gatilhos",
+      "video_training": "Treinamento por vídeo",
+      "website_training": "Treinamento por site",
+      "document_training": "Treinamento por documento",
+      "training_image": "Imagem do texto de treinamento (não é enviada ao cliente)",
+      "knowledge_by_function": "Conhecimento por função",
+      "audio_input": "Áudio recebido (é ignorado)",
+      "reminder": "Lembrete ao cliente",
+      "message_grouping": "Agrupamento de mensagens"
+    },
+    "disabledByEngine": "Indisponível neste motor"
   }
 }

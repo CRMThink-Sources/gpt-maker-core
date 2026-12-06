@@ -70,7 +70,9 @@
     "tagsOnlyAction": "Etiquetas",
     "expiresOn": "expira el {date}",
     "expiredOn": "expiró el {date}",
-    "expiredHint": "Retirado del asistente; solo el registro permanece aquí."
+    "expiredHint": "Retirado del asistente; solo el registro permanece aquí.",
+    "internalNoticeTitle": "Este agente usa el motor interno",
+    "internalNotice": "Aquí solo se consultan los entrenamientos de texto. Los sitios web, videos y documentos no se procesan y la imagen de un texto no se envía al cliente. Después de guardar, cada texto queda \"Procesando\" hasta estar listo para consulta."
   },
   "add": {
     "title": "Agregar entrenamiento",

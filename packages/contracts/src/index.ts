@@ -32,3 +32,4 @@ export * from './trainings';
 export * from './trial';
 export * from './triggers';
 export * from './templates';
+export * from './admin-agent';

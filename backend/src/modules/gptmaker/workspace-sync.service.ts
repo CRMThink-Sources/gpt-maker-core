@@ -1,3 +1,4 @@
+import { hasGptmakerId } from '../../shared/http/agent-mirror';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { and, count, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
@@ -108,14 +109,17 @@ export class WorkspaceSyncService {
       this.client.listWorkspaceAgents({ page, pageSize }),
     );
     const remoteById = new Map(remote.map((item) => [item.id, item]));
-    const local = await this.db
-      .select({
-        id: agent.id,
-        tenantId: agent.tenantId,
-        gptmakerAgentId: agent.gptmakerAgentId,
-        status: agent.status,
-      })
-      .from(agent);
+    // Agente de motor interno não existe no GPTMaker: fora da comparação com o workspace.
+    const local = (
+      await this.db
+        .select({
+          id: agent.id,
+          tenantId: agent.tenantId,
+          gptmakerAgentId: agent.gptmakerAgentId,
+          status: agent.status,
+        })
+        .from(agent)
+    ).filter(hasGptmakerId);
     const localByRemoteId = new Map(local.map((row) => [row.gptmakerAgentId, row]));
     // Agentes do próprio app (sandbox dos templates) não têm dono por desenho.
     const reserved = new Set(

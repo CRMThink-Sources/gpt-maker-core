@@ -1,3 +1,4 @@
+import { requireGptmakerId } from '../../shared/http/agent-mirror';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   type CompiledAgent,
@@ -82,7 +83,8 @@ export class FunctionPublisher {
     const target = config.publicationTarget;
 
     try {
-      const owner = await this.agentRows.getById(config.tenantId, agentId);
+      // Publicar a função cria treinamentos e intenções no GPTMaker; no motor interno ainda não.
+      const owner = requireGptmakerId(await this.agentRows.getById(config.tenantId, agentId));
       const { content } = await this.catalog.versionById(target.versionId);
       const compiled = compileAgent({
         content,

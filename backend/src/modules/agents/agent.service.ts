@@ -8,6 +8,7 @@ import {
   communicationTypeSchema,
   agentProvisionSchema,
   type AgentProvisionInput,
+  unsupportedFeaturesOf,
   updateAgentSchema,
   type UpdateAgentInput,
 } from '@gptmaker/contracts';
@@ -30,7 +31,13 @@ import {
   TenantAgentLimitService,
   WEBHOOK_EVENTS,
 } from '../gptmaker';
-import { type AiModel, ModelCatalogService } from '../models';
+import {
+  type AiModel,
+  assertAssignable,
+  engineOf,
+  isAssignable,
+  ModelCatalogService,
+} from '../models';
 import { OUTBOX_OPERATIONS, PaymentsOutbox } from '../payments';
 import type { TenantStatus } from '../tenancy';
 import { AgentAccessPolicy } from './agent-access.policy';
@@ -100,10 +107,16 @@ export class AgentService {
    */
   async availableModels(tenantId: string): Promise<AvailableModel[]> {
     const [models, planId] = await Promise.all([this.models.list(), this.planOf(tenantId)]);
-    const allowed = planId ? await this.models.listAllowedForPlan(planId) : [];
-    const byId = new Map<string, AvailableModel>(allowed.map((model) => [model.id, model]));
+    const allowed = planId ? await this.models.listAllowedForPlan(planId, tenantId) : [];
+    const engineById = new Map(models.map((model) => [model.id, engineOf(model)]));
+    const byId = new Map<string, AvailableModel>(
+      allowed.map((model) => [
+        model.id,
+        { ...model, engine: engineById.get(model.id) ?? ('gptmaker' as const) },
+      ]),
+    );
     const fallback = models.find((model) => model.isDefault && model.active);
-    if (fallback && !byId.has(fallback.id)) {
+    if (fallback && isAssignable(fallback) && !byId.has(fallback.id)) {
       byId.set(fallback.id, {
         id: fallback.id,
         code: fallback.code,
@@ -111,6 +124,7 @@ export class AgentService {
         description: fallback.description,
         creditsPerResponse: fallback.creditsPerResponse,
         isDefault: true,
+        engine: engineOf(fallback),
       });
     }
     return [...byId.values()].sort(
@@ -265,6 +279,7 @@ export class AgentService {
       businessHours: input.businessHours,
       outOfHoursMessage: input.outOfHoursMessage,
       outOfHoursTransfer: input.outOfHoursTransfer,
+      confirmEngineSwitch: input.confirmEngineSwitch,
     });
   }
 
@@ -294,6 +309,8 @@ export class AgentService {
       businessHours?: Agent['businessHours'];
       outOfHoursMessage?: string | null;
       outOfHoursTransfer?: boolean;
+      /** Confirmação do aviso de que a conversa recomeça sem contexto ao trocar de motor. */
+      confirmEngineSwitch?: boolean;
     },
   ): Promise<AgentView> {
     return this.withAgentLock(owner.tenantId, id, async () => {
@@ -301,10 +318,15 @@ export class AgentService {
       if (current.status === 'OUT_OF_SYNC') throw outOfSync();
 
       const modelChanged = input.modelId !== undefined && input.modelId !== current.modelId;
+      const currentModel = (await this.modelsById()).get(current.modelId)!;
       // Troca de modelo passa pela regra do plano; manter o atual não (plano pode ter mudado).
       const model = modelChanged
         ? await this.resolveModel(owner.tenantId, input.modelId)
-        : (await this.modelsById()).get(current.modelId)!;
+        : currentModel;
+      // Trocar de motor recomeça a conversa sem contexto: só com o aviso confirmado (spec
+      // internal-engine, "Trocar o modelo entre motores").
+      const engineChanged = engineOf(model) !== engineOf(currentModel);
+      if (engineChanged && !input.confirmEngineSwitch) throw engineSwitchNotConfirmed();
 
       const next = input.profile;
       const profile: Profile = {
@@ -325,23 +347,33 @@ export class AgentService {
           ([key, value]) => current.settings[key] !== value,
         );
 
-      if (profileChanged) {
-        await this.callGptMaker(() =>
-          this.gptmaker.updateAgent(current.gptmakerAgentId, remoteProfile(profile)),
-        );
-      }
-      if (settingsChanged) {
-        try {
-          // Semântica do PUT (merge ou substituição) não documentada: envia as settings locais junto.
-          await this.callGptMaker(() =>
-            this.gptmaker.updateAgentSettings(current.gptmakerAgentId, {
-              ...settings,
-              prefferModel: model.code,
-            }),
-          );
-        } catch (error) {
-          if (profileChanged) await this.revertProfile(owner, current);
-          throw error;
+      // O motor interno não usa o GPTMaker. Só há o que espelhar lá quando o novo motor é o do
+      // GPTMaker; ao voltar, o espelho (parado desde a troca) recebe perfil e settings de novo, e
+      // se ele nunca existiu é criado agora. Falha em qualquer passo desfaz o que foi feito.
+      const mirror = current.gptmakerAgentId;
+      const toGptmaker = engineOf(model) === 'gptmaker';
+      const resync = toGptmaker && engineChanged;
+      let created: Awaited<ReturnType<AgentService['createMirror']>> | null = null;
+
+      if (toGptmaker && !mirror) {
+        created = await this.createMirror(owner, profile, settings, model);
+      } else if (toGptmaker && mirror) {
+        if (profileChanged || resync) {
+          await this.callGptMaker(() => this.gptmaker.updateAgent(mirror, remoteProfile(profile)));
+        }
+        if (settingsChanged || resync) {
+          try {
+            // Semântica do PUT (merge ou substituição) não documentada: envia as settings locais junto.
+            await this.callGptMaker(() =>
+              this.gptmaker.updateAgentSettings(mirror, {
+                ...settings,
+                prefferModel: model.code,
+              }),
+            );
+          } catch (error) {
+            if (profileChanged || resync) await this.revertProfile(owner, current);
+            throw error;
+          }
         }
       }
 
@@ -356,15 +388,30 @@ export class AgentService {
         ...(input.outOfHoursTransfer !== undefined && {
           outOfHoursTransfer: input.outOfHoursTransfer,
         }),
+        ...(created && {
+          gptmakerAgentId: created.remoteId,
+          webhookTokenHash: hashWebhookToken(created.webhookToken),
+        }),
       };
       // O item de assinatura só leva o título: outras edições não mudam o espelho.
-      const updated =
-        profile.name !== current.name
-          ? await this.mirrored(owner.tenantId, (tx) =>
-              this.agents.update(owner.tenantId, id, patch, tx),
-            )
-          : (await this.agents.update(owner.tenantId, id, patch))!;
+      let updated: Agent;
+      try {
+        updated =
+          profile.name !== current.name || created
+            ? await this.mirrored(owner.tenantId, async (tx) => {
+                if (created) await created.settle(tx);
+                return this.agents.update(owner.tenantId, id, patch, tx);
+              })
+            : (await this.agents.update(owner.tenantId, id, patch))!;
+      } catch (error) {
+        if (created && (await this.discardRemote(created.remoteId))) await created.settle();
+        throw error;
+      }
       const view = toView(updated, model);
+      // O novo motor pode precisar preparar dados do agente (ex.: indexar os textos para o motor interno).
+      if (engineChanged) {
+        await this.events.emit({ agentId: id, tenantId: owner.tenantId, kind: 'engine-changed' });
+      }
       if (profile.name !== current.name || profile.avatarUrl !== current.avatarUrl) {
         await this.events.emit({ agentId: id, tenantId: owner.tenantId, kind: 'profile-updated' });
       }
@@ -382,7 +429,9 @@ export class AgentService {
       if (current.status === 'OUT_OF_SYNC') throw outOfSync();
       if (current.status === 'INACTIVE') return this.view(current);
 
-      await this.callGptMaker(() => this.gptmaker.inactivateAgent(current.gptmakerAgentId));
+      // Agente de motor interno não tem espelho no GPTMaker: só o registro local muda.
+      const mirror = current.gptmakerAgentId;
+      if (mirror) await this.callGptMaker(() => this.gptmaker.inactivateAgent(mirror));
       const updated = await this.mirrored(owner.tenantId, (tx) =>
         this.agents.update(
           owner.tenantId,
@@ -433,7 +482,8 @@ export class AgentService {
         );
       }
 
-      await this.callGptMaker(() => this.gptmaker.activateAgent(current.gptmakerAgentId));
+      const mirror = current.gptmakerAgentId;
+      if (mirror) await this.callGptMaker(() => this.gptmaker.activateAgent(mirror));
       const updated = await this.mirrored(owner.tenantId, (tx) =>
         this.agents.update(owner.tenantId, id, { status: 'ACTIVE', inactiveReason: null }, tx),
       );
@@ -449,13 +499,16 @@ export class AgentService {
   async remove(owner: AgentOwner, id: string): Promise<void> {
     await this.withAgentLock(owner.tenantId, id, async () => {
       const current = await this.agents.getById(owner.tenantId, id);
-      await this.callGptMaker(async () => {
-        try {
-          await this.gptmaker.deleteAgent(current.gptmakerAgentId);
-        } catch (error) {
-          if (!(error instanceof GptMakerError && error.kind === 'NOT_FOUND')) throw error;
-        }
-      });
+      const mirror = current.gptmakerAgentId;
+      if (mirror) {
+        await this.callGptMaker(async () => {
+          try {
+            await this.gptmaker.deleteAgent(mirror);
+          } catch (error) {
+            if (!(error instanceof GptMakerError && error.kind === 'NOT_FOUND')) throw error;
+          }
+        });
+      }
       await this.mirrored(owner.tenantId, (tx) => this.agents.markDeleted(owner.tenantId, id, tx));
     });
     await this.events.emit({ agentId: id, tenantId: owner.tenantId, kind: 'removed' });
@@ -494,6 +547,7 @@ export class AgentService {
   }
 
   private async revertProfile(owner: AgentOwner, previous: Agent): Promise<void> {
+    if (!previous.gptmakerAgentId) return;
     try {
       await this.gptmaker.updateAgent(previous.gptmakerAgentId, remoteProfile(previous));
     } catch (error) {
@@ -509,10 +563,80 @@ export class AgentService {
     input: ReturnType<typeof agentProvisionSchema.parse>,
     model: AiModel,
   ): Promise<Agent> {
+    const profile: Profile = {
+      name: input.name,
+      avatarUrl: input.avatarUrl ?? null,
+      behavior: input.behavior ?? null,
+      type: input.type,
+      communicationType: input.communicationType,
+      jobName: input.jobName ?? null,
+      jobSite: input.jobSite ?? null,
+      jobDescription: input.jobDescription ?? null,
+    };
+
+    // Agente de motor interno nasce só local, sem agente no GPTMaker (spec internal-engine). O
+    // token dos webhooks do GPTMaker não é usado, mas a coluna exige o hash.
+    if (engineOf(model) === 'internal') {
+      const webhookToken = randomBytes(32).toString('base64url');
+      return this.mirrored(owner.tenantId, (tx) =>
+        this.agents.insert(
+          owner.tenantId,
+          {
+            gptmakerAgentId: null,
+            ...profile,
+            modelId: model.id,
+            settings: input.settings ?? {},
+            status: 'ACTIVE',
+            webhookTokenHash: hashWebhookToken(webhookToken),
+          },
+          tx,
+        ),
+      );
+    }
+
+    const remote = await this.createMirror(owner, profile, input.settings, model);
+    try {
+      return await this.mirrored(owner.tenantId, async (tx) => {
+        await remote.settle(tx);
+        return this.agents.insert(
+          owner.tenantId,
+          {
+            gptmakerAgentId: remote.remoteId,
+            ...profile,
+            modelId: model.id,
+            settings: input.settings ?? {},
+            status: 'ACTIVE',
+            webhookTokenHash: hashWebhookToken(remote.webhookToken),
+          },
+          tx,
+        );
+      });
+    } catch (error) {
+      if (await this.discardRemote(remote.remoteId)) await remote.settle();
+      throw error;
+    }
+  }
+
+  /**
+   * Cria o agente no GPTMaker (com o nome puro), aplica o modelo em `prefferModel` e aponta os
+   * webhooks para esta API. O registro da tentativa guarda o dono caso a criação deixe um órfão;
+   * `settle` o apaga (na transação que grava o agente). O token em claro só vai ao GPTMaker, na URL
+   * dos webhooks; quem chama grava o hash.
+   */
+  private async createMirror(
+    owner: AgentOwner,
+    profile: Profile,
+    settings: AgentSettings | undefined,
+    model: AiModel,
+  ): Promise<{
+    remoteId: string;
+    webhookToken: string;
+    settle: (db?: Executor) => Promise<unknown>;
+  }> {
     // Sem o prefixo no nome, é este registro que aponta o dono se a criação deixar um órfão.
     const [attempt] = await this.db
       .insert(agentCreationAttempt)
-      .values({ tenantId: owner.tenantId, name: input.name })
+      .values({ tenantId: owner.tenantId, name: profile.name })
       .returning({ id: agentCreationAttempt.id });
     const attemptId = attempt!.id;
     const settle = (db: Executor = this.db) =>
@@ -520,18 +644,7 @@ export class AgentService {
 
     const remote = await this.callGptMaker(async () => {
       try {
-        return await this.gptmaker.createAgent(
-          remoteProfile({
-            name: input.name,
-            avatarUrl: input.avatarUrl ?? null,
-            behavior: input.behavior ?? null,
-            type: input.type,
-            communicationType: input.communicationType,
-            jobName: input.jobName ?? null,
-            jobSite: input.jobSite ?? null,
-            jobDescription: input.jobDescription ?? null,
-          }),
-        );
+        return await this.gptmaker.createAgent(remoteProfile(profile));
       } catch (error) {
         // Recusa é certeza de que nada foi criado; demais falhas podem ter criado (fica o registro).
         if (error instanceof GptMakerError && error.kind === 'VALIDATION') await settle();
@@ -543,12 +656,11 @@ export class AgentService {
       .set({ gptmakerAgentId: remote.id })
       .where(eq(agentCreationAttempt.id, attemptId));
 
-    // O token em claro só vai para o GPTMaker, na URL dos webhooks; aqui fica o hash.
     const webhookToken = randomBytes(32).toString('base64url');
     try {
       await this.callGptMaker(() =>
         this.gptmaker.updateAgentSettings(remote.id, {
-          ...input.settings,
+          ...settings,
           prefferModel: model.code,
         }),
       );
@@ -558,32 +670,11 @@ export class AgentService {
           webhookUrlsFor(this.env.API_PUBLIC_URL, webhookToken),
         ),
       );
-      return await this.mirrored(owner.tenantId, async (tx) => {
-        await settle(tx);
-        return this.agents.insert(
-          owner.tenantId,
-          {
-            gptmakerAgentId: remote.id,
-            name: input.name,
-            avatarUrl: input.avatarUrl ?? null,
-            behavior: input.behavior ?? null,
-            type: input.type,
-            communicationType: input.communicationType,
-            jobName: input.jobName ?? null,
-            jobSite: input.jobSite ?? null,
-            jobDescription: input.jobDescription ?? null,
-            modelId: model.id,
-            settings: input.settings ?? {},
-            status: 'ACTIVE',
-            webhookTokenHash: hashWebhookToken(webhookToken),
-          },
-          tx,
-        );
-      });
     } catch (error) {
       if (await this.discardRemote(remote.id)) await settle();
       throw error;
     }
+    return { remoteId: remote.id, webhookToken, settle };
   }
 
   /**
@@ -603,10 +694,12 @@ export class AgentService {
       );
     }
     if (!model?.active) throw modelNotAllowed();
+    // Modelo interno não vai a agente (nem como `prefferModel` no GPTMaker) até o motor existir.
+    assertAssignable(model);
     if (model.isDefault) return model;
 
     const planId = await this.planOf(tenantId);
-    if (!planId || !(await this.models.isAllowedForPlan(planId, model.id))) {
+    if (!planId || !(await this.models.isAllowedForTenant(planId, tenantId, model.id))) {
       throw modelNotAllowed();
     }
     return model;
@@ -716,6 +809,13 @@ const outOfSync = () =>
     HttpStatus.CONFLICT,
   );
 
+const engineSwitchNotConfirmed = () =>
+  new DomainError(
+    'ENGINE_SWITCH_NOT_CONFIRMED',
+    'Trocar o modelo muda o motor do agente e a conversa recomeça sem o contexto anterior; confirme para continuar',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+  );
+
 const modelNotAllowed = () =>
   new DomainError(
     'MODEL_NOT_ALLOWED',
@@ -740,6 +840,8 @@ function toView(row: Agent, model: AiModel): AgentView {
       displayName: model.displayName,
       creditsPerResponse: model.creditsPerResponse,
     },
+    engine: engineOf(model),
+    unsupported: unsupportedFeaturesOf(engineOf(model)),
     settings: row.settings,
     businessHours: row.businessHours,
     outOfHoursMessage: row.outOfHoursMessage,

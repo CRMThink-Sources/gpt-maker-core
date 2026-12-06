@@ -211,6 +211,34 @@
       "when": 1796326713594,
       "tag": "0029_zippy_leader",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796411014187,
+      "tag": "0030_useful_dust",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796417532548,
+      "tag": "0031_living_gorgon",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796445534887,
+      "tag": "0032_stiff_secret_warriors",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796446276228,
+      "tag": "0033_purple_slyde",
+      "breakpoints": true
     }
   ]
 }

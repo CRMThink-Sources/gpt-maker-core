@@ -16,6 +16,7 @@ import { runMigrations } from '../../src/shared/database/migrate';
 import { DomainError } from '../../src/shared/http/api-exception.filter';
 import * as schema from '../../src/shared/database/schema/index';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const {
   agent,
@@ -83,7 +84,7 @@ describe('backoffice: tenants', () => {
 
   beforeAll(async () => {
     [postgres, redisContainer] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
     ]);
     configureFieldCipher(randomBytes(32).toString('base64'));
@@ -172,6 +173,41 @@ describe('backoffice: tenants', () => {
 
     expect((await service.list(busy.tenantCode)).map((t) => t.id)).toEqual([busy.id]);
     expect((await service.list('BITRIX24.COM')).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('detalhe mostra o motor de cada agente; o interno não tem id no GPTMaker', async () => {
+    const row = await newTenant();
+    const gptmakerAgent = await newAgent(row.id);
+    const code = `openai/interno-${randomBytes(3).toString('hex')}`;
+    const [internal] = await db
+      .insert(aiModel)
+      .values({
+        code,
+        displayName: 'Interno',
+        creditsPerResponse: 1,
+        provider: 'openrouter',
+        openrouterModelId: code,
+        pricePromptUsd: '0.0000004',
+        priceCompletionUsd: '0.0000016',
+        priceSnapshotAt: new Date(),
+      })
+      .returning();
+    await db.insert(agent).values({
+      tenantId: row.id,
+      gptmakerAgentId: null,
+      name: 'Agente interno',
+      type: 'SUPPORT',
+      communicationType: 'NORMAL',
+      modelId: internal!.id,
+      webhookTokenHash: randomBytes(8).toString('hex'),
+    });
+
+    const detail = await service.detail(row.id);
+
+    const byName = Object.fromEntries(detail.agentList.map((a) => [a.name, a]));
+    expect(byName[gptmakerAgent.name]).toMatchObject({ engine: 'gptmaker' });
+    expect(byName[gptmakerAgent.name]!.gptmakerAgentId).toBeTruthy();
+    expect(byName['Agente interno']).toMatchObject({ engine: 'internal', gptmakerAgentId: null });
   });
 
   it('detalhe: agentes não removidos, movimentações sem débitos e consumo de 7 dias', async () => {

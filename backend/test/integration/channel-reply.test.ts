@@ -20,6 +20,7 @@ import * as schema from '../../src/shared/database/schema/index';
 import { EXCHANGES, USAGE_EVENTS } from '../../src/shared/messaging/topology';
 import { WireMock } from '../support/wiremock';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { agent, aiModel, messageLog, tenant } = schema;
 const SEND = '/rest/imbot.v2.Chat.Message.send.json';
@@ -46,7 +47,12 @@ describe('publicação da resposta no Bitrix', () => {
     },
   } as unknown as AmqpConnection;
 
-  const target = { gptmakerAgentId: 'gm-1', installationId: 77, modelCode: 'GPT_5_MINI' };
+  const target = {
+    engine: 'gptmaker' as const,
+    gptmakerAgentId: 'gm-1',
+    installationId: 77,
+    modelCode: 'GPT_5_MINI',
+  };
 
   const message = (): InboundMessage => ({
     tenantId,
@@ -88,7 +94,7 @@ describe('publicação da resposta no Bitrix', () => {
 
   beforeAll(async () => {
     [postgres, redisContainer, wiremock] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
       WireMock.start(),
     ]);
@@ -235,6 +241,28 @@ describe('publicação da resposta no Bitrix', () => {
       publisher.publish(message(), target, { message: '', images: [] }, 0),
     ).resolves.toBe('empty');
     expect(await sends()).toEqual([]);
+    expect(events).toEqual([]);
+  });
+
+  it('resposta do motor interno leva os tokens medidos no evento de uso', async () => {
+    await stubSend();
+    await publisher.publish(
+      message(),
+      target,
+      { message: 'Oi', usage: { promptTokens: 40, completionTokens: 9, reportedCostUsd: 0.001 } },
+      0,
+    );
+    expect(events[0]!.body).toMatchObject({
+      usage: { engine: 'internal', promptTokens: 40, completionTokens: 9, reportedCostUsd: 0.001 },
+    });
+  });
+
+  it('aviso do sistema (billable false) sai no Bitrix mas não gera evento de uso', async () => {
+    await stubSend();
+    await expect(
+      publisher.publish(message(), target, { message: 'Limite atingido', billable: false }, 0),
+    ).resolves.toBe('sent');
+    expect(await sends()).toHaveLength(1);
     expect(events).toEqual([]);
   });
 

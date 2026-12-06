@@ -163,6 +163,14 @@ export class InboundConsumer implements OnApplicationBootstrap {
           return;
         }
         await this.replies.publish(message, decision.target, reply, attempt);
+        // Limite diário do motor interno com transferência: o aviso saiu, agora o humano assume.
+        if (reply.handoff) {
+          await this.handoff.start({
+            tenantId: message.tenantId,
+            agentId: message.agentId,
+            dialogId: message.dialogId,
+          });
+        }
         await this.handoffAfterReply(message);
         return;
       }

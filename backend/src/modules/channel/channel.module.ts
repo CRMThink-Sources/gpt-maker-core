@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AgentsModule } from '../agents';
 import { BillingModule } from '../billing';
 import { BitrixModule } from '../bitrix';
+import { EngineModule } from '../engine';
 import { GptMakerModule } from '../gptmaker';
 import { TenancyModule } from '../tenancy';
 import { BotEventsController } from './bot-events.controller';
@@ -27,7 +28,7 @@ import { TransferConsumer } from './transfer.consumer';
 
 /** Canal chatbot do Bitrix (spec bitrix-chatbot-channel). */
 @Module({
-  imports: [AgentsModule, BillingModule, BitrixModule, GptMakerModule, TenancyModule],
+  imports: [AgentsModule, BillingModule, BitrixModule, EngineModule, GptMakerModule, TenancyModule],
   controllers: [BotEventsController, ChannelActivationController],
   providers: [
     ChannelActivationService,

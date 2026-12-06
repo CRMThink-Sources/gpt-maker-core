@@ -50,7 +50,7 @@ export class AgentPlanModels implements TenantLifecycleListener, OnModuleInit {
       return [];
     }
     const allowed = new Set(
-      (await this.models.listAllowedForPlan(projection.planId)).map((model) => model.id),
+      (await this.models.listAllowedForPlan(projection.planId, tenantId)).map((model) => model.id),
     );
     allowed.add(fallback.id);
 
@@ -74,8 +74,8 @@ export class AgentPlanModels implements TenantLifecycleListener, OnModuleInit {
     for (const row of rows) {
       if (allowed.has(row.modelId)) continue;
       try {
-        // Fora de sincronia não existe no GPTMaker: só o registro local muda.
-        if (row.status !== 'OUT_OF_SYNC') {
+        // Fora de sincronia ou de motor interno não existe no GPTMaker: só o registro local muda.
+        if (row.status !== 'OUT_OF_SYNC' && row.gptmakerAgentId) {
           await this.gptmaker.updateAgentSettings(row.gptmakerAgentId, {
             ...row.settings,
             prefferModel: fallback.code,

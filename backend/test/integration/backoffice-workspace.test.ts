@@ -18,6 +18,7 @@ import { configureFieldCipher } from '../../src/shared/crypto/field-cipher';
 import { runMigrations } from '../../src/shared/database/migrate';
 import * as schema from '../../src/shared/database/schema/index';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { agent, aiModel, auditLog, tenant, workspaceSyncFinding } = schema;
 
@@ -50,7 +51,7 @@ describe('backoffice: workspace GPTMaker', () => {
 
   beforeAll(async () => {
     [postgres, redisContainer] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
     ]);
     configureFieldCipher(randomBytes(32).toString('base64'));
@@ -130,7 +131,7 @@ describe('backoffice: workspace GPTMaker', () => {
       .returning();
     await db.insert(workspaceSyncFinding).values({
       kind: 'MISSING',
-      gptmakerAgentId: lost!.gptmakerAgentId,
+      gptmakerAgentId: lost!.gptmakerAgentId!,
       agentId: lost!.id,
     });
     await db.insert(workspaceSyncFinding).values({

@@ -17,6 +17,7 @@ import * as schema from '../../src/shared/database/schema/index';
 import { PlatformApiClient } from '../../src/shared/platform/platform-api.client';
 import { WireMock } from '../support/wiremock';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { agent, aiModel, paymentsOutbox, subscriptionState, tenant } = schema;
 const SUB = 501;
@@ -99,7 +100,7 @@ describe('outbox de pagamentos: agentes como itens de assinatura', () => {
 
   beforeAll(async () => {
     [postgres, wiremock] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       WireMock.start(),
     ]);
     configureFieldCipher(randomBytes(32).toString('base64'));

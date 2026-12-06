@@ -9,13 +9,17 @@ import { AuditService } from '../../src/modules/backoffice/audit.service';
 import { ModelsAdminService } from '../../src/modules/backoffice/models-admin.service';
 import { OperatorService } from '../../src/modules/backoffice/operator.service';
 import type { GptMakerClient } from '../../src/modules/gptmaker/gptmaker.client';
+import { InternalModelService } from '../../src/modules/models/internal-model.service';
 import { ModelCatalogService } from '../../src/modules/models/model-catalog.service';
+import { PricingSettingsService } from '../../src/modules/models/pricing-settings.service';
 import { ModelCostInsights } from '../../src/modules/reconciliation/model-cost-insights';
 import { previousDays } from '../../src/modules/reconciliation/reconciliation.service';
 import { configureFieldCipher } from '../../src/shared/crypto/field-cipher';
 import { runMigrations } from '../../src/shared/database/migrate';
 import * as schema from '../../src/shared/database/schema/index';
+import { FakeOpenRouterCatalog } from '../support/openrouter';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const {
   reconciliationAdjustment,
@@ -43,7 +47,7 @@ describe('backoffice: modelos de IA', () => {
   const updated: Array<{ agentId: string; model: unknown }> = [];
 
   beforeAll(async () => {
-    postgres = await new PostgreSqlContainer('postgres:16-alpine').start();
+    postgres = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
     configureFieldCipher(randomBytes(32).toString('base64'));
     await runMigrations(postgres.getConnectionUri());
     pool = testPool(postgres.getConnectionUri());
@@ -53,8 +57,11 @@ describe('backoffice: modelos de IA', () => {
         updated.push({ agentId, model: settings.prefferModel });
       },
     } as unknown as GptMakerClient;
+    const pricing = new PricingSettingsService(db);
     service = new ModelsAdminService(
       new ModelCatalogService(db, gptmaker),
+      new InternalModelService(db, new FakeOpenRouterCatalog().asService(), pricing),
+      pricing,
       new ModelCostInsights({ RECONCILIATION_TIMEZONE: TZ } as Env, db),
       new AuditService(db),
       db,

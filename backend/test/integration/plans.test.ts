@@ -14,6 +14,7 @@ import { DomainError } from '../../src/shared/http/api-exception.filter';
 import { PlatformApiClient } from '../../src/shared/platform/platform-api.client';
 import * as schema from '../../src/shared/database/schema/index';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { creditLedger, planEntitlement, subscriptionState, tenant } = schema;
 
@@ -114,7 +115,7 @@ describe('planos e checkout', () => {
 
   beforeAll(async () => {
     [postgres, redisContainer] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
     ]);
     configureFieldCipher(randomBytes(32).toString('base64'));

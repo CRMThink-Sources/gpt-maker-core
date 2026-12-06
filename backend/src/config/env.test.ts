@@ -140,4 +140,44 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...base, STORAGE_KEY_PREFIX: 'a b' })).toThrow(/STORAGE_KEY_PREFIX/);
     expect(() => loadEnv({ ...base, STORAGE_KEY_PREFIX: '../x' })).toThrow(/STORAGE_KEY_PREFIX/);
   });
+
+  describe('motor interno', () => {
+    it('vem desligado, sem chave, com retenção de 90 dias e limites padrão', () => {
+      const env = loadEnv(base);
+      expect(env.INTERNAL_ENGINE_ENABLED).toBe(false);
+      expect(env.OPENROUTER_API_KEY).toBeUndefined();
+      expect(env.ENGINE_HISTORY_RETENTION_DAYS).toBe(90);
+      expect(env.ENGINE_MAX_TOOL_ROUNDS).toBe(5);
+      expect(env.ENGINE_DAILY_LIMIT_PER_AGENT).toBe(1000);
+      expect(env.ENGINE_DAILY_LIMIT_PER_TENANT).toBe(5000);
+    });
+
+    it('liga o motor e lê a chave', () => {
+      const env = loadEnv({
+        ...base,
+        INTERNAL_ENGINE_ENABLED: 'true',
+        OPENROUTER_API_KEY: ' sk-or-teste ',
+      });
+      expect(env.INTERNAL_ENGINE_ENABLED).toBe(true);
+      expect(env.OPENROUTER_API_KEY).toBe('sk-or-teste');
+    });
+
+    it('chave vazia (linha em branco no .env) vale como ausente', () => {
+      expect(loadEnv({ ...base, OPENROUTER_API_KEY: '' }).OPENROUTER_API_KEY).toBeUndefined();
+    });
+
+    it.each([
+      ['retenção zero', { ENGINE_HISTORY_RETENTION_DAYS: '0' }],
+      ['ciclos negativos', { ENGINE_MAX_TOOL_ROUNDS: '-1' }],
+      ['limite diário fracionado', { ENGINE_DAILY_LIMIT_PER_AGENT: '1.5' }],
+      ['booleano inválido', { INTERNAL_ENGINE_ENABLED: 'sim' }],
+      ['motor ligado sem chave', { INTERNAL_ENGINE_ENABLED: 'true' }],
+      [
+        'motor ligado com chave vazia',
+        { INTERNAL_ENGINE_ENABLED: 'true', OPENROUTER_API_KEY: ' ' },
+      ],
+    ])('recusa %s', (_nome, extra) => {
+      expect(() => loadEnv({ ...base, ...extra })).toThrow();
+    });
+  });
 });

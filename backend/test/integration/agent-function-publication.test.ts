@@ -43,6 +43,8 @@ import * as schema from '../../src/shared/database/schema/index';
 import { DomainError } from '../../src/shared/http/api-exception.filter';
 import { FakeGptMaker } from '../support/fake-gptmaker';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
+import { noopKnowledge } from '../support/knowledge-stub';
 
 const {
   agent,
@@ -154,7 +156,7 @@ describe('publicação da função do agente', () => {
 
   beforeAll(async () => {
     [postgres, redisContainer] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
     ]);
     configureFieldCipher(randomBytes(32).toString('base64'));
@@ -194,6 +196,7 @@ describe('publicação da função do agente', () => {
       db,
       redis,
       env,
+      noopKnowledge,
     );
     const intentions = new IntentionService(repository, client, events, db, redis, env);
     trainingService = trainings;
@@ -648,7 +651,7 @@ describe('publicação da função do agente', () => {
       const owner2 = {
         id: view.id,
         tenantId: owner.tenantId,
-        gptmakerAgentId: row!.gptmakerAgentId,
+        gptmakerAgentId: row!.gptmakerAgentId!,
       };
       // A ausência só é confirmada na segunda passada.
       await trainingSync.syncAgent(owner2);

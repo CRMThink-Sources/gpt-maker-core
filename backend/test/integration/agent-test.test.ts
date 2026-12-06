@@ -1,3 +1,6 @@
+import { ConversationEngines } from '../../src/modules/engine';
+import { GptMakerEngine } from '../../src/modules/engine/gptmaker.engine';
+import { InternalEngine } from '../../src/modules/engine/internal.engine';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql';
@@ -19,6 +22,7 @@ import { runMigrations } from '../../src/shared/database/migrate';
 import * as schema from '../../src/shared/database/schema/index';
 import { EXCHANGES, USAGE_EVENTS } from '../../src/shared/messaging/topology';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { agent, agentTestConversation, agentTestMessage, aiModel, tenant } = schema;
 
@@ -51,7 +55,7 @@ describe('teste do agente', () => {
 
   beforeAll(async () => {
     [postgres, redisContainer] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
     ]);
     configureFieldCipher(randomBytes(32).toString('base64'));
@@ -73,7 +77,17 @@ describe('teste do agente', () => {
       },
     } as unknown as AmqpConnection;
     const database = db as unknown as Database;
-    service = new AgentTestService(gptmaker, balances, amqp, database, redis);
+    service = new AgentTestService(
+      new ConversationEngines(new GptMakerEngine(gptmaker), {
+        reply: async () => {
+          throw new Error('motor interno não usado neste teste');
+        },
+      } as unknown as InternalEngine),
+      balances,
+      amqp,
+      database,
+      redis,
+    );
     simulated = new TestConversations(database);
     const [model] = await db
       .insert(aiModel)
@@ -213,6 +227,35 @@ describe('teste do agente', () => {
       .from(agentTestMessage)
       .where(eq(agentTestMessage.conversationId, conversation.id));
     expect(message).toMatchObject({ role: 'USER', status: 'FAILED' });
+    expect(published).toEqual([]);
+  });
+
+  it('agente interno: não chama o GPTMaker e a falha do motor é recuperável, sem débito', async () => {
+    const [internal] = await db
+      .insert(aiModel)
+      .values({
+        code: 'openai/interno-teste',
+        displayName: 'Interno',
+        creditsPerResponse: 1,
+        provider: 'openrouter',
+        openrouterModelId: 'openai/interno-teste',
+        pricePromptUsd: '0.0000004',
+        priceCompletionUsd: '0.0000016',
+        priceSnapshotAt: new Date(),
+      })
+      .returning();
+    await db
+      .update(agent)
+      .set({ modelId: internal!.id, gptmakerAgentId: null })
+      .where(eq(agent.id, agentId));
+    const conversation = await service.create(tester, agentId, {});
+
+    // O motor interno desta suíte é um dublê que falha: a falha do motor vira erro recuperável.
+    expect(await errorOf(service.send(tester, agentId, conversation.id, { text: 'Oi' }))).toEqual({
+      code: 'TEST_REPLY_FAILED',
+      status: 503,
+    });
+    expect(sent).toEqual([]);
     expect(published).toEqual([]);
   });
 

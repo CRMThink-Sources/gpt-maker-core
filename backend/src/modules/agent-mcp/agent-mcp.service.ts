@@ -1,3 +1,4 @@
+import { requireGptmakerId } from '../../shared/http/agent-mirror';
 import { HttpStatus, Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import {
   type McpConnectionInput,
@@ -121,7 +122,8 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
   }
 
   async create(tenantId: string, agentId: string, raw: unknown): Promise<McpConnectionView> {
-    const owner = await this.agents.getById(tenantId, agentId);
+    // MCP do cliente: o GPTMaker é quem conecta e invoca; no motor interno ainda não existe.
+    const owner = requireGptmakerId(await this.agents.getById(tenantId, agentId));
     const input = this.parse(raw);
     const headers = this.resolveHeaders(input, {});
     const row = await this.connections.insert(tenantId, agentId, {
@@ -163,7 +165,8 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
     id: string,
     raw: unknown,
   ): Promise<McpConnectionView> {
-    const owner = await this.agents.getById(tenantId, agentId);
+    // MCP do cliente: o GPTMaker é quem conecta e invoca; no motor interno ainda não existe.
+    const owner = requireGptmakerId(await this.agents.getById(tenantId, agentId));
     const row = await this.connections.find(tenantId, agentId, id);
     if (!row) throw notFound();
     const input = this.parse(raw);

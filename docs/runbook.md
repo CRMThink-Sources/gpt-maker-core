@@ -50,6 +50,7 @@ assinatura da plataforma recusada. Exemplo: `dc logs --since 1h backend-worker |
 | `workspace-sync`             | `0 * * * *`    | agentes órfãos / `OUT_OF_SYNC`                      |
 | `training-sync`              | `30 * * * *`   | treinamentos                                        |
 | `training-image-cleanup`     | `15 4 * * *`   | limpeza de imagens                                  |
+| `conversation-retention`     | `17 * * * *`   | apaga histórico do motor interno vencido (lotes)    |
 | `reconciliation-daily`       | `20 6 * * *`   | reconciliação de consumo (03:20 de Brasília se UTC) |
 | `subscription-consistency`   | `17 */6 * * *` | confere assinaturas com a plataforma                |
 
@@ -503,3 +504,129 @@ group by b.title, n.status;
 - Conclua o deploy de **todas** as instâncias (API e worker) antes do primeiro disparo: um worker antigo não
   prioriza os avisos urgentes sobre as campanhas.
 - Voltar o código é seguro; o valor do enum e a tabela ficam no banco sem efeito.
+
+## 12. Modelos internos (OpenRouter): câmbio e divergência de preço
+
+Backoffice → **Modelos**. Spec: `openrouter-models`. Com o motor interno desligado (`INTERNAL_ENGINE_ENABLED=false`, produção), modelo interno só é cadastrado e
+liberado por portal: não é atribuível a agente, não aparece no portal e nunca vai ao GPTMaker. Ligado (staging), vale
+para o portal com plano e liberação (seção 11).
+
+- **Parâmetros de preço** (botão no topo da tela): valor de 1 crédito (R$), câmbio USD→BRL, margem, tokens médios
+  de entrada/saída. O câmbio é **manual**: confirmar o do dia antes de cadastrar ou reajustar modelos. Mostra autor
+  e data da última alteração; "Ainda no valor de partida" indica que ninguém confirmou. Só `ADMIN` altera. É só
+  sugestão: o custo em créditos gravado é decisão do operador.
+- **Divergência de preço**: a lista compara o preço gravado com o catálogo atual do OpenRouter (cache de 5 min).
+  O valor gravado nunca muda sozinho. Para acertar, usar **Atualizar preço** (mostra gravado × atual e a nova
+  sugestão; o custo em créditos só muda se o operador informar, e isso entra no histórico de custo).
+- **Catálogo indisponível** (`OPENROUTER_CATALOG_UNAVAILABLE`, 503): o OpenRouter não respondeu e não há cópia de
+  até 24 h; o resto da tela segue. Tentar de novo em instantes. Com cópia antiga, a tela avisa que está desatualizada.
+- **Restrição por portal**: botão **Portais**. Com a restrição ligada, só os portais da lista (e cujo plano permite
+  o modelo) o enxergam; desligar preserva a lista. Alterações são auditadas (`model.tenant_access_changed`).
+- Auditoria: `model.created`, `model.price_refreshed`, `pricing_settings.updated`.
+
+## 11. Motor interno (agentes com modelo OpenRouter)
+
+Spec: `internal-engine`. O agente cujo modelo é do provedor `openrouter` responde pelo motor interno: sem espelho
+no GPTMaker (`agent.gptmaker_agent_id` nulo), histórico próprio e débito fixo por resposta.
+
+### Ligar no staging
+
+1. `INTERNAL_ENGINE_ENABLED=true` e `OPENROUTER_API_KEY` no `.env` do backend (API **e** worker) e reiniciar os dois.
+   Sem a chave, toda resposta do motor falha com erro permanente e vai para atendente (nada é debitado).
+2. Backoffice → **Modelos**: cadastrar o modelo interno, liberar para o portal e conferir o plano do portal.
+3. No portal, trocar o modelo do agente (a tela pede a confirmação do aviso de contexto) e conversar no canal.
+4. **Produção fica com `INTERNAL_ENGINE_ENABLED=false`** até as três changes do motor e o piloto. Desligado, modelo
+   interno não é atribuível nem aparece no portal; agentes já internos deixam de poder ser criados, mas os que
+   existem continuam sendo respondidos pelo gate pelo `provider` do modelo.
+
+### Limites e variáveis
+
+| Variável                        | Padrão | Efeito                                                          |
+| ------------------------------- | ------ | --------------------------------------------------------------- |
+| `ENGINE_DAILY_LIMIT_PER_AGENT`  | 1000   | respostas/dia por agente (dia no fuso do agente)                |
+| `ENGINE_DAILY_LIMIT_PER_TENANT` | 5000   | respostas/dia por portal                                        |
+| `ENGINE_MAX_TOOL_ROUNDS`        | 5      | ciclos de ferramenta por resposta (sem ferramentas neste corte) |
+| `ENGINE_MAX_OUTPUT_TOKENS`      | 2000   | tokens de saída por resposta                                    |
+| `ENGINE_HISTORY_RETENTION_DAYS` | 90     | retenção do histórico (job `conversation-retention`)            |
+| `OPENROUTER_CHAT_TIMEOUT_MS`    | 60000  | tempo máximo de uma chamada ao modelo                           |
+
+Ao estourar o limite diário o cliente recebe uma mensagem fixa **uma vez por diálogo**; depois o diálogo vai ao
+atendente (se a transferência do agente está ligada) ou o agente cala no período. O `maxDailyMessages` do próprio
+agente usa a ação escolhida na tela (pausa de 30 s a 1 h, parar no dia, transferir). Chaves no Redis:
+`engine:count:*`, `engine:block:<agente>`, `engine:notice:*` (expiram sozinhas).
+
+### Custo e margem
+
+- `engine_usage` guarda tokens e custo estimado (preço gravado do modelo × tokens) por resposta; o débito do cliente
+  continua o custo fixo do modelo. Consulta: `select model_id, sum(estimated_cost_usd) from engine_usage where created_at > now() - interval '1 day' group by 1`.
+- Métrica `engine_margin_loss_total{model}` (worker, `:9464/metrics`): respostas cujo custo estimado em reais superou
+  o valor dos créditos debitados (câmbio e valor do crédito de **Parâmetros de preço**). Subindo ⇒ reajustar o custo
+  em créditos do modelo em Backoffice → Modelos. Também há log `alert: true` por ocorrência.
+
+### Falhas
+
+- `OPENROUTER_API_KEY` ausente/recusada (`UNAUTHORIZED`), pedido recusado (`VALIDATION`, ex.: modelo sem suporte a
+  `data_collection = deny`) ou resposta inválida: erro **permanente**, vai direto à DLQ e o diálogo ao atendente.
+- 429, 5xx e tempo esgotado: **transitórios**, seguem a retentativa da fila e depois a DLQ. Circuito aberto após 5
+  falhas seguidas: as chamadas falham rápido por 30 s.
+- Nada é debitado em nenhum caso de falha. Agente `engine = gptmaker` sem id no GPTMaker (modelo caiu para o padrão
+  depois de downgrade): `NOT_CONFIGURED`; trocar o modelo do agente no portal cria o espelho.
+
+### Privacidade
+
+O texto das conversas fica em `conversation_message` cifrado (`FieldCipher`) por 90 dias e nunca vai a log. Toda
+chamada ao OpenRouter envia `provider.data_collection = deny`. Política de privacidade/aviso ao cliente final (LGPD)
+ainda pendente de definição do dono do produto.
+
+## 13. Visão do agente no backoffice
+
+Página somente leitura em `/admin/tenants/<portal>/agents/<agente>` (aberta pelo nome do agente no detalhe do portal),
+para qualquer operador autenticado, com três abas: Configuração, Conteúdo treinado e Uso e custo. Não há nenhuma ação
+sobre o agente (pausar, editar etc. ficam para uma change futura).
+
+- **Endpoints**: `GET /admin/tenants/:id/agents/:agentId` (ficha + treinamentos, intenções e funções) e
+  `GET /admin/tenants/:id/agents/:agentId/usage?from=AAAA-MM-DD&to=AAAA-MM-DD` (padrão: últimos 30 dias; máximo 92).
+- **Auditoria**: cada abertura da ficha grava `agent.view` (operador, portal e agente; nunca o conteúdo lido) em
+  Auditoria → filtro "Leitura de agentes". Se a gravação falhar, a ficha **não é entregue** (503 `AUDIT_UNAVAILABLE`, log
+  `auditoria agent.view não gravada`): tratar como falha do banco, não liberar o conteúdo por outro caminho. A consulta de
+  uso não audita (só números).
+- **O que a ficha mostra**: comportamento, perfil, horário, settings, tipo/estado/tags/expiração dos treinamentos
+  (nome do documento ou só o domínio do site; nunca o texto, a URL completa nem a chave do storage), intenções (nome e
+  quando usar; nunca cabeçalhos nem URL) e a função aplicada. O texto das conversas **não** é exibido (LGPD pendente).
+- **Uso e margem**: dias em horário de Brasília. Margem = créditos debitados × valor do crédito − custo estimado (US$ ×
+  câmbio), só de conversas reais; o teste do agente aparece à parte. Usa o câmbio e o valor do crédito **de hoje**
+  (Modelos → parâmetros de preço), então mudar esses valores reprecifica o histórico exibido. Estorno e ajuste não entram.
+  Agente do GPTMaker mostra "sem medição".
+
+## 14. Base de conhecimento do motor interno (pgvector)
+
+Agente de modelo interno (OpenRouter) consulta os treinamentos de **texto** em uma base própria no Postgres (spec
+`agent-knowledge-base`). Site, vídeo e documento não são consultados nesse motor; a imagem do texto não é enviada ao cliente.
+
+- **Imagem do Postgres**: `infra/postgres/Dockerfile` (`postgres:16-alpine` + pgvector, mesma base e mesmo volume de
+  antes; **não** trocar para a imagem Debian do pgvector, porque a ordenação de textos muda e índices corrompem).
+  Dev: `docker compose -f infra/docker-compose.yml up -d --build postgres`. Testes de integração: o Vitest constrói
+  `gptmaker-postgres:test` sozinho (precisa de Docker). Produção/staging: o workflow `Release` publica
+  `ghcr.io/<dono>/gptmaker-postgres:pg16-pgvector0.8.0` (tag estável; o cache mantém o mesmo digest, então um deploy comum
+  não recria o contêiner do banco).
+- **Primeira subida no staging (ensaio obrigatório antes da produção)**: 1) backup do banco (`pg_dump`); 2) deploy do
+  `develop`; 3) `docker compose ... ps` com o Postgres saudável e `psql -c '\dx'` mostrando `vector`; 4) a migration
+  `CREATE EXTENSION IF NOT EXISTS vector` roda no start da API; 5) criar um texto num agente interno e conferir que ele
+  passa a "Pronto" e é usado na resposta. Rollback: voltar a tag anterior do compose; a extensão e a tabela
+  `training_chunk` ficam e são ignoradas pelo código antigo.
+- **Como indexa**: criar/editar um texto grava `PROCESSING` e publica `knowledge.index`; o worker gera o vetor
+  (`EMBEDDING_MODEL`, 1536 dimensões, mesma `OPENROUTER_API_KEY`) e marca `DONE`. A varredura do worker (a cada minuto)
+  refaz o que ficou parado: texto em processamento há mais de 3 minutos e os textos de um agente que acabou de trocar
+  para o motor interno. Passa a `FAILED` em erro permanente ou depois de 1 dia sem conseguir.
+- **Reenfileirar manualmente**: basta o texto estar `PROCESSING` com `updated_at` antigo (a varredura o pega); para um
+  `FAILED`, o cliente usa "Tentar de novo" na tela ou edita o texto.
+- **Métricas/logs**: `knowledge_index_total{outcome}` (indexed, skipped, stale, retry, failed),
+  `knowledge_search_failures_total` (a busca falhou e a resposta saiu sem trechos; o log traz só a categoria do erro,
+  nunca a pergunta). Custo do embedding: `engine_usage.embedding_tokens` e `embedding_cost_usd` (somado ao custo estimado
+  da resposta, logo entra na margem).
+- **Ajustes por ambiente**: `KNOWLEDGE_TOP_K` (padrão 4), `KNOWLEDGE_MAX_DISTANCE` (padrão 0,6; menor = mais exigente),
+  `EMBEDDING_MODEL`, `EMBEDDING_TIMEOUT_MS`, `EMBEDDING_PRICE_USD_PER_TOKEN`. Trocar de modelo de embedding com outra
+  dimensão exige migration e reindexação (`embedding_model` fica gravado em cada trecho).
+- **Voltar para o GPTMaker**: os textos feitos enquanto o agente era interno **não** são enviados ao GPTMaker ao voltar
+  (e os apagados localmente podem voltar da sincronização). O portal avisa isso na troca; a decisão de reenviar fica para o
+  dono do produto.

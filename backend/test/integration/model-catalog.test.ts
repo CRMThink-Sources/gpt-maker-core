@@ -13,6 +13,7 @@ import { runMigrations } from '../../src/shared/database/migrate';
 import * as schema from '../../src/shared/database/schema/index';
 import { WireMock } from '../support/wiremock';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { agent, aiModel, aiModelCostHistory, planAllowedModel, planEntitlement, tenant } = schema;
 const ACTOR = 'operator:test';
@@ -80,7 +81,7 @@ describe('catálogo de modelos', () => {
 
   beforeAll(async () => {
     [postgres, wiremock] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       WireMock.start(),
     ]);
     configureFieldCipher(randomBytes(32).toString('base64'));

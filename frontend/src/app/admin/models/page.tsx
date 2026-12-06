@@ -10,17 +10,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { PlusIcon } from '@/components/icons';
 import { Modal } from '@/components/modal';
 import { Alert, Badge, buttonClass, Card, Loading, PageHeader, Spinner } from '@/components/ui';
+import { formatPricePerMillion } from '@/lib/admin-models';
 import { ApiRequestError } from '@/lib/platform-session';
 import { Field, inputClass } from '../../app/agents/agent-fields';
 import { useAdmin, useOperator } from '../admin-provider';
-
-function message(e: unknown, fallback: string): string {
-  return e instanceof ApiRequestError && !e.code.startsWith('HTTP_') ? e.message : fallback;
-}
-
-function dateTime(iso: string): string {
-  return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-}
+import { InternalModelForm } from './internal-model-form';
+import { PricingSettingsDialog } from './pricing-settings-dialog';
+import { RefreshPriceDialog } from './refresh-price-dialog';
+import { dateTime, message } from './shared';
+import { TenantAccessDialog } from './tenant-access-dialog';
 
 /** Criação e edição. O código só é informado na criação (agentes e ledger o referenciam). */
 function ModelForm({
@@ -224,7 +222,8 @@ function RemoveModel({
   onDone: (migrated: number) => void;
 }) {
   const { api } = useAdmin();
-  const options = models.filter((m) => m.active && m.id !== model.id);
+  // Modelo interno nunca é substituto: agente não usa modelo interno até o motor existir.
+  const options = models.filter((m) => m.active && m.id !== model.id && m.provider === 'gptmaker');
   const [replacement, setReplacement] = useState(options.find((m) => m.isDefault)?.id ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -317,6 +316,10 @@ export default function AdminModelsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<
     | { kind: 'create' }
+    | { kind: 'internal' }
+    | { kind: 'pricing' }
+    | { kind: 'tenants'; model: AdminModelView }
+    | { kind: 'refresh'; model: AdminModelView }
     | { kind: 'edit'; model: AdminModelView; suggestion?: number | null }
     | { kind: 'history'; model: AdminModelView }
     | { kind: 'remove'; model: AdminModelView }
@@ -355,6 +358,7 @@ export default function AdminModelsPage() {
   }
 
   const stale = models?.filter((m) => m.insight.stale) ?? [];
+  const internal = models?.filter((m) => m.provider === 'openrouter') ?? [];
 
   return (
     <>
@@ -362,16 +366,35 @@ export default function AdminModelsPage() {
         title="Modelos de IA"
         description="Custo em créditos por resposta, uso e média real cobrada pelo GPTMaker (últimos 30 dias)."
         actions={
-          isAdmin && (
+          <>
             <button
               type="button"
-              onClick={() => setDialog({ kind: 'create' })}
-              className={buttonClass()}
+              onClick={() => setDialog({ kind: 'pricing' })}
+              className={buttonClass('secondary')}
             >
-              <PlusIcon className="size-4" />
-              Novo modelo
+              Parâmetros de preço
             </button>
-          )
+            {isAdmin && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setDialog({ kind: 'internal' })}
+                  className={buttonClass('secondary')}
+                >
+                  <PlusIcon className="size-4" />
+                  Modelo interno (OpenRouter)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDialog({ kind: 'create' })}
+                  className={buttonClass()}
+                >
+                  <PlusIcon className="size-4" />
+                  Novo modelo
+                </button>
+              </>
+            )}
+          </>
         }
       />
       {error && (
@@ -382,6 +405,12 @@ export default function AdminModelsPage() {
       {notice && (
         <Alert tone="success" className="mb-4">
           {notice}
+        </Alert>
+      )}
+      {internal.length > 0 && (
+        <Alert tone="warning" className="mb-4">
+          Modelos internos ainda não aparecem para os clientes e não podem ser usados por agentes: o
+          motor próprio de execução ainda não foi ativado.
         </Alert>
       )}
       {stale.length > 0 && (
@@ -412,8 +441,35 @@ export default function AdminModelsPage() {
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <code className="text-xs text-zinc-400">{m.code}</code>
                       {m.isDefault && <Badge tone="brand">Padrão</Badge>}
+                      {m.provider === 'openrouter' && <Badge tone="brand">Interno</Badge>}
                       {!m.active && <Badge tone="zinc">Inativo</Badge>}
                     </div>
+                    {m.provider === 'openrouter' && (
+                      <div className="mt-1.5 space-y-1 text-xs text-zinc-500">
+                        {m.priceSnapshot && (
+                          <p>
+                            Entrada {formatPricePerMillion(m.priceSnapshot.pricePromptUsd)} · Saída{' '}
+                            {formatPricePerMillion(m.priceSnapshot.priceCompletionUsd)} por 1M de
+                            tokens (gravado em {dateTime(m.priceSnapshot.takenAt)})
+                          </p>
+                        )}
+                        <p>
+                          {m.restrictToTenants
+                            ? `Restrito a ${m.tenantsAllowed} portal(is)`
+                            : 'Sem restrição de portal'}
+                        </p>
+                        {m.priceDrift && (
+                          <div>
+                            <Badge tone="amber">
+                              Preço mudou no OpenRouter: entrada{' '}
+                              {formatPricePerMillion(m.priceDrift.currentPromptUsd)}, saída{' '}
+                              {formatPricePerMillion(m.priceDrift.currentCompletionUsd)} · sugerido{' '}
+                              {m.priceDrift.suggestedCredits}
+                            </Badge>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums text-zinc-900">
                     {m.creditsPerResponse}
@@ -451,6 +507,24 @@ export default function AdminModelsPage() {
                       >
                         Histórico
                       </button>
+                      {m.provider === 'openrouter' && (
+                        <button
+                          type="button"
+                          onClick={() => setDialog({ kind: 'tenants', model: m })}
+                          className={buttonClass('ghost', 'sm')}
+                        >
+                          Portais
+                        </button>
+                      )}
+                      {isAdmin && m.priceDrift && (
+                        <button
+                          type="button"
+                          onClick={() => setDialog({ kind: 'refresh', model: m })}
+                          className={buttonClass('ghost', 'sm')}
+                        >
+                          Atualizar preço
+                        </button>
+                      )}
                       {isAdmin && (
                         <>
                           <button
@@ -466,7 +540,7 @@ export default function AdminModelsPage() {
                           >
                             {m.insight.stale ? 'Aplicar sugestão' : 'Editar'}
                           </button>
-                          {!m.isDefault && m.active && (
+                          {!m.isDefault && m.active && m.provider === 'gptmaker' && (
                             <button
                               type="button"
                               disabled={busyId === m.id}
@@ -512,6 +586,50 @@ export default function AdminModelsPage() {
           onClose={() => setDialog(null)}
           onSaved={() => {
             setDialog(null);
+            reload();
+          }}
+        />
+      )}
+      {dialog?.kind === 'internal' && (
+        <InternalModelForm
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            setNotice('Modelo interno cadastrado.');
+            reload();
+          }}
+        />
+      )}
+      {dialog?.kind === 'pricing' && (
+        <PricingSettingsDialog
+          canEdit={isAdmin}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            setNotice('Parâmetros de preço salvos. Valem para as próximas sugestões.');
+            reload();
+          }}
+        />
+      )}
+      {dialog?.kind === 'tenants' && (
+        <TenantAccessDialog
+          model={dialog.model}
+          canEdit={isAdmin}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            setNotice('Portais com acesso atualizados.');
+            reload();
+          }}
+        />
+      )}
+      {dialog?.kind === 'refresh' && (
+        <RefreshPriceDialog
+          model={dialog.model}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            setNotice('Preço atualizado.');
             reload();
           }}
         />
