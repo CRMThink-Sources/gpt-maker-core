@@ -1,11 +1,11 @@
 import { hasGptmakerId } from '../../shared/http/agent-mirror';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { newTraceId, runWithContext } from '../../shared/context/request-context';
 import { DB, type Database } from '../../shared/database/database.module';
-import { agent, training } from '../../shared/database/schema/index';
+import { agent, aiModel, training } from '../../shared/database/schema/index';
 import { DistributedLock } from '../../shared/redis/distributed-lock';
 import { REDIS } from '../../shared/redis/redis.module';
 import { ObjectStorage } from '../../shared/storage/object-storage';
@@ -97,12 +97,17 @@ export class TrainingSyncService {
 
   /** Agentes ativos e inativos; removidos e fora de sincronia não têm treinamentos no GPTMaker. */
   async syncAll(now = new Date()): Promise<TrainingSyncSummary> {
-    // Agente de motor interno não tem espelho no GPTMaker: nada a sincronizar.
+    // Agente de motor interno não tem treinamento no GPTMaker: sem espelho não há o que sincronizar
+    // e, com espelho mas modelo interno, os treinamentos são só locais (spec agent-knowledge-base):
+    // sincronizar os marcaria como perdidos e importaria o que sobrou lá.
     const agents = (
       await this.db
         .select({ id: agent.id, tenantId: agent.tenantId, gptmakerAgentId: agent.gptmakerAgentId })
         .from(agent)
-        .where(inArray(agent.status, ['ACTIVE', 'INACTIVE']))
+        .innerJoin(aiModel, eq(aiModel.id, agent.modelId))
+        .where(
+          and(inArray(agent.status, ['ACTIVE', 'INACTIVE']), ne(aiModel.provider, 'openrouter')),
+        )
     ).filter(hasGptmakerId);
     const summary = emptySummary();
     for (const row of agents) {
