@@ -114,6 +114,22 @@ describe('visão do agente no backoffice', () => {
     expect(screen.getByText('Nenhuma função aplicada.')).toBeTruthy();
   });
 
+  it('agente interno: a aba de conteúdo explica que o estado é o da indexação', async () => {
+    mockApi(view());
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    fireEvent.click(screen.getByRole('tab', { name: 'Conteúdo treinado' }));
+    expect(screen.getByText(/estado de cada texto é o da indexação/)).toBeTruthy();
+  });
+
+  it('agente do GPTMaker: a aba de conteúdo não fala de indexação', async () => {
+    mockApi(view({ engine: 'gptmaker', gptmakerAgentId: 'gm-1' }));
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    fireEvent.click(screen.getByRole('tab', { name: 'Conteúdo treinado' }));
+    expect(screen.queryByText(/indexação/)).toBeNull();
+  });
+
   it('a aba de uso mostra totais, margem e a tabela por dia', async () => {
     mockApi(view());
     render(<AdminAgentPage />);

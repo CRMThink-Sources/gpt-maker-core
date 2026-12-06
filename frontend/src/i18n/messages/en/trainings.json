@@ -70,7 +70,9 @@
     "tagsOnlyAction": "Tags",
     "expiresOn": "expires on {date}",
     "expiredOn": "expired on {date}",
-    "expiredHint": "Removed from the assistant; only the record stays here."
+    "expiredHint": "Removed from the assistant; only the record stays here.",
+    "internalNoticeTitle": "This agent uses the internal engine",
+    "internalNotice": "Only text trainings are consulted here. Websites, videos and documents are not handled, and the image of a text is not sent to the customer. After saving, each text stays \"Processing\" until it is ready to be consulted."
   },
   "add": {
     "title": "Add training",
