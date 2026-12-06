@@ -4,6 +4,7 @@ import { GptMakerModule } from './gptmaker';
 import { ModelsModule } from './models';
 import { SemanticModule } from './semantic';
 import { AgentsModule } from './agents';
+import { KnowledgeModule } from './knowledge';
 import { TrainingModule } from './training';
 import { IntentionsModule } from './intentions';
 import { AgentMcpModule } from './agent-mcp';
@@ -28,6 +29,7 @@ export const DOMAIN_MODULES = [
   ModelsModule,
   SemanticModule,
   AgentsModule,
+  KnowledgeModule,
   TrainingModule,
   IntentionsModule,
   AgentMcpModule,
