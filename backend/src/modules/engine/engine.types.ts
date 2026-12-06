@@ -30,6 +30,9 @@ export interface EngineUsage {
   completionTokens: number;
   /** Custo informado pelo OpenRouter, quando vier (USD). */
   reportedCostUsd?: number | null;
+  /** Busca na base de conhecimento (embedding da pergunta); ausente quando não houve busca. */
+  embeddingTokens?: number;
+  embeddingCostUsd?: number;
 }
 
 /** Resposta neutra: o canal e o teste não conhecem o formato de cada motor. */
