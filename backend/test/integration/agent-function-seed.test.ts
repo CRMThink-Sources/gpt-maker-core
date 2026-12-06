@@ -10,6 +10,7 @@ import { configureFieldCipher } from '../../src/shared/crypto/field-cipher';
 import { runMigrations } from '../../src/shared/database/migrate';
 import * as schema from '../../src/shared/database/schema/index';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { agentFunctionTemplate, agentFunctionTemplateVersion } = schema;
 
@@ -21,7 +22,7 @@ describe('seed das funções do agente', () => {
   let catalog: FunctionCatalog;
 
   beforeAll(async () => {
-    postgres = await new PostgreSqlContainer('postgres:16-alpine').start();
+    postgres = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
     configureFieldCipher(randomBytes(32).toString('base64'));
     await runMigrations(postgres.getConnectionUri());
     pool = testPool(postgres.getConnectionUri());

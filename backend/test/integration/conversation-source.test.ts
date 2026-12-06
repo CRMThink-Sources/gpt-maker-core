@@ -11,6 +11,7 @@ import { runMigrations } from '../../src/shared/database/migrate';
 import * as schema from '../../src/shared/database/schema/index';
 import { testPool } from '../support/postgres';
 import { WireMock } from '../support/wiremock';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { agent, agentTestConversation, agentTestMessage, aiModel, tenant } = schema;
 
@@ -143,7 +144,7 @@ describe('conversas do agente para análise', () => {
 
   beforeAll(async () => {
     [postgres, wiremock] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       WireMock.start(),
     ]);
     await runMigrations(postgres.getConnectionUri());

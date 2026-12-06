@@ -13,6 +13,7 @@ import { runMigrations } from '../../src/shared/database/migrate';
 import { initMetrics } from '../../src/shared/metrics/metrics';
 import { startRabbitMQ } from '../support/rabbitmq';
 import { WireMock } from '../support/wiremock';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 describe('api: health e métricas', () => {
   let postgres: StartedPostgreSqlContainer;
@@ -23,7 +24,7 @@ describe('api: health e métricas', () => {
 
   beforeAll(async () => {
     [postgres, redis, rabbit, wiremock] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
       startRabbitMQ(),
       WireMock.start(),

@@ -11,6 +11,7 @@ import type { AppSession } from '../../src/modules/tenancy';
 import { runMigrations } from '../../src/shared/database/migrate';
 import * as schema from '../../src/shared/database/schema/index';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { agent, agentBot, aiModel, tenant } = schema;
 
@@ -74,7 +75,7 @@ describe('ligar o agente a um canal aberto', () => {
   }
 
   beforeAll(async () => {
-    postgres = await new PostgreSqlContainer('postgres:16-alpine').start();
+    postgres = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
     await runMigrations(postgres.getConnectionUri());
     pool = testPool(postgres.getConnectionUri());
     db = drizzle(pool, { schema });

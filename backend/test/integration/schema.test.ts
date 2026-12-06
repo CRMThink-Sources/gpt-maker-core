@@ -8,6 +8,7 @@ import { configureFieldCipher } from '../../src/shared/crypto/field-cipher';
 import { runMigrations } from '../../src/shared/database/migrate';
 import * as schema from '../../src/shared/database/schema/index';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const {
   aiModel,
@@ -50,7 +51,7 @@ describe('schema e migrações', () => {
   }
 
   beforeAll(async () => {
-    container = await new PostgreSqlContainer('postgres:16-alpine').start();
+    container = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
     configureFieldCipher(randomBytes(32).toString('base64'));
     await runMigrations(container.getConnectionUri());
     pool = testPool(container.getConnectionUri());

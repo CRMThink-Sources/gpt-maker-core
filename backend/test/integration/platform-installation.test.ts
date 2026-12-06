@@ -27,6 +27,7 @@ import { channelInboundQueue } from '../../src/shared/messaging/topology';
 import { initMetrics } from '../../src/shared/metrics/metrics';
 import { startRabbitMQ } from '../support/rabbitmq';
 import { WireMock } from '../support/wiremock';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 // Fluxo da seção 6 contra a API real (Postgres, Redis, RabbitMQ) com o WireMock fazendo o papel
 // do crmthink-platform (tokens, instalação, JWKS), do portal Bitrix e do GPTMaker.
@@ -112,7 +113,7 @@ describe('instalação, eventos e sessão via crmthink-platform', () => {
 
   beforeAll(async () => {
     [postgres, redis, rabbit, wiremock] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
       startRabbitMQ(),
       WireMock.start(),

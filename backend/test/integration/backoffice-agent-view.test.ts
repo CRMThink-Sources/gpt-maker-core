@@ -30,6 +30,7 @@ import * as schema from '../../src/shared/database/schema/index';
 import { ApiExceptionFilter, DomainError } from '../../src/shared/http/api-exception.filter';
 import { REDIS } from '../../src/shared/redis/redis.module';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const H = { 'X-Backoffice': '1' };
 const currentStep = () => Math.floor(Date.now() / 30_000);
@@ -127,7 +128,7 @@ describe('backoffice: visão do agente', () => {
 
   beforeAll(async () => {
     [postgres, redisContainer] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
     ]);
     configureFieldCipher(randomBytes(32).toString('base64'));

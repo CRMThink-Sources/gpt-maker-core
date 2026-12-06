@@ -20,7 +20,7 @@ API_DOMAIN="$(env_value API_DOMAIN)"
 PREVIOUS_TAG="$(cat .current_tag 2>/dev/null || true)"
 
 up() {
-  IMAGE_TAG="$1" $COMPOSE pull backend-api backend-worker frontend
+  IMAGE_TAG="$1" $COMPOSE pull backend-api backend-worker frontend postgres
   IMAGE_TAG="$1" $COMPOSE up -d --remove-orphans
 }
 
