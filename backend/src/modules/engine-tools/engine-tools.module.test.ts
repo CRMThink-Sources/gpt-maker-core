@@ -1,7 +1,9 @@
 import { Global, Inject, Injectable, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
+import { ENV } from '../../config/config.module';
 import { DB } from '../../shared/database/database.module';
+import { REDIS } from '../../shared/redis/redis.module';
 import { CrmToolsModule, CrmToolsService } from '../crm-tools';
 import { ENGINE_TOOLBOX, noTools, type EngineToolbox } from '../engine';
 import { ApiIntentionCaller, IntentionRunner, IntentionsModule } from '../intentions';
@@ -18,7 +20,14 @@ class Consumer {
 class OtherModule {}
 
 @Global()
-@Module({ providers: [{ provide: DB, useValue: {} }], exports: [DB] })
+@Module({
+  providers: [
+    { provide: DB, useValue: {} },
+    { provide: ENV, useValue: { ENGINE_TOOL_CALL_RETENTION_DAYS: 30 } },
+    { provide: REDIS, useValue: {} },
+  ],
+  exports: [DB, ENV, REDIS],
+})
 class FakeDatabaseModule {}
 
 @Module({

@@ -19,6 +19,7 @@ import { OpenRouterChatClient } from '../../src/modules/models';
 import { PendingHandoffs } from '../../src/modules/channel/pending-handoff';
 import { EngineToolboxService } from '../../src/modules/engine-tools/engine-toolbox.service';
 import { intentionToolName } from '../../src/modules/engine-tools/intention-tools';
+import { ToolCallRepository } from '../../src/modules/engine-tools/tool-call.repository';
 import { CRM_GUIDANCE_DEFAULTS } from '../../src/modules/crm-tools/crm-guidance.defaults';
 import type { CrmGuidanceService } from '../../src/modules/crm-tools/crm-guidance.service';
 import { CrmToolsService } from '../../src/modules/crm-tools/crm-tools.service';
@@ -196,9 +197,13 @@ describe('ferramentas de intenção do motor interno', () => {
     );
     // Em teste a API do cliente é local; o guarda continua valendo para qualquer outro endereço.
     api = new ApiIntentionCaller({ isBlocked: (address) => address === '127.0.0.2' });
-    toolbox = new EngineToolboxService(db, runner, api, {
-      callerFor: async () => ({ status: 'disabled' }),
-    } as unknown as CrmToolsService);
+    toolbox = new EngineToolboxService(
+      db,
+      runner,
+      api,
+      { callerFor: async () => ({ status: 'disabled' }) } as unknown as CrmToolsService,
+      new ToolCallRepository(db),
+    );
     customerApi = http.createServer((req, res) => {
       const chunks: Buffer[] = [];
       req.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -485,6 +490,7 @@ describe('ferramentas de intenção do motor interno', () => {
         } as unknown as IntentionRunner,
         new ApiIntentionCaller(),
         { callerFor: async () => ({ status: 'disabled' }) } as unknown as CrmToolsService,
+        new ToolCallRepository(db),
       );
 
       const reply = await broken.run(call(intentionToolName(intentionA), { nome: 'M' }), input());
@@ -546,6 +552,7 @@ describe('ferramentas de intenção do motor interno', () => {
         {} as IntentionRunner,
         new ApiIntentionCaller(),
         crm,
+        new ToolCallRepository(db),
       );
     };
 
@@ -859,7 +866,7 @@ describe('ferramentas de intenção do motor interno', () => {
             url: `${customerUrl}/pedidos/{{nome}}`,
             actions: [],
           });
-          full = new EngineToolboxService(db, runner, api, crm);
+          full = new EngineToolboxService(db, runner, api, crm, new ToolCallRepository(db));
         });
 
         it('o modelo usa a ação do Bitrix24, a API do cliente e o CRM na mesma resposta', async () => {

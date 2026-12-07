@@ -1,4 +1,11 @@
-import { type BusinessHours, WEEK_DAYS, type WeekDay } from '@gptmaker/contracts';
+import {
+  type AdminToolCallKind,
+  type AdminToolCallOutcome,
+  type AdminToolCallSource,
+  type BusinessHours,
+  WEEK_DAYS,
+  type WeekDay,
+} from '@gptmaker/contracts';
 
 /** Textos e formatos da visão do agente no backoffice (spec agent-admin-view). */
 
@@ -75,4 +82,61 @@ export function defaultUsagePeriod(now = new Date()): { from: string; to: string
   const start = new Date(now);
   start.setDate(start.getDate() - 29);
   return { from: iso(start), to: iso(now) };
+}
+
+/** Chamadas de ferramenta do motor interno (spec agent-admin-view, "Chamadas de ferramenta"). */
+export const TOOL_KIND_LABELS: Record<AdminToolCallKind, string> = {
+  bitrix: 'Bitrix24',
+  api: 'API do cliente',
+  crm: 'CRM',
+  unknown: 'Desconhecida',
+};
+
+export const TOOL_OUTCOME_LABELS: Record<AdminToolCallOutcome, string> = {
+  ok: 'Sucesso',
+  invalid: 'Argumento inválido',
+  not_found: 'Não encontrada',
+  not_identified: 'Cliente não identificado',
+  simulated: 'Simulada (teste)',
+  unavailable: 'Indisponível',
+  rate_limited: 'Limite de uso',
+  timeout: 'Tempo esgotado',
+  failed: 'Falha',
+};
+
+export const TOOL_SOURCE_LABELS: Record<AdminToolCallSource, string> = {
+  channel: 'Conversa real',
+  test: 'Teste',
+};
+
+/** Cor do resultado: sucesso e simulação em verde, problema do lado do sistema em vermelho. */
+export function toolOutcomeTone(outcome: AdminToolCallOutcome): 'green' | 'amber' | 'red' | 'zinc' {
+  if (outcome === 'ok' || outcome === 'simulated') return 'green';
+  if (outcome === 'failed' || outcome === 'timeout' || outcome === 'unavailable') return 'red';
+  if (outcome === 'invalid' || outcome === 'not_found' || outcome === 'rate_limited')
+    return 'amber';
+  return 'zinc';
+}
+
+export interface ToolCallFilters {
+  from: string;
+  to: string;
+  kind?: AdminToolCallKind | '';
+  outcome?: AdminToolCallOutcome | '';
+  source?: AdminToolCallSource | '';
+}
+
+/** Endereço da consulta: filtros vazios ficam de fora, e o cursor só entra do "carregar mais". */
+export function toolCallsPath(
+  tenantId: string,
+  agentId: string,
+  filters: ToolCallFilters,
+  cursor?: string | null,
+): string {
+  const query = new URLSearchParams({ from: filters.from, to: filters.to });
+  if (filters.kind) query.set('kind', filters.kind);
+  if (filters.outcome) query.set('outcome', filters.outcome);
+  if (filters.source) query.set('source', filters.source);
+  if (cursor) query.set('cursor', cursor);
+  return `/admin/tenants/${tenantId}/agents/${agentId}/tool-calls?${query.toString()}`;
 }

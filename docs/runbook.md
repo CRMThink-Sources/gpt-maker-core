@@ -541,14 +541,15 @@ no GPTMaker (`agent.gptmaker_agent_id` nulo), histórico próprio e débito fixo
 
 ### Limites e variáveis
 
-| Variável                        | Padrão | Efeito                                               |
-| ------------------------------- | ------ | ---------------------------------------------------- |
-| `ENGINE_DAILY_LIMIT_PER_AGENT`  | 1000   | respostas/dia por agente (dia no fuso do agente)     |
-| `ENGINE_DAILY_LIMIT_PER_TENANT` | 5000   | respostas/dia por portal                             |
-| `ENGINE_MAX_TOOL_ROUNDS`        | 5      | ciclos de ferramenta por resposta (ver seção 15)     |
-| `ENGINE_MAX_OUTPUT_TOKENS`      | 2000   | tokens de saída por resposta                         |
-| `ENGINE_HISTORY_RETENTION_DAYS` | 90     | retenção do histórico (job `conversation-retention`) |
-| `OPENROUTER_CHAT_TIMEOUT_MS`    | 60000  | tempo máximo de uma chamada ao modelo                |
+| Variável                          | Padrão | Efeito                                                           |
+| --------------------------------- | ------ | ---------------------------------------------------------------- |
+| `ENGINE_DAILY_LIMIT_PER_AGENT`    | 1000   | respostas/dia por agente (dia no fuso do agente)                 |
+| `ENGINE_DAILY_LIMIT_PER_TENANT`   | 5000   | respostas/dia por portal                                         |
+| `ENGINE_MAX_TOOL_ROUNDS`          | 5      | ciclos de ferramenta por resposta (ver seção 15)                 |
+| `ENGINE_MAX_OUTPUT_TOKENS`        | 2000   | tokens de saída por resposta                                     |
+| `ENGINE_HISTORY_RETENTION_DAYS`   | 90     | retenção do histórico (job `conversation-retention`)             |
+| `ENGINE_TOOL_CALL_RETENTION_DAYS` | 30     | retenção dos registros de ferramenta (job `tool-call-retention`) |
+| `OPENROUTER_CHAT_TIMEOUT_MS`      | 60000  | tempo máximo de uma chamada ao modelo                            |
 
 Ao estourar o limite diário o cliente recebe uma mensagem fixa **uma vez por diálogo**; depois o diálogo vai ao
 atendente (se a transferência do agente está ligada) ou o agente cala no período. O `maxDailyMessages` do próprio
@@ -670,6 +671,17 @@ consulta o CRM como ferramentas do modelo; agente do GPTMaker não muda de camin
   `engine_tool_duration_seconds{kind}`. Subida de `timeout` em `api` ⇒ API de cliente lenta; `unknown/not_found` ⇒ modelo
   chamando ferramenta que não existe; `crm/rate_limited` ⇒ agente passando de 60 consultas por minuto. Para achar o
   portal, usar o `traceId` do log (a métrica não o identifica).
+- **Conferir se o agente chamou a ferramenta** (spec `engine-tool-call-log`): no backoffice, Portais → o portal → o
+  agente → aba **Chamadas de ferramenta**. Cada linha é uma ferramenta executada, com data, origem, nome, resultado,
+  duração, se foi conversa real ou teste e a chave da mensagem (a mesma da linha de `engine_usage`). O resumo no topo
+  conta por origem e resultado no período; filtre por resultado `Falha` ou `Tempo esgotado` para achar problema. Se o
+  agente diz "registrei" e não há chamada com origem `Bitrix24` e resultado `Sucesso` naquele horário, ele só
+  prometeu: revisar o comportamento e as intenções do agente. A tela **não** mostra argumentos, retorno nem o texto da
+  conversa, e consultar não grava `agent.view`. Chamada a ferramenta que não existe aparece sem nome. Agente do
+  GPTMaker não tem registro (a aba avisa). Os registros são apagados após `ENGINE_TOOL_CALL_RETENTION_DAYS` (30) pelo
+  job `tool-call-retention`; gravar é de melhor esforço, então uma linha pode faltar se o banco falhar na hora (aviso
+  `registro de ferramenta não gravado` no log). O log `ferramenta executada` traz os mesmos dados para quem tem acesso
+  ao servidor.
 - **Modelo sem suporte a ferramentas**: o catálogo não informa quais aceitam `tools`. Agente com ferramentas cujo modelo
   recusa o pedido falha na primeira mensagem com `EngineError NOT_CONFIGURED` ("o modelo não aceita ferramentas"):
   permanente, vai à DLQ, o diálogo segue a um atendente e nada é debitado. Trocar o modelo do agente resolve.

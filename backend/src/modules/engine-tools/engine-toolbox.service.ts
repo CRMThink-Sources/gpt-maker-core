@@ -14,6 +14,7 @@ import {
   type CrmToolName,
 } from './crm-tools';
 import { recordToolCall, type ToolKind, type ToolOutcome } from './tool-metrics';
+import { ToolCallRepository } from './tool-call.repository';
 import {
   intentionToolDefinition,
   intentionToolName,
@@ -71,6 +72,7 @@ export class EngineToolboxService implements EngineToolbox {
     private readonly intentions: IntentionRunner,
     private readonly api: ApiIntentionCaller,
     private readonly crm: CrmToolsService,
+    private readonly calls: ToolCallRepository,
     @Optional()
     @Inject(ENGINE_TOOL_TIMEOUTS)
     private readonly timeouts: Record<'crm' | 'api' | 'bitrix', number> = TOOL_TIMEOUTS_MS,
@@ -87,9 +89,11 @@ export class EngineToolboxService implements EngineToolbox {
 
   async run(call: ChatToolCall, input: EngineInput): Promise<string> {
     const started = Date.now();
+    // Origem já resolvida quando a ferramenta existe: uma exceção depois disso não vira `unknown`.
+    const resolved: { kind: ToolKind | null } = { kind: null };
     let done: Done;
     try {
-      done = await this.dispatch(call, input);
+      done = await this.dispatch(call, input, resolved);
     } catch (error) {
       // Só a origem e o erro técnico em log; nada do que o cliente escreveu nem do que voltou.
       this.logger.warn(
@@ -98,29 +102,62 @@ export class EngineToolboxService implements EngineToolbox {
       );
       done = {
         text: FAILED,
-        kind: isCrmToolName(call.function.name) ? 'crm' : 'unknown',
+        kind: resolved.kind ?? (isCrmToolName(call.function.name) ? 'crm' : 'unknown'),
         outcome: 'failed',
       };
     }
     const elapsedMs = Date.now() - started;
     recordToolCall(done.kind, done.outcome, elapsedMs / 1000);
     // Registro de cada execução, para saber se o agente chamou a ferramenta e como terminou.
-    // Só origem, nome da ferramenta (texto do próprio cliente, cortado: pode ser nome inventado
-    // pelo modelo), resultado e duração; nunca argumentos nem o que voltou (design D10).
+    // Só origem, nome da ferramenta (texto do próprio cliente; o nome inventado pelo modelo não
+    // entra, pode repetir texto do cliente final), resultado e duração; nunca argumentos nem o que
+    // voltou (design D2 e D10).
     this.logger.log(
       {
         tool: done.kind,
-        toolName: call.function.name.slice(0, TOOL_NAME_LOG_MAX),
+        toolName: done.kind === 'unknown' ? null : call.function.name.slice(0, TOOL_NAME_LOG_MAX),
         outcome: done.outcome,
         durationMs: elapsedMs,
         agentId: input.agentId,
       },
       'ferramenta executada',
     );
+    this.persist(call, input, done, elapsedMs);
     return done.text;
   }
 
-  private async dispatch(call: ChatToolCall, input: EngineInput): Promise<Done> {
+  /**
+   * Registro no banco para o backoffice (spec engine-tool-call-log, design D2 e D3): sem esperar,
+   * para a resposta ao cliente não pagar a latência nem herdar uma falha do banco. O nome só vai
+   * quando a ferramenta existe; o que o modelo inventou pode repetir texto do cliente final.
+   */
+  private persist(call: ChatToolCall, input: EngineInput, done: Done, durationMs: number): void {
+    Promise.resolve()
+      .then(() =>
+        this.calls.record({
+          tenantId: input.tenantId,
+          agentId: input.agentId,
+          kind: done.kind,
+          toolName: done.kind === 'unknown' ? null : call.function.name,
+          outcome: done.outcome,
+          durationMs,
+          source: input.source,
+          messageId: input.messageId,
+        }),
+      )
+      .catch((error: unknown) => {
+        this.logger.warn(
+          { agentId: input.agentId, err: error },
+          'registro de ferramenta não gravado',
+        );
+      });
+  }
+
+  private async dispatch(
+    call: ChatToolCall,
+    input: EngineInput,
+    resolved: { kind: ToolKind | null },
+  ): Promise<Done> {
     if (isCrmToolName(call.function.name)) {
       return this.withTimeout('crm', () => this.runCrm(call, input));
     }
@@ -130,6 +167,7 @@ export class EngineToolboxService implements EngineToolbox {
     if (!found) return { text: NOT_FOUND, kind: 'unknown', outcome: 'not_found' };
 
     const kind: ToolKind = found.intention.kind === 'WEBHOOK' ? 'api' : 'bitrix';
+    resolved.kind = kind;
     const args = parseIntentionArguments(found.intention, call.function.arguments);
     if (!args.ok) return { text: args.message, kind, outcome: 'invalid' };
 
