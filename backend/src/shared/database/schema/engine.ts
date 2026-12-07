@@ -69,7 +69,12 @@ export const engineUsage = pgTable(
     source: text('source').notNull().default('channel'),
     promptTokens: integer('prompt_tokens').notNull(),
     completionTokens: integer('completion_tokens').notNull(),
-    /** Tokens × preço gravado do modelo, em USD. */
+    /** Embedding da pergunta na busca de conhecimento (spec agent-knowledge-base); 0 sem busca. */
+    embeddingTokens: integer('embedding_tokens').notNull().default(0),
+    embeddingCostUsd: numeric('embedding_cost_usd', { precision: 20, scale: 12 })
+      .notNull()
+      .default('0'),
+    /** Tokens × preço gravado do modelo mais o embedding da busca, em USD. */
     estimatedCostUsd: numeric('estimated_cost_usd', { precision: 20, scale: 12 }).notNull(),
     /** Custo informado pelo OpenRouter, quando vier. */
     reportedCostUsd: numeric('reported_cost_usd', { precision: 20, scale: 12 }),

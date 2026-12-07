@@ -233,7 +233,7 @@
   },
   "engine": {
     "switchTitle": "Changing the model changes the assistant's engine",
-    "switchBody": "This model answers through a different engine. The conversation restarts without the previous context: each customer's history does not carry over.",
+    "switchBody": "This model answers through a different engine. The conversation restarts without the previous context: each customer's history does not carry over. Text trainings added while the agent uses the internal engine are not sent to GPTMaker if you switch back.",
     "switchConfirm": "I understand, switch the engine",
     "unsupportedTitle": "What the internal engine does not cover yet",
     "unsupportedHint": "These features do not work with the chosen model; the ones configured here are disabled.",
@@ -242,6 +242,10 @@
       "calendar": "Calendar",
       "triggers": "Triggers",
       "video_training": "Video training",
+      "website_training": "Website training",
+      "document_training": "Document training",
+      "training_image": "Image of a training text (not sent to the customer)",
+      "knowledge_by_function": "Knowledge by function",
       "audio_input": "Received audio (ignored)",
       "reminder": "Customer reminder",
       "message_grouping": "Message grouping"

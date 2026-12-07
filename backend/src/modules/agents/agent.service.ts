@@ -408,6 +408,10 @@ export class AgentService {
         throw error;
       }
       const view = toView(updated, model);
+      // O novo motor pode precisar preparar dados do agente (ex.: indexar os textos para o motor interno).
+      if (engineChanged) {
+        await this.events.emit({ agentId: id, tenantId: owner.tenantId, kind: 'engine-changed' });
+      }
       if (profile.name !== current.name || profile.avatarUrl !== current.avatarUrl) {
         await this.events.emit({ agentId: id, tenantId: owner.tenantId, kind: 'profile-updated' });
       }

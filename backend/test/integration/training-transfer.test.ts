@@ -20,6 +20,8 @@ import * as schema from '../../src/shared/database/schema/index';
 import type { ObjectStorage, PutObjectInput } from '../../src/shared/storage/object-storage';
 import { testPool } from '../support/postgres';
 import { WireMock } from '../support/wiremock';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
+import { noopKnowledge } from '../support/knowledge-stub';
 
 const {
   agent,
@@ -167,7 +169,7 @@ describe('exportar e importar treinamentos', () => {
 
   beforeAll(async () => {
     [postgres, redisContainer, wiremock] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
       WireMock.start(),
     ]);
@@ -202,6 +204,7 @@ describe('exportar e importar treinamentos', () => {
       db,
       redis,
       ENV,
+      noopKnowledge,
     );
     transfer = new TrainingTransferService(agents, trainings, images, db, redis);
     const [model] = await db

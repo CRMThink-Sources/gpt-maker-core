@@ -4,7 +4,7 @@ import { Injectable, Logger } from '@nestjs/common';
 export interface AgentChange {
   agentId: string;
   tenantId: string;
-  kind: 'created' | 'profile-updated' | 'removed';
+  kind: 'created' | 'profile-updated' | 'removed' | 'engine-changed';
 }
 
 export interface AgentChangeListener {

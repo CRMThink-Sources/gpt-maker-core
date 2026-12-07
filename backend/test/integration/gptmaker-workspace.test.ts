@@ -20,6 +20,7 @@ import { HealthRegistry } from '../../src/shared/health/health-registry';
 import { DomainError } from '../../src/shared/http/api-exception.filter';
 import { WireMock } from '../support/wiremock';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { agent, agentCreationAttempt, aiModel, tenant, workspaceSyncFinding } = schema;
 const WS = 'ws-1';
@@ -89,7 +90,7 @@ describe('workspace GPTMaker: sync, health e limite', () => {
 
   beforeAll(async () => {
     [postgres, redisContainer, wiremock] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
       WireMock.start(),
     ]);

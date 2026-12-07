@@ -43,6 +43,17 @@ export const envSchema = z
       .transform((value) => value || undefined),
     /** Tempo máximo de uma chamada de chat ao OpenRouter. */
     OPENROUTER_CHAT_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+    // Base de conhecimento do motor interno (spec agent-knowledge-base).
+    /** Modelo de embeddings; a base fixa 1536 dimensões (troca de dimensão exige migration). */
+    EMBEDDING_MODEL: z.string().trim().min(1).default('openai/text-embedding-3-small'),
+    /** Tempo máximo de uma chamada de embeddings ao OpenRouter. */
+    EMBEDDING_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
+    /** Preço do embedding em USD por token, quando o OpenRouter não informar o custo (US$ 0,02 por milhão). */
+    EMBEDDING_PRICE_USD_PER_TOKEN: z.coerce.number().nonnegative().default(0.00000002),
+    /** Quantos trechos o motor entrega ao modelo por mensagem. */
+    KNOWLEDGE_TOP_K: z.coerce.number().int().min(1).max(20).default(4),
+    /** Distância de cosseno máxima (0 = idêntico, 2 = oposto) para um trecho contar como relevante. */
+    KNOWLEDGE_MAX_DISTANCE: z.coerce.number().min(0).max(2).default(0.6),
     /** Retenção do texto das conversas do motor interno, em dias (decisão do dono do produto: 90). */
     ENGINE_HISTORY_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
     /** Máximo de ciclos modelo→ferramenta→modelo em uma resposta. */

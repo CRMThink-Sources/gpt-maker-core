@@ -44,3 +44,29 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+  # PostgreSQL com pgvector (spec agent-knowledge-base, design D9). Tag estável: o compose só
+  # recria o contêiner do banco se a imagem mudar de fato (o cache mantém o mesmo digest enquanto
+  # `infra/postgres/` não muda), então um deploy comum não reinicia o Postgres.
+  postgres:
+    name: Imagem postgres (pgvector)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: infra/postgres
+          push: true
+          tags: ghcr.io/${{ steps.meta.outputs.owner }}/gptmaker-postgres:pg16-pgvector0.8.0
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=postgres
+          cache-to: type=gha,mode=max,scope=postgres

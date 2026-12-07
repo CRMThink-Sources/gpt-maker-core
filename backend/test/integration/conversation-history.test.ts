@@ -14,6 +14,7 @@ import type { Database } from '../../src/shared/database/database.module';
 import { runMigrations } from '../../src/shared/database/migrate';
 import * as schema from '../../src/shared/database/schema/index';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { agent, aiModel, conversationMessage, tenant } = schema;
 
@@ -30,7 +31,7 @@ describe('histórico das conversas do motor interno', () => {
   const unique = () => randomBytes(4).toString('hex');
 
   beforeAll(async () => {
-    postgres = await new PostgreSqlContainer('postgres:16-alpine').start();
+    postgres = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
     configureFieldCipher(randomBytes(32).toString('base64'));
     await runMigrations(postgres.getConnectionUri());
     pool = testPool(postgres.getConnectionUri());

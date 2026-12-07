@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { GptMakerModule } from '../gptmaker';
+import { KnowledgeModule } from '../knowledge';
 import { ModelsModule } from '../models';
 import { ConversationEngines } from './conversation-engines';
 import { ConversationHistoryRepository } from './conversation-history.repository';
@@ -11,7 +12,7 @@ import { InternalEngine } from './internal.engine';
 
 /** Motores de conversa do agente: GPTMaker e interno (spec internal-engine). */
 @Module({
-  imports: [GptMakerModule, ModelsModule],
+  imports: [GptMakerModule, KnowledgeModule, ModelsModule],
   providers: [
     GptMakerEngine,
     InternalEngine,
