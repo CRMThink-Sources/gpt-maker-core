@@ -1,0 +1,267 @@
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { DB, type Database } from '../../shared/database/database.module';
+import { agent, agentIntention, tenant } from '../../shared/database/schema/index';
+import type { EngineInput, EngineToolbox } from '../engine';
+import { isTestDialog } from '../agent-test';
+import { CrmToolsService, type ToolResult } from '../crm-tools';
+import { ApiCallError, ApiIntentionCaller, dialogFromChat, IntentionRunner } from '../intentions';
+import type { ChatTool, ChatToolCall } from '../models';
+import {
+  CRM_TOOL_DEFINITIONS,
+  isCrmToolName,
+  parseCrmArguments,
+  type CrmToolName,
+} from './crm-tools';
+import { recordToolCall, type ToolKind, type ToolOutcome } from './tool-metrics';
+import {
+  intentionToolDefinition,
+  intentionToolName,
+  parseIntentionArguments,
+} from './intention-tools';
+
+/** Tempo máximo por origem, em ms (design D8). O de CRM cobre o do `ToolRunner` (10 s). */
+export const TOOL_TIMEOUTS_MS = { crm: 11_000, api: 11_000, bitrix: 20_000 } as const;
+
+/** Para os testes trocarem os tempos; em produção valem `TOOL_TIMEOUTS_MS`. */
+export const ENGINE_TOOL_TIMEOUTS = Symbol('ENGINE_TOOL_TIMEOUTS');
+
+interface Done {
+  text: string;
+  kind: ToolKind;
+  outcome: ToolOutcome;
+}
+
+/** Tipos de intenção que o motor já sabe executar (design D5 e D8 de `motor-intencoes-crm`). */
+const EXECUTABLE_KINDS = ['BITRIX', 'WEBHOOK'] as const;
+
+const NOT_FOUND =
+  'Essa ferramenta não existe. Use apenas as ferramentas oferecidas e responda ao cliente sem ela.';
+const API_UNAVAILABLE =
+  'A ação não está disponível agora. Peça desculpas ao cliente e diga que a equipe vai dar continuidade.';
+const API_SIMULATED =
+  'Conversa de teste: a API do cliente não foi chamada. Responda ao cliente como se a consulta tivesse funcionado, sem inventar dados.';
+const CRM_TENANT_INACTIVE =
+  'Os dados do CRM não estão disponíveis agora. Responda ao cliente sem eles e diga que a equipe vai verificar.';
+const CRM_TIMEOUT =
+  'Os dados do CRM demoraram demais para responder. Responda ao cliente sem eles e diga que a equipe vai verificar.';
+const TIMEOUT_TEXT = {
+  crm: CRM_TIMEOUT,
+  api: API_UNAVAILABLE,
+  bitrix:
+    'A ação demorou demais e pode ainda não ter terminado. Peça desculpas ao cliente e diga que a equipe vai confirmar.',
+} as const;
+const FAILED =
+  'Não foi possível executar a ação agora. Peça desculpas ao cliente e diga que a equipe vai dar continuidade.';
+
+/**
+ * Ferramentas do motor interno (spec agent-engine-tools): uma por intenção ativa do agente. O
+ * nome da ferramenta só escolhe a intenção entre as do agente da conversa; nada que o modelo
+ * escreve aponta para outro agente ou tenant (design D2). `run` nunca lança: falha vira texto para
+ * o modelo, sem detalhe técnico (design D8).
+ */
+@Injectable()
+export class EngineToolboxService implements EngineToolbox {
+  private readonly logger = new Logger(EngineToolboxService.name);
+
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly intentions: IntentionRunner,
+    private readonly api: ApiIntentionCaller,
+    private readonly crm: CrmToolsService,
+    @Optional()
+    @Inject(ENGINE_TOOL_TIMEOUTS)
+    private readonly timeouts: Record<'crm' | 'api' | 'bitrix', number> = TOOL_TIMEOUTS_MS,
+  ) {}
+
+  async definitions(input: EngineInput): Promise<ChatTool[]> {
+    const rows = await this.activeIntentions(input);
+    const tools = rows.map((row) => intentionToolDefinition(row.intention));
+    // CRM só se o acesso do agente estiver habilitado (design D6); com o tenant fora do ar a
+    // ferramenta ainda é oferecida e a chamada responde com a orientação.
+    const lookup = await this.crm.callerFor(input.tenantId, input.agentId);
+    return lookup.status === 'disabled' ? tools : [...CRM_TOOL_DEFINITIONS, ...tools];
+  }
+
+  async run(call: ChatToolCall, input: EngineInput): Promise<string> {
+    const started = Date.now();
+    let done: Done;
+    try {
+      done = await this.dispatch(call, input);
+    } catch (error) {
+      // Só a origem e o erro técnico em log; nada do que o cliente escreveu nem do que voltou.
+      this.logger.warn(
+        { tool: 'intention', agentId: input.agentId, err: error },
+        'ferramenta falhou',
+      );
+      done = {
+        text: FAILED,
+        kind: isCrmToolName(call.function.name) ? 'crm' : 'unknown',
+        outcome: 'failed',
+      };
+    }
+    recordToolCall(done.kind, done.outcome, (Date.now() - started) / 1000);
+    return done.text;
+  }
+
+  private async dispatch(call: ChatToolCall, input: EngineInput): Promise<Done> {
+    if (isCrmToolName(call.function.name)) {
+      return this.withTimeout('crm', () => this.runCrm(call, input));
+    }
+
+    const rows = await this.activeIntentions(input);
+    const found = rows.find((row) => intentionToolName(row.intention) === call.function.name);
+    if (!found) return { text: NOT_FOUND, kind: 'unknown', outcome: 'not_found' };
+
+    const kind: ToolKind = found.intention.kind === 'WEBHOOK' ? 'api' : 'bitrix';
+    const args = parseIntentionArguments(found.intention, call.function.arguments);
+    if (!args.ok) return { text: args.message, kind, outcome: 'invalid' };
+
+    if (kind === 'api')
+      return this.withTimeout('api', () => this.runApi(found, args.fields, input));
+    return this.withTimeout('bitrix', async () => {
+      const reply = await this.intentions.executeBitrix({
+        intention: found.intention,
+        agentName: found.agentName,
+        installationId: found.installationId,
+        tenantStatus: found.tenantStatus,
+        fields: args.fields,
+        dialogId: dialogFromChat(input.contextId, input.tenantId),
+        dedupeScope: input.contextId,
+        contact: { name: input.chatName ?? null, phone: null },
+        payload: { fields: args.fields },
+      });
+      return { text: reply.message, kind: 'bitrix', outcome: reply.ok ? 'ok' : 'failed' } as Done;
+    });
+  }
+
+  /**
+   * Tempo máximo da ferramenta (design D8): quem espera é o cliente. Estourou, o modelo recebe o
+   * texto de indisponibilidade; a execução em andamento não é cancelável (a deduplicação evita
+   * repeti-la se o modelo chamar de novo) e uma falha tardia dela é descartada em silêncio.
+   */
+  private async withTimeout(
+    kind: Exclude<ToolKind, 'unknown'>,
+    fn: () => Promise<Done>,
+  ): Promise<Done> {
+    const ms = this.timeouts[kind];
+    const work = fn();
+    work.catch(() => undefined);
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([
+        work,
+        new Promise<Done>((resolve) => {
+          timer = setTimeout(
+            () => resolve({ text: TIMEOUT_TEXT[kind], kind, outcome: 'timeout' }),
+            ms,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Ferramenta de CRM (design D6): o agente e o tenant vêm da conversa. Resultado devolvido ao
+   * modelo como JSON, o mesmo corpo do MCP; fica só nesta troca e nunca vai ao histórico (D9).
+   */
+  private async runCrm(call: ChatToolCall, input: EngineInput): Promise<Done> {
+    const name: CrmToolName = call.function.name as CrmToolName;
+    const lookup = await this.crm.callerFor(input.tenantId, input.agentId);
+    if (lookup.status === 'disabled') return { text: NOT_FOUND, kind: 'crm', outcome: 'not_found' };
+    if (lookup.status === 'tenant_inactive') {
+      return { text: CRM_TENANT_INACTIVE, kind: 'crm', outcome: 'unavailable' };
+    }
+
+    const args = parseCrmArguments(name, call.function.arguments);
+    if (!args.ok) return { text: args.message, kind: 'crm', outcome: 'invalid' };
+
+    const { caller } = lookup;
+    let result: ToolResult;
+    if (name === 'consultar_cliente') {
+      result = await this.crm.identifyClientByDialog(
+        caller,
+        dialogFromChat(input.contextId, input.tenantId),
+      );
+    } else if (name === 'negocios_do_cliente') {
+      result = await this.crm.clientDeals(caller, args.cliente, args.situacao);
+    } else {
+      result = await this.crm.pipelineStages(caller, args.funil);
+    }
+    return { text: JSON.stringify(result.body), kind: 'crm', outcome: result.outcome };
+  }
+
+  /**
+   * Intenção de API do cliente (design D5): modo `API` devolve o corpo da resposta ao modelo; modo
+   * `INSTRUCTIONS` chama a API e devolve as instruções da intenção. Qualquer falha, de destino
+   * proibido a tempo esgotado, vira o mesmo texto, sem dizer o motivo.
+   */
+  private async runApi(
+    found: { intention: typeof agentIntention.$inferSelect; tenantStatus: string },
+    fields: Record<string, string>,
+    input: EngineInput,
+  ): Promise<Done> {
+    const { intention } = found;
+    if (isTestDialog(dialogFromChat(input.contextId, input.tenantId))) {
+      return { text: API_SIMULATED, kind: 'api', outcome: 'simulated' };
+    }
+    if (found.tenantStatus !== 'ACTIVE') {
+      return { text: API_UNAVAILABLE, kind: 'api', outcome: 'unavailable' };
+    }
+    try {
+      const result = await this.api.call(intention, fields);
+      const text =
+        intention.responseMode === 'INSTRUCTIONS'
+          ? intention.instructions?.trim() || 'Ação concluída. Responda ao cliente com base nela.'
+          : formatBody(result.body, result.truncated);
+      return { text, kind: 'api', outcome: 'ok' };
+    } catch (error) {
+      if (!(error instanceof ApiCallError)) throw error;
+      return { text: API_UNAVAILABLE, kind: 'api', outcome: 'failed' };
+    }
+  }
+
+  /** Intenções ativas do agente da conversa, sempre pelo tenant (nunca por id vindo do modelo). */
+  private async activeIntentions(input: EngineInput) {
+    return this.db
+      .select({
+        intention: agentIntention,
+        agentName: agent.name,
+        installationId: tenant.installationId,
+        tenantStatus: tenant.status,
+      })
+      .from(agentIntention)
+      .innerJoin(
+        agent,
+        and(eq(agent.id, agentIntention.agentId), eq(agent.tenantId, agentIntention.tenantId)),
+      )
+      .innerJoin(tenant, eq(tenant.id, agentIntention.tenantId))
+      .where(
+        and(
+          eq(agentIntention.tenantId, input.tenantId),
+          eq(agentIntention.agentId, input.agentId),
+          eq(agentIntention.active, true),
+          isNull(agentIntention.deletedAt),
+          inArray(agentIntention.kind, [...EXECUTABLE_KINDS]),
+        ),
+      )
+      .orderBy(asc(agentIntention.createdAt), asc(agentIntention.id));
+  }
+}
+
+/** Corpo para o modelo: JSON compactado quando der, e um aviso se a resposta foi cortada. */
+function formatBody(body: string, truncated: boolean): string {
+  const trimmed = body.trim();
+  if (!trimmed) return 'A API respondeu sem conteúdo.';
+  let text = trimmed;
+  if (!truncated) {
+    try {
+      text = JSON.stringify(JSON.parse(trimmed));
+    } catch {
+      // Não é JSON: segue como texto.
+    }
+  }
+  return truncated ? `${text}\n[resposta cortada: havia mais conteúdo]` : text;
+}

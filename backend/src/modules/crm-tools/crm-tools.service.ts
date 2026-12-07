@@ -1,9 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DEAL_PIPELINE_FIELD, DEAL_STAGE_FIELD } from '@gptmaker/contracts';
+import { and, eq } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { DB, type Database } from '../../shared/database/database.module';
+import { agent, agentCrmAccess, tenant } from '../../shared/database/schema/index';
 import { REDIS } from '../../shared/redis/redis.module';
 import { isTestDialog, testDialogKeyFrom, TestConversations } from '../agent-test';
 import { BitrixClient, BitrixError } from '../bitrix';
@@ -27,6 +29,10 @@ import { ToolRunner, type ToolResult } from './tool-runner';
 
 // Os tipos e o tempo máximo moraram aqui; seguem exportados para quem já importa deste arquivo.
 export { TOOL_TIMEOUT_MS, type ToolName, type ToolOutcome, type ToolResult } from './tool-runner';
+
+/** Resultado de `callerFor`: ver o comentário do método. */
+export type CallerLookup =
+  { status: 'ok'; caller: CrmCaller } | { status: 'disabled' } | { status: 'tenant_inactive' };
 
 export type DealSituation = 'em_andamento' | 'ganhos' | 'perdidos' | 'todos';
 export const DEAL_SITUATIONS: readonly DealSituation[] = [
@@ -79,9 +85,9 @@ export class CrmToolsService {
     private readonly catalog: FieldCatalogService,
     private readonly settings: FieldSettingsService,
     private readonly users: UserNamesService,
-    @Inject(DB) db: Database,
+    @Inject(DB) private readonly db: Database,
     @Inject(REDIS) redis: Redis,
-    @Inject(ENV) env: Env,
+    @Inject(ENV) private readonly env: Env,
     private readonly testConversations: TestConversations,
     private readonly guidance: CrmGuidanceService,
   ) {
@@ -91,11 +97,17 @@ export class CrmToolsService {
 
   /** Intenção "Consultar cliente no CRM": só pelo vínculo da conversa, nunca por dado digitado. */
   identifyClient(caller: CrmCaller, chat: unknown): Promise<ToolResult> {
+    const dialogId =
+      typeof chat === 'string' && !/\{\{/.test(chat) ? dialogFromChat(chat, caller.tenantId) : null;
+    return this.identifyClientByDialog(caller, dialogId);
+  }
+
+  /**
+   * Mesma consulta a partir do diálogo já conhecido: é o caminho do motor interno, que não recebe
+   * `chat` do GPTMaker (design D6 de `motor-intencoes-crm`). Sem diálogo, cliente não identificado.
+   */
+  identifyClientByDialog(caller: CrmCaller, dialogId: string | null): Promise<ToolResult> {
     return this.runner.run(caller, 'consultar_cliente', async () => {
-      const dialogId =
-        typeof chat === 'string' && !/\{\{/.test(chat)
-          ? dialogFromChat(chat, caller.tenantId)
-          : null;
       if (!dialogId) return this.notIdentified();
 
       const client = await this.conversationClient(caller, dialogId);
@@ -162,6 +174,40 @@ export class CrmToolsService {
         },
       };
     });
+  }
+
+  /**
+   * Quem consulta o CRM pelo motor interno, que não tem credencial: tenant e agente vêm da
+   * conversa e o acesso do agente precisa estar `CONNECTED` (design D6). `disabled` cobre CRM
+   * desligado, agente removido ou inativo e agente de outro tenant (o modelo recebe "ferramenta
+   * inexistente"); `tenant_inactive` é o tenant fora do ar (o modelo responde sem os dados).
+   * Nada é consultado no Bitrix24 em nenhum dos dois casos.
+   */
+  async callerFor(tenantId: string, agentId: string): Promise<CallerLookup> {
+    if (!this.env.CRM_TOOLS_ENABLED) return { status: 'disabled' };
+    const [row] = await this.db
+      .select({
+        access: agentCrmAccess.status,
+        agent: agent.status,
+        agentDeletedAt: agent.deletedAt,
+        tenant: tenant.status,
+        installationId: tenant.installationId,
+      })
+      .from(agentCrmAccess)
+      .innerJoin(
+        agent,
+        and(eq(agent.id, agentCrmAccess.agentId), eq(agent.tenantId, agentCrmAccess.tenantId)),
+      )
+      .innerJoin(tenant, eq(tenant.id, agentCrmAccess.tenantId))
+      .where(and(eq(agentCrmAccess.tenantId, tenantId), eq(agentCrmAccess.agentId, agentId)));
+    if (!row || row.access !== 'CONNECTED' || row.agent !== 'ACTIVE' || row.agentDeletedAt) {
+      return { status: 'disabled' };
+    }
+    if (row.tenant !== 'ACTIVE') return { status: 'tenant_inactive' };
+    return {
+      status: 'ok',
+      caller: { tenantId, agentId, installationId: Number(row.installationId) },
+    };
   }
 
   /**
