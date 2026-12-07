@@ -59,6 +59,8 @@ describe('motor interno', () => {
   let answer = 'Resposta do modelo';
   let toolLoop = false;
   let rejectTools = false;
+  /** Quantas respostas vazias (esgotou o teto) o OpenRouter falso dá antes de responder. */
+  let emptyReplies = 0;
 
   const unique = () => randomBytes(4).toString('hex');
   const env = {
@@ -127,6 +129,17 @@ describe('motor interno', () => {
               },
             ],
             usage: { prompt_tokens: 10, completion_tokens: 2 },
+          }),
+        );
+        return;
+      }
+      if (emptyReplies > 0) {
+        emptyReplies--;
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            choices: [{ finish_reason: 'length', message: { content: '' } }],
+            usage: { prompt_tokens: 30, completion_tokens: 500 },
           }),
         );
         return;
@@ -229,8 +242,29 @@ describe('motor interno', () => {
     answer = 'Resposta do modelo';
     toolLoop = false;
     rejectTools = false;
+    emptyReplies = 0;
     await redis.flushall();
     ({ tenantId, agentId } = await newAgent());
+  });
+
+  it('resposta vazia: tenta de novo com o dobro do teto e raciocínio curto, somando os tokens', async () => {
+    emptyReplies = 1;
+
+    const reply = await engine.reply(input());
+
+    expect(reply?.message).toBe('Resposta do modelo');
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).not.toHaveProperty('reasoning');
+    expect(sent[1]).toMatchObject({ max_tokens: 1000, reasoning: { effort: 'low' } });
+    expect(reply?.usage?.completionTokens).toBe(507);
+  });
+
+  it('vazia também na nova tentativa: erro, sem histórico, e só uma nova tentativa', async () => {
+    emptyReplies = 5;
+
+    await expect(engine.reply(input())).rejects.toMatchObject({ kind: 'INVALID_RESPONSE' });
+
+    expect(sent).toHaveLength(2);
   });
 
   it('responde com a mensagem do modelo e os tokens medidos, sem chamar o GPTMaker', async () => {

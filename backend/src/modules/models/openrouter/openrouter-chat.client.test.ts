@@ -42,6 +42,25 @@ const kindOf = async (promise: Promise<unknown>) =>
   );
 
 describe('OpenRouterChatClient', () => {
+  it('devolve o finish_reason e envia o esforço de raciocínio só quando pedido', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ finish_reason: 'length', message: { content: '' } }],
+          usage: { prompt_tokens: 1, completion_tokens: 2 },
+        }),
+        { status: 200 },
+      ),
+    );
+    const result = await client(fetchImpl as unknown as typeof fetch).complete({
+      ...request,
+      reasoningEffort: 'low',
+    });
+    expect(result.finishReason).toBe('length');
+    const body = JSON.parse((fetchImpl.mock.calls[0]![1] as { body: string }).body);
+    expect(body.reasoning).toEqual({ effort: 'low' });
+  });
+
   it('sucesso: envia chave, data_collection=deny e devolve mensagem, tokens e custo', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(ok());
     const result = await client(fetchImpl as unknown as typeof fetch).complete({
@@ -52,6 +71,7 @@ describe('OpenRouterChatClient', () => {
     expect(result).toEqual({
       content: 'Olá!',
       toolCalls: [],
+      finishReason: null,
       usage: { promptTokens: 12, completionTokens: 3, reportedCostUsd: 0.00002 },
     });
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];

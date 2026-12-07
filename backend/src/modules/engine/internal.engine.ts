@@ -121,7 +121,17 @@ export class InternalEngine implements ConversationEngine {
     );
 
     const message = applyReplySettings(completion.content ?? '', promptAgent);
-    if (!message) throw new OpenRouterChatError('INVALID_RESPONSE', 'o modelo respondeu vazio');
+    if (!message) {
+      this.logger.warn(
+        {
+          messageId: input.messageId,
+          agentId: input.agentId,
+          finishReason: completion.finishReason,
+        },
+        'o modelo respondeu vazio também na nova tentativa',
+      );
+      throw new OpenRouterChatError('INVALID_RESPONSE', 'o modelo respondeu vazio');
+    }
 
     await this.history.append(input.tenantId, input.agentId, input.contextId, [
       { role: 'USER', content: userText, inputTokens: approxTokens(userText) },
@@ -167,6 +177,11 @@ export class InternalEngine implements ConversationEngine {
         : { role: 'user', content: user.text };
 
     const messages: ChatMessage[] = [...base, userMessage()];
+    // Resposta vazia (comum em modelo de raciocínio que gasta o teto pensando): uma nova tentativa
+    // com o dobro do teto e raciocínio curto, antes de a mensagem seguir para a DLQ.
+    let emptyRetried = false;
+    let maxTokens = this.env.ENGINE_MAX_OUTPUT_TOKENS;
+    let reasoningEffort: 'low' | undefined;
     const total = { promptTokens: 0, completionTokens: 0, reportedCostUsd: null as number | null };
     for (let round = 0; round <= this.env.ENGINE_MAX_TOOL_ROUNDS; round++) {
       let result: ChatCompletion;
@@ -175,7 +190,8 @@ export class InternalEngine implements ConversationEngine {
           model,
           messages,
           tools,
-          maxTokens: this.env.ENGINE_MAX_OUTPUT_TOKENS,
+          maxTokens,
+          reasoningEffort,
         });
       } catch (error) {
         if (withImage && error instanceof OpenRouterChatError && error.kind === 'VALIDATION') {
@@ -199,10 +215,14 @@ export class InternalEngine implements ConversationEngine {
           // Só vale no primeiro ciclo (depois dele o modelo já aceitou as ferramentas). Erro
           // permanente: a conversa segue a um atendente, sem débito (design D8).
           this.logger.warn(
-            { messageId: input.messageId, agentId: input.agentId },
+            { messageId: input.messageId, agentId: input.agentId, err: error.message },
             'modelo recusou a requisição com ferramentas',
           );
-          throw new EngineError('NOT_CONFIGURED', 'o modelo não aceita ferramentas');
+          // O motivo real do provedor segue na mensagem: nem todo 4xx é falta de suporte a tools.
+          throw new EngineError(
+            'NOT_CONFIGURED',
+            `o provedor recusou a requisição: ${error.message}`,
+          );
         }
         throw error;
       }
@@ -211,7 +231,25 @@ export class InternalEngine implements ConversationEngine {
       if (result.usage.reportedCostUsd !== null) {
         total.reportedCostUsd = (total.reportedCostUsd ?? 0) + result.usage.reportedCostUsd;
       }
-      if (result.toolCalls.length === 0) return { ...result, usage: total };
+      if (result.toolCalls.length === 0) {
+        if (!result.content?.trim() && !emptyRetried) {
+          emptyRetried = true;
+          maxTokens *= 2;
+          reasoningEffort = 'low';
+          this.logger.warn(
+            {
+              messageId: input.messageId,
+              agentId: input.agentId,
+              finishReason: result.finishReason,
+              completionTokens: result.usage.completionTokens,
+            },
+            'o modelo respondeu vazio; tentando de novo com mais espaço e raciocínio curto',
+          );
+          round--;
+          continue;
+        }
+        return { ...result, usage: total };
+      }
 
       messages.push({ role: 'assistant', content: result.content, tool_calls: result.toolCalls });
       for (const call of result.toolCalls) {
