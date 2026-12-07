@@ -541,14 +541,14 @@ no GPTMaker (`agent.gptmaker_agent_id` nulo), histórico próprio e débito fixo
 
 ### Limites e variáveis
 
-| Variável                        | Padrão | Efeito                                                          |
-| ------------------------------- | ------ | --------------------------------------------------------------- |
-| `ENGINE_DAILY_LIMIT_PER_AGENT`  | 1000   | respostas/dia por agente (dia no fuso do agente)                |
-| `ENGINE_DAILY_LIMIT_PER_TENANT` | 5000   | respostas/dia por portal                                        |
-| `ENGINE_MAX_TOOL_ROUNDS`        | 5      | ciclos de ferramenta por resposta (sem ferramentas neste corte) |
-| `ENGINE_MAX_OUTPUT_TOKENS`      | 2000   | tokens de saída por resposta                                    |
-| `ENGINE_HISTORY_RETENTION_DAYS` | 90     | retenção do histórico (job `conversation-retention`)            |
-| `OPENROUTER_CHAT_TIMEOUT_MS`    | 60000  | tempo máximo de uma chamada ao modelo                           |
+| Variável                        | Padrão | Efeito                                               |
+| ------------------------------- | ------ | ---------------------------------------------------- |
+| `ENGINE_DAILY_LIMIT_PER_AGENT`  | 1000   | respostas/dia por agente (dia no fuso do agente)     |
+| `ENGINE_DAILY_LIMIT_PER_TENANT` | 5000   | respostas/dia por portal                             |
+| `ENGINE_MAX_TOOL_ROUNDS`        | 5      | ciclos de ferramenta por resposta (ver seção 15)     |
+| `ENGINE_MAX_OUTPUT_TOKENS`      | 2000   | tokens de saída por resposta                         |
+| `ENGINE_HISTORY_RETENTION_DAYS` | 90     | retenção do histórico (job `conversation-retention`) |
+| `OPENROUTER_CHAT_TIMEOUT_MS`    | 60000  | tempo máximo de uma chamada ao modelo                |
 
 Ao estourar o limite diário o cliente recebe uma mensagem fixa **uma vez por diálogo**; depois o diálogo vai ao
 atendente (se a transferência do agente está ligada) ou o agente cala no período. O `maxDailyMessages` do próprio
@@ -630,3 +630,51 @@ Agente de modelo interno (OpenRouter) consulta os treinamentos de **texto** em u
 - **Voltar para o GPTMaker**: os textos feitos enquanto o agente era interno **não** são enviados ao GPTMaker ao voltar
   (e os apagados localmente podem voltar da sincronização). O portal avisa isso na troca; a decisão de reenviar fica para o
   dono do produto.
+
+## 15. Intenções e CRM no motor interno
+
+Spec: `agent-engine-tools` (change `motor-intencoes-crm`). O agente de motor interno executa as intenções ativas e
+consulta o CRM como ferramentas do modelo; agente do GPTMaker não muda de caminho. Tudo só age com
+`INTERNAL_ENGINE_ENABLED=true` (produção fica desligada).
+
+- **O que o modelo recebe**: uma ferramenta por intenção ativa do agente (`BITRIX` ou `WEBHOOK`, nome `<nome>_<6 do id>`)
+  e, com o acesso ao CRM habilitado, `consultar_cliente`, `negocios_do_cliente` e `etapas_do_funil` (sem as de agenda).
+  A cada mensagem o motor refaz a leitura pelo tenant e pelo agente da conversa; intenção de outro agente ou portal
+  responde "ferramenta inexistente". O resultado das ferramentas **não** vai ao histórico nem ao log: só a mensagem do
+  cliente e a resposta final são gravadas.
+- **Intenções e CRM sem espelho**: criar, editar, ativar e apagar intenção de agente interno grava só no banco (sem
+  chamar o GPTMaker). Habilitar o CRM leva o acesso a `CONNECTED` na hora, sem credencial, intenção de sistema nem MCP;
+  desabilitar vale na mensagem seguinte. A publicação de função do agente continua recusada (`AGENT_WITHOUT_GPTMAKER`,
+  a publicação fica `FAILED`).
+- **Chamada de saída (intenção `WEBHOOK`)**: vai do worker, por `ApiIntentionCaller`, com os limites de 10 s no total,
+  64 KiB de resposta (truncada, o modelo recebe o aviso) e no máximo 3 redirecionamentos. O endereço é validado na
+  conexão, em cada endereço resolvido e em cada redirecionamento (`isBlockedAddress`, em `shared/http/`): loopback,
+  rede privada, link-local (inclui metadados em nuvem), CGNAT, multicast e os equivalentes IPv6 (mapeado, NAT64,
+  6to4, `fe80::/10`, `fec0::/10`) são bloqueados. Redirecionamento não leva os cabeçalhos do cliente a outro destino.
+- **Tempos de ferramenta** (`TOOL_TIMEOUTS_MS`): CRM 11 s e API do cliente 11 s (cobrem os 10 s do `ToolRunner` e do
+  chamador) e ação do Bitrix24 20 s. Estourou: o modelo recebe um aviso e responde sem o resultado; a ação do Bitrix24 não é
+  cancelável, mas repetir a mesma chamada no mesmo diálogo não executa de novo (deduplicação por 5 minutos). O limite de
+  60 consultas ao CRM por minuto e por agente soma motor interno, MCP e intenção de sistema.
+- **Quando uma intenção `WEBHOOK` falha** (o cliente ouve "a equipe vai dar continuidade"; o motivo **nunca** vai ao modelo):
+  1. Log do worker: `dc logs --since 1h backend-worker | grep 'chamada de API da intenção'`. Traz só `method`, `host`,
+     `status`, `durationMs` e, em falha, `failure`: `BLOCKED` (endereço interno ou que resolve para um; é o esperado
+     para URL de rede privada), `INVALID_URL`, `TIMEOUT`, `NETWORK`, `TOO_MANY_REDIRECTS` ou `HTTP_ERROR` (status 4xx/5xx
+     da API do cliente). Cabeçalho, parâmetro, corpo, caminho e URL completa não são registrados.
+  2. Conferir a intenção na tela (URL, método, `{{campo}}` usados) e testar a API do cliente por fora com os mesmos dados.
+  3. Em conversa de teste a API não é chamada (resposta simulada): para testar de verdade, usar um canal real.
+  4. Paridade com o GPTMaker é aproximação (`design.md` D5, montagem de `{{campo}}` e das opções de geração
+     automática): se o cliente relatar diferença, comparar a requisição recebida pela API dele com a do GPTMaker.
+- **Métricas** (worker, `:9464/metrics`; sem rótulo de portal, agente, URL ou nome de intenção):
+  `engine_tool_calls_total{kind,outcome}` (`kind`: `bitrix`, `api`, `crm`, `unknown`; `outcome`: `ok`, `invalid`,
+  `not_found`, `not_identified`, `simulated`, `unavailable`, `rate_limited`, `timeout`, `failed`) e
+  `engine_tool_duration_seconds{kind}`. Subida de `timeout` em `api` ⇒ API de cliente lenta; `unknown/not_found` ⇒ modelo
+  chamando ferramenta que não existe; `crm/rate_limited` ⇒ agente passando de 60 consultas por minuto. Para achar o
+  portal, usar o `traceId` do log (a métrica não o identifica).
+- **Modelo sem suporte a ferramentas**: o catálogo não informa quais aceitam `tools`. Agente com ferramentas cujo modelo
+  recusa o pedido falha na primeira mensagem com `EngineError NOT_CONFIGURED` ("o modelo não aceita ferramentas"):
+  permanente, vai à DLQ, o diálogo segue a um atendente e nada é debitado. Trocar o modelo do agente resolve.
+- **Ciclos esgotados** (`ENGINE_MAX_TOOL_ROUNDS`): o modelo pediu ferramenta além do teto; `EngineError NOT_READY`,
+  sem resposta, histórico nem débito.
+- **Voltar o agente ao GPTMaker**: as intenções criadas só localmente e o acesso ao CRM habilitado no motor interno **não**
+  são publicados no espelho (editar a intenção responde 409 `INTENTION_NOT_SYNCED` e o CRM aparece "conectado" sem as
+  ferramentas). A decisão de republicar está em aberto (`design.md`, Open Questions).
