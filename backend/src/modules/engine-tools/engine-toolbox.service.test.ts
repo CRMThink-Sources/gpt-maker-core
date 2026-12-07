@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { Database } from '../../shared/database/database.module';
 import { metricsRegistry } from '../../shared/metrics/metrics';
@@ -147,6 +148,35 @@ describe('EngineToolboxService.run: tempo esgotado (design D8)', () => {
       crm: { callerFor: never },
     }).run(call('consultar_cliente'), input);
     expect(reply).toContain('sem eles');
+  });
+});
+
+describe('log de cada ferramenta executada', () => {
+  it('registra origem, nome, resultado e duração, sem argumentos nem retorno', async () => {
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    const found = intention('BITRIX', 'Registrar pedido');
+    const runner = {
+      executeBitrix: async () => ({ ok: true, message: 'RETORNO-SECRETO', results: [] }),
+    };
+    await toolbox([found], { runner }).run(
+      call(intentionToolName(found), { campo: 'DADO-DO-CLIENTE' }),
+      input,
+    );
+    await toolbox([]).run(call('x'.repeat(200)), input);
+
+    const entries = log.mock.calls.filter(([, msg]) => msg === 'ferramenta executada');
+    log.mockRestore();
+    expect(entries).toHaveLength(2);
+    expect(entries[0]?.[0]).toMatchObject({
+      tool: 'bitrix',
+      toolName: intentionToolName(found),
+      outcome: 'ok',
+      agentId: AGENT,
+    });
+    expect(entries[0]?.[0]).toHaveProperty('durationMs');
+    expect(entries[1]?.[0]).toMatchObject({ tool: 'unknown', outcome: 'not_found' });
+    expect((entries[1]?.[0] as { toolName: string }).toolName).toHaveLength(80);
+    expect(JSON.stringify(entries)).not.toMatch(/RETORNO-SECRETO|DADO-DO-CLIENTE/);
   });
 });
 

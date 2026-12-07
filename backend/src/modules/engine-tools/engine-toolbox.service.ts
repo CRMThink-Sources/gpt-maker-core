@@ -23,6 +23,8 @@ import {
 /** Tempo máximo por origem, em ms (design D8). O de CRM cobre o do `ToolRunner` (10 s). */
 export const TOOL_TIMEOUTS_MS = { crm: 11_000, api: 11_000, bitrix: 20_000 } as const;
 
+const TOOL_NAME_LOG_MAX = 80;
+
 /** Para os testes trocarem os tempos; em produção valem `TOOL_TIMEOUTS_MS`. */
 export const ENGINE_TOOL_TIMEOUTS = Symbol('ENGINE_TOOL_TIMEOUTS');
 
@@ -100,7 +102,21 @@ export class EngineToolboxService implements EngineToolbox {
         outcome: 'failed',
       };
     }
-    recordToolCall(done.kind, done.outcome, (Date.now() - started) / 1000);
+    const elapsedMs = Date.now() - started;
+    recordToolCall(done.kind, done.outcome, elapsedMs / 1000);
+    // Registro de cada execução, para saber se o agente chamou a ferramenta e como terminou.
+    // Só origem, nome da ferramenta (texto do próprio cliente, cortado: pode ser nome inventado
+    // pelo modelo), resultado e duração; nunca argumentos nem o que voltou (design D10).
+    this.logger.log(
+      {
+        tool: done.kind,
+        toolName: call.function.name.slice(0, TOOL_NAME_LOG_MAX),
+        outcome: done.outcome,
+        durationMs: elapsedMs,
+        agentId: input.agentId,
+      },
+      'ferramenta executada',
+    );
     return done.text;
   }
 
