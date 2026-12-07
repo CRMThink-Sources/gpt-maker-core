@@ -9,5 +9,6 @@ export type {
   EngineReply,
   EngineUsage,
 } from './engine.types';
+export { ENGINE_TOOLBOX, noTools, type EngineToolbox } from './internal-extensions';
 export { ConversationHistoryService, approxTokens } from './conversation-history.service';
 export { ConversationRetentionJob } from './conversation-retention.job';

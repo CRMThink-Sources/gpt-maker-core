@@ -92,7 +92,8 @@ export class InternalEngine implements ConversationEngine {
       agentId: input.agentId,
       text,
     });
-    const system = buildSystemPrompt(promptAgent, now, found.snippets);
+    const tools = await this.toolbox.definitions(input);
+    const system = buildSystemPrompt(promptAgent, now, found.snippets, tools.length > 0);
     const userText = text || IMAGE_MARKER;
 
     const outputReserve = this.env.ENGINE_MAX_OUTPUT_TOKENS;
@@ -111,7 +112,6 @@ export class InternalEngine implements ConversationEngine {
           : { role: 'assistant', content: m.content },
       ),
     ];
-    const tools = await this.toolbox.definitions(input);
     const completion = await this.converse(
       model.openrouterModelId,
       messages,
@@ -188,6 +188,21 @@ export class InternalEngine implements ConversationEngine {
           messages[messages.length - 1] = userMessage();
           round--;
           continue;
+        }
+        if (
+          round === 0 &&
+          tools?.length &&
+          error instanceof OpenRouterChatError &&
+          error.kind === 'VALIDATION'
+        ) {
+          // Já sem imagem e ainda recusado: o catálogo não diz quais modelos aceitam `tools`.
+          // Só vale no primeiro ciclo (depois dele o modelo já aceitou as ferramentas). Erro
+          // permanente: a conversa segue a um atendente, sem débito (design D8).
+          this.logger.warn(
+            { messageId: input.messageId, agentId: input.agentId },
+            'modelo recusou a requisição com ferramentas',
+          );
+          throw new EngineError('NOT_CONFIGURED', 'o modelo não aceita ferramentas');
         }
         throw error;
       }

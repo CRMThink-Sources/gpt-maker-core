@@ -21,9 +21,25 @@ import { CrmToolsService, MAX_DEALS } from './crm-tools.service';
 const caller: CrmCaller = { tenantId: 'tenant-a', agentId: 'agent-1', installationId: 101 };
 const CHAT = `public-api-gm1-${caller.tenantId}:chat55`;
 
-/** Só o `update(...).set(...).where(...)` do `last_call_at`. */
+/** Linha que o `select` de `callerFor` devolve; o filtro por tenant e agente é do SQL (integração). */
+type AccessRow = {
+  access: string;
+  agent: string;
+  agentDeletedAt: Date | null;
+  tenant: string;
+  installationId: string;
+};
+let accessRows: AccessRow[] = [];
+const selectChain = {
+  from: () => selectChain,
+  innerJoin: () => selectChain,
+  where: async () => accessRows,
+};
+
+/** `update(...)` do `last_call_at` e o `select` de `callerFor`. */
 const fakeDb = {
   update: () => ({ set: () => ({ where: async () => undefined }) }),
+  select: () => selectChain,
 } as unknown as Database;
 
 /** Conversas de teste: `<tenant>:<conversa>` ⇒ cliente simulado. */
@@ -37,6 +53,7 @@ function setup(
   choices: Array<[string, string, FieldChoice]> = [],
   ratePerMinute = 60,
   edits: Partial<CrmGuidance> = {},
+  crmEnabled = true,
 ) {
   const crm = new FakeCrmPortal();
   const redis = new FakeRedis();
@@ -57,6 +74,7 @@ function setup(
     {
       DATA_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
       CRM_TOOLS_RATE_PER_MINUTE: ratePerMinute,
+      CRM_TOOLS_ENABLED: crmEnabled,
     } as Env,
     testConversations,
     { current: async () => ({ ...CRM_GUIDANCE_DEFAULTS, ...edits }) } as CrmGuidanceService,
@@ -187,6 +205,79 @@ describe('CrmToolsService.identifyClient', () => {
     expect(third.outcome).toBe('rate_limited');
     // Outro agente tem a própria cota.
     expect((await service.pipelineStages({ ...caller, agentId: 'agent-2' })).outcome).toBe('ok');
+  });
+});
+
+describe('CrmToolsService.identifyClientByDialog', () => {
+  it('identifica pelo diálogo, sem o chat do GPTMaker, e devolve o mesmo que identifyClient', async () => {
+    const { service } = setup();
+    const byDialog = await service.identifyClientByDialog(caller, 'chat55');
+    const byChat = await service.identifyClient(caller, CHAT);
+    expect(byDialog.outcome).toBe('ok');
+    expect(byDialog.body.cliente).toMatchObject({ nome: 'Maria Souza', tipo: 'contato' });
+    expect(byDialog.body.negocios_em_andamento).toEqual(byChat.body.negocios_em_andamento);
+  });
+
+  it('sem diálogo: não identificado, sem consultar o Bitrix24', async () => {
+    const { crm, service } = setup();
+    const result = await service.identifyClientByDialog(caller, null);
+    expect(result.outcome).toBe('not_identified');
+    expect(crm.count('imopenlines.dialog.get')).toBe(0);
+  });
+
+  it('diálogo de teste: usa o cliente simulado, sem a Linha Aberta', async () => {
+    const { crm, service } = setup();
+    simulated.clear();
+    simulated.set(`${caller.tenantId}:0a1b2c3d4e`, { type: 'contact', id: 12 });
+    const result = await service.identifyClientByDialog(caller, 't-0a1b2c3d4e');
+    expect(result.body.cliente).toMatchObject({ nome: 'Maria Souza' });
+    expect(crm.count('imopenlines.dialog.get')).toBe(0);
+  });
+
+  it('diálogo de teste sem cliente simulado: não identificado', async () => {
+    const { service } = setup();
+    simulated.clear();
+    expect((await service.identifyClientByDialog(caller, 't-0a1b2c3d4e')).outcome).toBe(
+      'not_identified',
+    );
+  });
+});
+
+describe('CrmToolsService.callerFor', () => {
+  const row = (over: Partial<AccessRow> = {}): AccessRow => ({
+    access: 'CONNECTED',
+    agent: 'ACTIVE',
+    agentDeletedAt: null,
+    tenant: 'ACTIVE',
+    installationId: '101',
+    ...over,
+  });
+  const lookup = (rows: AccessRow[], crmEnabled = true) => {
+    accessRows = rows;
+    return setup([], 60, {}, crmEnabled).service.callerFor(caller.tenantId, caller.agentId);
+  };
+
+  it('acesso conectado, agente e tenant ativos: monta o chamador da conversa', async () => {
+    expect(await lookup([row()])).toEqual({ status: 'ok', caller });
+  });
+
+  it.each([
+    ['sem acesso cadastrado', []],
+    ['CRM desabilitado', [row({ access: 'DISABLED' })]],
+    ['ainda conectando', [row({ access: 'CONNECTING' })]],
+    ['com erro', [row({ access: 'ERROR' })]],
+    ['agente inativo', [row({ agent: 'INACTIVE' })]],
+    ['agente removido', [row({ agentDeletedAt: new Date() })]],
+  ])('%s: ferramenta inexistente', async (_nome, rows) => {
+    expect(await lookup(rows)).toEqual({ status: 'disabled' });
+  });
+
+  it('tenant fora do ar: responder sem os dados do CRM', async () => {
+    expect(await lookup([row({ tenant: 'SUSPENDED' })])).toEqual({ status: 'tenant_inactive' });
+  });
+
+  it('CRM_TOOLS_ENABLED desligado: ferramenta inexistente, sem consultar o banco', async () => {
+    expect(await lookup([row()], false)).toEqual({ status: 'disabled' });
   });
 });
 

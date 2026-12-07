@@ -1,4 +1,4 @@
-import { type WithGptmakerId, requireGptmakerId } from '../../shared/http/agent-mirror';
+import { type WithGptmakerId, hasGptmakerId } from '../../shared/http/agent-mirror';
 import { randomBytes } from 'node:crypto';
 import { HttpStatus, Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import {
@@ -99,7 +99,12 @@ export class CrmAccessService implements OnModuleInit, AgentChangeListener {
       );
     }
     const outcome = await this.lock.runExclusive(`crm-access:${owner.id}`, LOCK_TTL_MS, () =>
-      input.enabled ? this.enable(requireGptmakerId(owner)) : this.disable(owner),
+      // Agente de motor interno: sem espelho, só liga e desliga o acesso (design D7).
+      !hasGptmakerId(owner)
+        ? this.setLocal(owner, input.enabled)
+        : input.enabled
+          ? this.enable(owner)
+          : this.disable(owner),
     );
     if (!outcome.ran) throw busy();
     return this.toView(outcome.result);
@@ -126,6 +131,29 @@ export class CrmAccessService implements OnModuleInit, AgentChangeListener {
         HttpStatus.BAD_GATEWAY,
       );
     }
+  }
+
+  /**
+   * Motor interno (design D7 de `motor-intencoes-crm`): sem credencial, sem intenção de sistema e
+   * sem conexão MCP. As ferramentas de CRM são chamadas pelo próprio motor, que confere o acesso
+   * `CONNECTED` a cada mensagem; por isso habilitar e desabilitar valem na hora.
+   */
+  private async setLocal(owner: Agent, enabled: boolean): Promise<Access | undefined> {
+    if (!enabled && !(await this.rowOf(owner.id))) return undefined;
+    const values = {
+      status: enabled ? ('CONNECTED' as const) : ('DISABLED' as const),
+      tokenHash: null,
+      tokenEncrypted: null,
+      gptmakerIntentionId: null,
+      gptmakerMcpId: null,
+      lastError: null,
+    };
+    const [row] = await this.db
+      .insert(agentCrmAccess)
+      .values({ agentId: owner.id, tenantId: owner.tenantId, ...values })
+      .onConflictDoUpdate({ target: agentCrmAccess.agentId, set: values })
+      .returning();
+    return row;
   }
 
   private async enable(owner: WithGptmakerId<Agent>): Promise<Access> {

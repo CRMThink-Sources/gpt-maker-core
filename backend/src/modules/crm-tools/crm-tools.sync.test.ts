@@ -16,7 +16,7 @@ interface Row {
     gptmakerMcpId: string | null;
     gptmakerIntentionId: string | null;
   };
-  gptmakerAgentId: string;
+  gptmakerAgentId: string | null;
 }
 const row = (agentId: string, overrides: Partial<Row['access']> = {}): Row => ({
   access: {
@@ -55,6 +55,28 @@ function setup(
     redis.store.set(STATE_KEY, { value: JSON.stringify({ version, url }) });
   return { sync, gptmaker, redis, published };
 }
+
+describe('CrmToolsSync.sync: agente de motor interno', () => {
+  it('acesso local conectado (sem espelho, credencial nem conexão) não chama o GPTMaker', async () => {
+    const local: Row = {
+      access: {
+        agentId: 'local',
+        tokenEncrypted: null,
+        gptmakerMcpId: null,
+        gptmakerIntentionId: null,
+      },
+      gptmakerAgentId: null,
+    };
+    const { sync, gptmaker, published } = setup([local, row('a1')], { 'mcp-a1': [] });
+    published('2', 'https://outra.url');
+
+    await expect(sync.sync()).resolves.toEqual({ updated: 1, failed: 0 });
+
+    // Só o agente do GPTMaker foi alinhado; o local fica de fora.
+    expect(gptmaker.addMcp).toHaveBeenCalledTimes(1);
+    expect(gptmaker.addMcp).toHaveBeenCalledWith('gm-a1', expect.anything());
+  });
+});
 
 describe('CrmToolsSync.sync', () => {
   it('só a versão das ferramentas mudou: relê as ferramentas e ativa as novas, que chegam inativas', async () => {

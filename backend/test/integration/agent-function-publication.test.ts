@@ -458,6 +458,26 @@ describe('publicação da função do agente', () => {
       expect(fake.count('agent.update')).toBe(0);
     });
 
+    it('agente de motor interno: a publicação falha com AGENT_WITHOUT_GPTMAKER e não cria nada', async () => {
+      const view = await functions.create(owner, {
+        name: 'Ana',
+        functionCode: 'SDR',
+        answers: sdrAnswers(),
+      });
+      // Sem espelho no GPTMaker: a publicação de função ainda não existe no motor interno.
+      await db
+        .update(schema.agent)
+        .set({ gptmakerAgentId: null })
+        .where(eq(schema.agent.id, view.id));
+      fake.calls = [];
+
+      expect(await publisher.run(view.id)).toBe('FAILED');
+
+      expect((await configOf(view.id)).publicationError).toContain('AGENT_WITHOUT_GPTMAKER');
+      expect(fake.calls).toEqual([]);
+      expect(await liveTrainings(view.id)).toEqual([]);
+    });
+
     it('respostas inválidas: recusa sem criar agente', async () => {
       const error = await rejection(
         functions.create(owner, {

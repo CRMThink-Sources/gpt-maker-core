@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { isBlockedAddress } from '../../../shared/http/blocked-address';
 import { ActionError } from './action-error';
 
 const TIMEOUT_MS = 10_000;
@@ -15,37 +16,8 @@ export function signPayload(secret: string, body: string, timestamp: number): st
   return `t=${timestamp},v1=${digest}`;
 }
 
-/** Endereços que a URL de um cliente não pode atingir (rede interna, loopback, metadados). */
-export function isBlockedAddress(address: string): boolean {
-  const version = isIP(address);
-  if (version === 4) {
-    const [a, b] = address.split('.').map(Number) as [number, number];
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      a >= 224
-    );
-  }
-  if (version === 6) {
-    const lower = address.toLowerCase();
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lower)?.[1];
-    if (mapped) return isBlockedAddress(mapped);
-    return (
-      lower === '::' ||
-      lower === '::1' ||
-      lower.startsWith('fc') ||
-      lower.startsWith('fd') ||
-      lower.startsWith('fe80') ||
-      lower.startsWith('ff')
-    );
-  }
-  return true;
-}
+// A regra mora em `shared/http`; o re-export mantém o ponto de importação dos testes dos gatilhos.
+export { isBlockedAddress };
 
 export interface OutboundWebhookInput {
   url: string;

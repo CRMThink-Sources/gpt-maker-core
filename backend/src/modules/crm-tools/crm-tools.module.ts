@@ -38,6 +38,6 @@ import { McpController } from './mcp.controller';
     CalendarConfigService,
     CalendarToolsService,
   ],
-  exports: [CrmAccessService, CrmGuidanceService],
+  exports: [CrmAccessService, CrmGuidanceService, CrmToolsService],
 })
 export class CrmToolsModule {}
