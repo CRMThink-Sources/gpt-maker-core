@@ -114,6 +114,37 @@ describe('visão do agente no backoffice', () => {
     expect(screen.getByText('Nenhuma função aplicada.')).toBeTruthy();
   });
 
+  it('agente interno: intenções locais (Bitrix24 e API) aparecem, sem aviso de recurso indisponível', async () => {
+    mockApi(
+      view({
+        intentions: [
+          {
+            id: 'i1',
+            name: 'Consultar pedido',
+            kind: 'WEBHOOK',
+            whenToUse: 'Quando perguntar do pedido',
+            active: true,
+            managed: false,
+          },
+          {
+            id: 'i2',
+            name: 'Registrar lead',
+            kind: 'BITRIX',
+            whenToUse: 'Quando pedir contato',
+            active: false,
+            managed: false,
+          },
+        ],
+      }),
+    );
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    fireEvent.click(screen.getByRole('tab', { name: 'Conteúdo treinado' }));
+    expect(screen.getByText('Consultar pedido')).toBeTruthy();
+    expect(screen.getByText('Registrar lead')).toBeTruthy();
+    expect(screen.queryByText(/indispon|não disponível|ainda não cobre/i)).toBeNull();
+  });
+
   it('agente interno: a aba de conteúdo explica que o estado é o da indexação', async () => {
     mockApi(view());
     render(<AdminAgentPage />);

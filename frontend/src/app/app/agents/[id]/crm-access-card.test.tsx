@@ -14,8 +14,9 @@ vi.mock('../../session-provider', () => ({
     api: stableApi,
   }),
 }));
+let engine: 'gptmaker' | 'internal' = 'gptmaker';
 vi.mock('./agent-context', () => ({
-  useAgent: () => ({ agent: { id: 'ag1', name: 'Ana', status: 'ACTIVE' } }),
+  useAgent: () => ({ agent: { id: 'ag1', name: 'Ana', status: 'ACTIVE', engine } }),
 }));
 
 const access = (patch: Partial<CrmAccessView> = {}): CrmAccessView => ({
@@ -28,6 +29,7 @@ const access = (patch: Partial<CrmAccessView> = {}): CrmAccessView => ({
 
 const changed = vi.fn();
 beforeEach(() => {
+  engine = 'gptmaker';
   api.mockReset();
   changed.mockReset();
   window.addEventListener(CRM_ACCESS_CHANGED_EVENT, changed);
@@ -99,5 +101,54 @@ describe('idioma da interface', () => {
     fireEvent.click(await screen.findByRole('switch', { name: 'CRM access' }));
     expect(await screen.findByText(/Another change to this assistant's CRM access/)).toBeTruthy();
     expect(screen.getByText('Off')).toBeTruthy();
+  });
+});
+
+describe('bloco Acesso ao CRM de agente do motor interno', () => {
+  beforeEach(() => {
+    engine = 'internal';
+  });
+
+  it('acesso ligado aparece como "Habilitado", sem "Conectado" nem "Conectando"', async () => {
+    api.mockResolvedValueOnce(access({ status: 'CONNECTED' }));
+    render(<CrmAccessCard />);
+    expect(await screen.findByText('Habilitado')).toBeTruthy();
+    expect(screen.queryByText('Conectado')).toBeNull();
+    expect(screen.queryByText(/Conectando/)).toBeNull();
+    expect((await toggle()).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('ligar habilita na hora: durante e depois da requisição não fala de conexão', async () => {
+    api.mockResolvedValueOnce(access());
+    let finish: (view: CrmAccessView) => void = () => undefined;
+    api.mockReturnValueOnce(new Promise<CrmAccessView>((resolve) => (finish = resolve)));
+    render(<CrmAccessCard />);
+    fireEvent.click(await toggle());
+
+    // Em andamento: avisa que está habilitando, sem a espera de 30 s da conexão.
+    expect(await screen.findByText('Habilitando o acesso ao CRM…')).toBeTruthy();
+    expect(screen.queryByText(/Conectando/)).toBeNull();
+    expect(screen.queryByText(/30 segundos/)).toBeNull();
+
+    await act(async () => finish(access({ status: 'CONNECTED' })));
+    expect(await screen.findByText('Habilitado')).toBeTruthy();
+    expect(screen.queryByText(/Conectando/)).toBeNull();
+    expect(api.mock.calls.at(-1)![1]).toMatchObject({ method: 'PUT' });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('desligado mostra "Desligado" e o interruptor desmarcado', async () => {
+    api.mockResolvedValueOnce(access());
+    render(<CrmAccessCard />);
+    expect(await screen.findByText('Desligado')).toBeTruthy();
+    expect((await toggle()).getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('agente do GPTMaker segue mostrando "Conectado"', async () => {
+    engine = 'gptmaker';
+    api.mockResolvedValueOnce(access({ status: 'CONNECTED' }));
+    render(<CrmAccessCard />);
+    expect(await screen.findByText('Conectado')).toBeTruthy();
+    expect(screen.queryByText('Habilitado')).toBeNull();
   });
 });

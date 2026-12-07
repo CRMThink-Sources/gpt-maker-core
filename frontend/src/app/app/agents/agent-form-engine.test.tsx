@@ -85,6 +85,16 @@ describe('AgentForm: motor do agente', () => {
     expect(grouping.disabled).toBe(true);
   });
 
+  it('agente interno: o aviso cita agenda, MCP do cliente e gatilhos, mas não intenções nem CRM', () => {
+    render(<Harness engine="internal" modelId="interno" start="service" />);
+    const notice = screen.getByText('O que o motor interno ainda não cobre').parentElement!;
+    expect(notice.textContent).toContain('Conexões MCP do cliente');
+    expect(notice.textContent).toContain('Agenda');
+    expect(notice.textContent).toContain('Gatilhos');
+    // Intenções e acesso ao CRM funcionam no motor interno: não entram na lista.
+    expect(notice.textContent).not.toMatch(/Intenç|CRM/);
+  });
+
   it('escolher modelo de outro motor mostra o aviso e exige confirmação para salvar', async () => {
     const onSubmit = vi.fn(async () => {});
     render(<Harness engine="gptmaker" modelId="gpt" onSubmit={onSubmit} />);
