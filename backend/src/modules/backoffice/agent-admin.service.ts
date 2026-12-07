@@ -4,11 +4,15 @@ import {
   type AdminAgentFunction,
   AdminAgentIntention,
   type AdminAgentTraining,
+  type AdminAgentToolCalls,
+  type AdminAgentToolCallsQuery,
   type AdminAgentUsage,
   type AdminAgentUsageQuery,
   type AdminAgentView,
 } from '@gptmaker/contracts';
 import { and, asc, eq, gte, isNull, lt, ne, sql } from 'drizzle-orm';
+import { ENV } from '../../config/config.module';
+import type { Env } from '../../config/env';
 import { DB, type Database } from '../../shared/database/database.module';
 import {
   agent,
@@ -22,6 +26,7 @@ import {
   training,
 } from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
+import { ToolCallRepository } from '../engine-tools';
 import { engineOf, PricingSettingsService } from '../models';
 import { buildAgentUsage } from './agent-usage';
 import { AuditService } from './audit.service';
@@ -63,6 +68,8 @@ export class AgentAdminService {
     @Inject(DB) private readonly db: Database,
     private readonly audit: AuditService,
     private readonly pricing: PricingSettingsService,
+    private readonly toolCallRepository: ToolCallRepository,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   /** Agente do tenant da rota; qualquer outro caso é 404 sem distinguir (regra do projeto). */
@@ -184,13 +191,8 @@ export class AgentAdminService {
     };
   }
 
-  async usage(
-    tenantId: string,
-    agentId: string,
-    query: AdminAgentUsageQuery,
-  ): Promise<AdminAgentUsage> {
-    const { provider } = await this.find(tenantId, agentId);
-    const settings = await this.pricing.values();
+  /** Período em dias de Brasília: sem `to` vale hoje, sem `from` valem os últimos 30 dias. */
+  private resolvePeriod(query: { from?: string; to?: string }): { from: string; to: string } {
     const to = query.to ?? brazilDate(new Date());
     const from =
       query.from ??
@@ -204,6 +206,17 @@ export class AgentAdminService {
         HttpStatus.BAD_REQUEST,
       );
     }
+    return { from, to };
+  }
+
+  async usage(
+    tenantId: string,
+    agentId: string,
+    query: AdminAgentUsageQuery,
+  ): Promise<AdminAgentUsage> {
+    const { provider } = await this.find(tenantId, agentId);
+    const settings = await this.pricing.values();
+    const { from, to } = this.resolvePeriod(query);
     const rates = { usdBrl: settings.usdBrl, creditValueBrl: settings.creditValueBrl };
     const header = { from, to, ...rates };
 
@@ -271,6 +284,57 @@ export class AgentAdminService {
         credits,
         rates,
       }),
+    };
+  }
+
+  /**
+   * Chamadas de ferramenta do agente (spec agent-admin-view, "Chamadas de ferramenta"): só
+   * metadados, então não grava `agent.view`. Agente do GPTMaker não registra ferramentas.
+   */
+  async toolCalls(
+    tenantId: string,
+    agentId: string,
+    query: AdminAgentToolCallsQuery,
+  ): Promise<AdminAgentToolCalls> {
+    const { provider } = await this.find(tenantId, agentId);
+    const { from, to } = this.resolvePeriod(query);
+    const retentionDays = this.env.ENGINE_TOOL_CALL_RETENTION_DAYS;
+    if ((provider ? engineOf({ provider }) : 'gptmaker') !== 'internal') {
+      return { measured: false, retentionDays, from, to, summary: [], items: [], nextCursor: null };
+    }
+
+    // Janela em dias de Brasília: [from 00:00, to+1 00:00), a mesma do uso.
+    const [window] = await this.db
+      .select({
+        start: sql<Date>`(${from}::date)::timestamp at time zone ${TZ_SQL}`,
+        end: sql<Date>`((${to}::date + 1))::timestamp at time zone ${TZ_SQL}`,
+      })
+      .from(sql`(select 1) as one`);
+    const filter = {
+      tenantId,
+      agentId,
+      from: new Date(window!.start),
+      to: new Date(window!.end),
+      kind: query.kind,
+      outcome: query.outcome,
+      source: query.source,
+    };
+    const [summary, page] = await Promise.all([
+      this.toolCallRepository.summary(filter),
+      this.toolCallRepository.list(filter, query.limit, query.cursor),
+    ]);
+    return {
+      measured: true,
+      retentionDays,
+      from,
+      to,
+      // O banco guarda texto; os conjuntos fechados vêm do próprio motor (design D1).
+      summary: summary as AdminAgentToolCalls['summary'],
+      items: page.items.map((row) => ({
+        ...row,
+        createdAt: row.createdAt.toISOString(),
+      })) as AdminAgentToolCalls['items'],
+      nextCursor: page.nextCursor,
     };
   }
 }

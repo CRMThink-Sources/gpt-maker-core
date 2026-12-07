@@ -9,12 +9,14 @@ import { ApiRequestError } from '@/lib/platform-session';
 import { useAdmin } from '../../../../admin-provider';
 import { AgentEngine } from '../../../../agent-engine';
 import { ConfigTab, ContentTab } from './agent-tabs';
+import { ToolCallsTab } from './tool-calls-tab';
 import { UsageTab } from './usage-tab';
 
 const TABS = [
   { id: 'config', label: 'Configuração' },
   { id: 'content', label: 'Conteúdo treinado' },
   { id: 'usage', label: 'Uso e custo' },
+  { id: 'tools', label: 'Chamadas de ferramenta' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -131,6 +133,7 @@ export default function AdminAgentPage() {
         {tab === 'config' && <ConfigTab agent={agent} />}
         {tab === 'content' && <ContentTab agent={agent} />}
         {tab === 'usage' && <UsageTab tenantId={id} agentId={agentId} />}
+        {tab === 'tools' && <ToolCallsTab tenantId={id} agentId={agentId} />}
       </div>
     </>
   );

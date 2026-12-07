@@ -192,6 +192,29 @@ describe('visão do agente no backoffice', () => {
     expect(await screen.findByText('Nenhum uso no período.')).toBeTruthy();
   });
 
+  it('a aba de chamadas de ferramenta fica na ficha e só consulta ao ser aberta', async () => {
+    mockApi(view());
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    expect(api.mock.calls.some(([p]) => String(p).includes('/tool-calls'))).toBe(false);
+    api.mockImplementation((path: string) =>
+      path.includes('/tool-calls')
+        ? Promise.resolve({
+            measured: true,
+            retentionDays: 30,
+            from: '2026-11-08',
+            to: '2026-12-07',
+            summary: [],
+            items: [],
+            nextCursor: null,
+          })
+        : Promise.resolve(view()),
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Chamadas de ferramenta' }));
+    expect(await screen.findByText('Nenhuma chamada de ferramenta no período.')).toBeTruthy();
+    expect(api.mock.calls.some(([p]) => String(p).includes('/tool-calls?from='))).toBe(true);
+  });
+
   it('agente inexistente (404): mostra o erro e não o conteúdo', async () => {
     mockApi(new ApiRequestError(404, 'AGENT_NOT_FOUND', 'Agente não encontrado.'));
     render(<AdminAgentPage />);
@@ -253,10 +276,9 @@ describe('visão do agente no backoffice', () => {
     expect(content.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(content.id);
     fireEvent.keyDown(content, { key: 'End' });
-    expect(screen.getByRole('tab', { name: 'Uso e custo' }).getAttribute('aria-selected')).toBe(
-      'true',
-    );
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Uso e custo' }), { key: 'ArrowRight' });
+    const last = screen.getByRole('tab', { name: 'Chamadas de ferramenta' });
+    expect(last.getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(last, { key: 'ArrowRight' });
     expect(config.getAttribute('aria-selected')).toBe('true');
   });
 

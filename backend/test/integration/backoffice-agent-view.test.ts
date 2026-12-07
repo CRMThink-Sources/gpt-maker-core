@@ -21,6 +21,7 @@ import { AgentAdminService } from '../../src/modules/backoffice/agent-admin.serv
 import { AuditService } from '../../src/modules/backoffice/audit.service';
 import { totpCode } from '../../src/modules/backoffice/credentials';
 import { OperatorService } from '../../src/modules/backoffice/operator.service';
+import { ToolCallRepository } from '../../src/modules/engine-tools/tool-call.repository';
 import { PricingSettingsService } from '../../src/modules/models/pricing-settings.service';
 import { contextMiddleware } from '../../src/shared/context/context.middleware';
 import { configureFieldCipher } from '../../src/shared/crypto/field-cipher';
@@ -44,6 +45,7 @@ const {
   aiModel,
   auditLog,
   creditLedger,
+  engineToolCall,
   engineUsage,
   tenant,
   training,
@@ -143,6 +145,7 @@ describe('backoffice: visão do agente', () => {
       BACKOFFICE_COOKIE_SECURE: false,
       BACKOFFICE_TOTP_ISSUER: 'ThinkFlow AI Backoffice',
       RECONCILIATION_TIMEZONE: 'America/Sao_Paulo',
+      ENGINE_TOOL_CALL_RETENTION_DAYS: 30,
     } as Env;
     const moduleRef = await Test.createTestingModule({
       controllers: [AdminAuthController, AgentAdminController],
@@ -153,6 +156,7 @@ describe('backoffice: visão do agente', () => {
         OperatorService,
         PricingSettingsService,
         AgentAdminService,
+        ToolCallRepository,
         { provide: ENV, useValue: env },
         { provide: DB, useValue: db },
         { provide: REDIS, useValue: redis },
@@ -392,6 +396,8 @@ describe('backoffice: visão do agente', () => {
           },
         } as unknown as AuditService,
         pricing,
+        new ToolCallRepository(db as never),
+        { ENGINE_TOOL_CALL_RETENTION_DAYS: 30 } as Env,
       );
       const error = await failing.view(t.id, a.id, support.id).then(
         () => undefined,
@@ -591,6 +597,154 @@ describe('backoffice: visão do agente', () => {
       const other = await newTenant();
       const foreign = await newAgent(other.id, {}, true);
       await usage(mine.id, foreign.id, '').expect(404);
+    });
+  });
+
+  describe('chamadas de ferramenta', () => {
+    const calls = (tenantId: string, agentId: string, qs = '') =>
+      get(`/admin/tenants/${tenantId}/agents/${agentId}/tool-calls${qs ? `?${qs}` : ''}`);
+
+    const record = (
+      tenantId: string,
+      agentId: string,
+      over: Partial<typeof engineToolCall.$inferInsert> = {},
+    ) =>
+      db.insert(engineToolCall).values({
+        tenantId,
+        agentId,
+        kind: 'bitrix',
+        toolName: 'registrar_lead_ab12cd',
+        outcome: 'ok',
+        durationMs: 150,
+        source: 'channel',
+        messageId: `msg-${randomUUID()}`,
+        ...over,
+      });
+
+    it('mostra a chamada com origem, nome, resultado e duração, sem conteúdo do cliente', async () => {
+      const t = await newTenant();
+      const a = await newAgent(t.id, {}, true);
+      await record(t.id, a.id);
+
+      const res = await calls(t.id, a.id).expect(200);
+      expect(res.body.measured).toBe(true);
+      expect(res.body.retentionDays).toBe(30);
+      expect(res.body.items).toHaveLength(1);
+      expect(res.body.items[0]).toMatchObject({
+        kind: 'bitrix',
+        toolName: 'registrar_lead_ab12cd',
+        outcome: 'ok',
+        durationMs: 150,
+        source: 'channel',
+      });
+      expect(Object.keys(res.body.items[0]).sort()).toEqual(
+        [
+          'createdAt',
+          'durationMs',
+          'id',
+          'kind',
+          'messageId',
+          'outcome',
+          'source',
+          'toolName',
+        ].sort(),
+      );
+      expect(res.body.summary).toEqual([{ kind: 'bitrix', outcome: 'ok', count: 1, avgMs: 150 }]);
+    });
+
+    it('filtra por resultado, e o resumo acompanha o filtro', async () => {
+      const t = await newTenant();
+      const a = await newAgent(t.id, {}, true);
+      await record(t.id, a.id);
+      await record(t.id, a.id, { kind: 'api', outcome: 'failed', toolName: 'consultar_ab12cd' });
+
+      const res = await calls(t.id, a.id, 'outcome=failed').expect(200);
+      expect(res.body.items.map((i: { kind: string }) => i.kind)).toEqual(['api']);
+      expect(res.body.summary).toHaveLength(1);
+    });
+
+    it('conversa real e teste vêm rotulados e filtráveis', async () => {
+      const t = await newTenant();
+      const a = await newAgent(t.id, {}, true);
+      await record(t.id, a.id);
+      await record(t.id, a.id, { source: 'test', kind: 'crm', toolName: 'consultar_cliente' });
+
+      const all = await calls(t.id, a.id).expect(200);
+      expect(all.body.items.map((i: { source: string }) => i.source).sort()).toEqual([
+        'channel',
+        'test',
+      ]);
+      const onlyTest = await calls(t.id, a.id, 'source=test').expect(200);
+      expect(onlyTest.body.items).toHaveLength(1);
+    });
+
+    it('pagina com cursor sem repetir', async () => {
+      const t = await newTenant();
+      const a = await newAgent(t.id, {}, true);
+      for (let i = 0; i < 5; i++) await record(t.id, a.id);
+
+      const first = await calls(t.id, a.id, 'limit=2').expect(200);
+      expect(first.body.items).toHaveLength(2);
+      expect(first.body.nextCursor).toEqual(expect.any(String));
+      const second = await calls(
+        t.id,
+        a.id,
+        `limit=2&cursor=${encodeURIComponent(first.body.nextCursor)}`,
+      ).expect(200);
+      const ids = [...first.body.items, ...second.body.items].map((i: { id: string }) => i.id);
+      expect(new Set(ids).size).toBe(4);
+    });
+
+    it('período sem chamadas devolve vazio, não erro', async () => {
+      const t = await newTenant();
+      const a = await newAgent(t.id, {}, true);
+      await record(t.id, a.id);
+      const res = await calls(t.id, a.id, 'from=2020-01-01&to=2020-01-02').expect(200);
+      expect(res.body).toMatchObject({ measured: true, items: [], summary: [], nextCursor: null });
+    });
+
+    it('agente do GPTMaker informa que não há registro, sem lista', async () => {
+      const t = await newTenant();
+      const a = await newAgent(t.id);
+      await record(t.id, a.id);
+      const res = await calls(t.id, a.id).expect(200);
+      expect(res.body).toMatchObject({ measured: false, items: [], summary: [] });
+    });
+
+    it('agente de outro tenant, removido ou inexistente responde 404 sem expor dado', async () => {
+      const mine = await newTenant();
+      const other = await newTenant();
+      const foreign = await newAgent(other.id, {}, true);
+      await record(other.id, foreign.id);
+      const removed = await newAgent(mine.id, { status: 'DELETED' }, true);
+
+      const crossed = await calls(mine.id, foreign.id).expect(404);
+      expect(JSON.stringify(crossed.body)).not.toContain('registrar_lead');
+      await calls(mine.id, removed.id).expect(404);
+      await calls(mine.id, randomUUID()).expect(404);
+    });
+
+    it('recusa filtros e período inválidos e ids que não são UUID', async () => {
+      const t = await newTenant();
+      const a = await newAgent(t.id, {}, true);
+      await calls(t.id, a.id, 'kind=sql').expect(400);
+      await calls(t.id, a.id, 'limit=0').expect(400);
+      await calls(t.id, a.id, 'from=2026-12-05&to=2026-12-01').expect(400);
+      await calls(t.id, 'nao-e-uuid').expect(400);
+    });
+
+    it('exige sessão do backoffice', async () => {
+      const t = await newTenant();
+      const a = await newAgent(t.id, {}, true);
+      await http().get(`/admin/tenants/${t.id}/agents/${a.id}/tool-calls`).set(H).expect(401);
+    });
+
+    it('a consulta não grava agent.view', async () => {
+      const t = await newTenant();
+      const a = await newAgent(t.id, {}, true);
+      await record(t.id, a.id);
+      await calls(t.id, a.id).expect(200);
+      expect(await viewAudits(a.id)).toHaveLength(0);
     });
   });
 });

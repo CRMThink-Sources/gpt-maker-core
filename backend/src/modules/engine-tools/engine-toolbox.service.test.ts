@@ -8,6 +8,7 @@ import type { CrmToolsService } from '../crm-tools';
 import { ApiCallError, type ApiIntentionCaller, type IntentionRunner } from '../intentions';
 import { EngineToolboxService } from './engine-toolbox.service';
 import { intentionToolName } from './intention-tools';
+import type { ToolCallEntry, ToolCallRepository } from './tool-call.repository';
 
 const TENANT = randomUUID();
 const AGENT = randomUUID();
@@ -16,6 +17,8 @@ const input = {
   agentId: AGENT,
   contextId: `${TENANT}:dialogo-1`,
   chatName: 'Maria',
+  messageId: 'msg-1',
+  source: 'channel',
 } as EngineInput;
 
 const intention = (kind: 'BITRIX' | 'WEBHOOK', name: string) => ({
@@ -54,7 +57,7 @@ const call = (name: string, args: unknown = {}) => ({
 
 function toolbox(
   found: ReturnType<typeof intention>[],
-  parts: { runner?: object; api?: object; crm?: object } = {},
+  parts: { runner?: object; api?: object; crm?: object; calls?: object } = {},
   timeouts = { crm: 20, api: 20, bitrix: 20 },
 ) {
   return new EngineToolboxService(
@@ -62,6 +65,7 @@ function toolbox(
     (parts.runner ?? {}) as IntentionRunner,
     (parts.api ?? {}) as ApiIntentionCaller,
     { callerFor: async () => ({ status: 'disabled' }), ...parts.crm } as unknown as CrmToolsService,
+    (parts.calls ?? { record: async () => undefined }) as ToolCallRepository,
     timeouts,
   );
 }
@@ -162,7 +166,7 @@ describe('log de cada ferramenta executada', () => {
       call(intentionToolName(found), { campo: 'DADO-DO-CLIENTE' }),
       input,
     );
-    await toolbox([]).run(call('x'.repeat(200)), input);
+    await toolbox([]).run(call('texto_do_cliente_'.repeat(8)), input);
 
     const entries = log.mock.calls.filter(([, msg]) => msg === 'ferramenta executada');
     log.mockRestore();
@@ -174,9 +178,135 @@ describe('log de cada ferramenta executada', () => {
       agentId: AGENT,
     });
     expect(entries[0]?.[0]).toHaveProperty('durationMs');
-    expect(entries[1]?.[0]).toMatchObject({ tool: 'unknown', outcome: 'not_found' });
-    expect((entries[1]?.[0] as { toolName: string }).toolName).toHaveLength(80);
-    expect(JSON.stringify(entries)).not.toMatch(/RETORNO-SECRETO|DADO-DO-CLIENTE/);
+    // Nome inventado pelo modelo não vai nem ao log.
+    expect(entries[1]?.[0]).toMatchObject({
+      tool: 'unknown',
+      outcome: 'not_found',
+      toolName: null,
+    });
+    expect(JSON.stringify(entries)).not.toMatch(/RETORNO-SECRETO|DADO-DO-CLIENTE|texto_do_cliente/);
+  });
+});
+
+describe('registro da chamada no banco', () => {
+  const recorder = () => {
+    const saved: ToolCallEntry[] = [];
+    return {
+      saved,
+      calls: {
+        record: async (entry: ToolCallEntry) => {
+          saved.push(entry);
+        },
+      },
+    };
+  };
+  /** O registro é disparado sem espera: deixa a fila de microtarefas andar. */
+  const settle = () => new Promise((done) => setTimeout(done, 5));
+
+  it('grava origem, nome, resultado, duração, conversa e mensagem, sem argumentos nem retorno', async () => {
+    const { saved, calls } = recorder();
+    const found = intention('BITRIX', 'Registrar pedido');
+    const runner = {
+      executeBitrix: async () => ({ ok: true, message: 'RETORNO-SECRETO', results: [] }),
+    };
+    await toolbox([found], { runner, calls }).run(
+      call(intentionToolName(found), { campo: 'DADO-DO-CLIENTE' }),
+      input,
+    );
+    await settle();
+
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      tenantId: TENANT,
+      agentId: AGENT,
+      kind: 'bitrix',
+      toolName: intentionToolName(found),
+      outcome: 'ok',
+      source: 'channel',
+      messageId: 'msg-1',
+    });
+    expect(typeof saved[0]?.durationMs).toBe('number');
+    expect(JSON.stringify(saved)).not.toMatch(/RETORNO-SECRETO|DADO-DO-CLIENTE/);
+  });
+
+  it('ferramenta inexistente: origem desconhecida e sem o nome que o modelo escreveu', async () => {
+    const { saved, calls } = recorder();
+    await toolbox([], { calls }).run(call('apagar_tudo_do_cliente_joao'), input);
+    await settle();
+    expect(saved[0]).toMatchObject({ kind: 'unknown', toolName: null, outcome: 'not_found' });
+    expect(JSON.stringify(saved)).not.toContain('joao');
+  });
+
+  it('falha e tempo esgotado também são registrados', async () => {
+    const { saved, calls } = recorder();
+    const found = intention('WEBHOOK', 'Consultar pedido');
+    await toolbox([found], { api: { call: never }, calls }).run(
+      call(intentionToolName(found)),
+      input,
+    );
+    await toolbox([], {
+      calls,
+      crm: {
+        callerFor: async () => {
+          throw new Error('boom');
+        },
+      },
+    }).run(call('consultar_cliente'), input);
+    await settle();
+    expect(saved.map((e) => [e.kind, e.outcome])).toEqual([
+      ['api', 'timeout'],
+      ['crm', 'failed'],
+    ]);
+  });
+
+  it('exceção em intenção que existe é registrada com a origem e o nome dela, não como desconhecida', async () => {
+    const { saved, calls } = recorder();
+    const found = intention('BITRIX', 'Registrar pedido');
+    const runner = {
+      executeBitrix: async () => {
+        throw new Error('boom');
+      },
+    };
+    await toolbox([found], { runner, calls }).run(call(intentionToolName(found)), input);
+    await settle();
+    expect(saved[0]).toMatchObject({
+      kind: 'bitrix',
+      toolName: intentionToolName(found),
+      outcome: 'failed',
+    });
+  });
+
+  it('conversa de teste leva a origem de teste', async () => {
+    const { saved, calls } = recorder();
+    await toolbox([], { calls }).run(call('x'), { ...input, source: 'test' });
+    await settle();
+    expect(saved[0]?.source).toBe('test');
+  });
+
+  it('banco fora do ar não atrasa nem derruba a resposta', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const calls = {
+      record: () => Promise.reject(new Error('banco fora senha=segredo')),
+    };
+    const reply = await toolbox([], { calls }).run(call('nao_existe'), input);
+    await settle();
+    const logged = warn.mock.calls.some(([, msg]) => msg === 'registro de ferramenta não gravado');
+    warn.mockRestore();
+    expect(reply).toContain('não existe');
+    expect(logged).toBe(true);
+  });
+
+  it('gravador que lança de forma síncrona também não derruba a resposta', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const calls = {
+      record: () => {
+        throw new Error('sincrono');
+      },
+    };
+    const reply = await toolbox([], { calls }).run(call('nao_existe'), input);
+    await settle();
+    warn.mockRestore();
+    expect(reply).toContain('não existe');
   });
 });
 

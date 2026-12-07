@@ -56,6 +56,8 @@ export const envSchema = z
     KNOWLEDGE_MAX_DISTANCE: z.coerce.number().min(0).max(2).default(0.6),
     /** Retenção do texto das conversas do motor interno, em dias (decisão do dono do produto: 90). */
     ENGINE_HISTORY_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
+    /** Retenção dos registros de ferramenta do motor (spec engine-tool-call-log, design D6). */
+    ENGINE_TOOL_CALL_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
     /** Máximo de ciclos modelo→ferramenta→modelo em uma resposta. */
     ENGINE_MAX_TOOL_ROUNDS: z.coerce.number().int().positive().default(5),
     /** Teto de tokens gerados em uma resposta. */

@@ -3,6 +3,8 @@ import { CrmToolsModule } from '../crm-tools';
 import { ENGINE_TOOLBOX } from '../engine';
 import { IntentionsModule } from '../intentions';
 import { EngineToolboxService } from './engine-toolbox.service';
+import { ToolCallRetentionJob } from './tool-call-retention.job';
+import { ToolCallRepository } from './tool-call.repository';
 
 /**
  * Fornece as ferramentas do motor interno (spec agent-engine-tools, design D1 de
@@ -13,7 +15,12 @@ import { EngineToolboxService } from './engine-toolbox.service';
 @Global()
 @Module({
   imports: [IntentionsModule, CrmToolsModule],
-  providers: [EngineToolboxService, { provide: ENGINE_TOOLBOX, useExisting: EngineToolboxService }],
-  exports: [ENGINE_TOOLBOX],
+  providers: [
+    EngineToolboxService,
+    ToolCallRepository,
+    ToolCallRetentionJob,
+    { provide: ENGINE_TOOLBOX, useExisting: EngineToolboxService },
+  ],
+  exports: [ENGINE_TOOLBOX, ToolCallRepository],
 })
 export class EngineToolsModule {}

@@ -86,3 +86,36 @@ export const engineUsage = pgTable(
     index('engine_usage_agent_idx').on(t.agentId),
   ],
 );
+
+/**
+ * Cada ferramenta executada pelo motor interno (spec engine-tool-call-log, design D1): só
+ * metadados para o suporte saber se o agente chamou a ferramenta e como terminou. Nunca guarda
+ * argumentos, retorno nem texto da conversa. `tool_name` é nulo quando o modelo chamou um nome que
+ * não existe (pode repetir texto do cliente final). `message_id` é o mesmo de `engine_usage`.
+ */
+export const engineToolCall = pgTable(
+  'engine_tool_call',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenant.id),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agent.id),
+    /** `bitrix`, `api`, `crm` ou `unknown`. */
+    kind: text('kind').notNull(),
+    toolName: text('tool_name'),
+    outcome: text('outcome').notNull(),
+    durationMs: integer('duration_ms').notNull(),
+    /** `channel` (conversa real) ou `test` (teste do agente). */
+    source: text('source').notNull(),
+    messageId: text('message_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('engine_tool_call_agent_idx').on(t.tenantId, t.agentId, t.createdAt),
+    // Varredura do job de retenção.
+    index('engine_tool_call_created_idx').on(t.createdAt),
+  ],
+);

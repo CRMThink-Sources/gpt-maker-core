@@ -147,9 +147,16 @@ describe('loadEnv', () => {
       expect(env.INTERNAL_ENGINE_ENABLED).toBe(false);
       expect(env.OPENROUTER_API_KEY).toBeUndefined();
       expect(env.ENGINE_HISTORY_RETENTION_DAYS).toBe(90);
+      expect(env.ENGINE_TOOL_CALL_RETENTION_DAYS).toBe(30);
       expect(env.ENGINE_MAX_TOOL_ROUNDS).toBe(5);
       expect(env.ENGINE_DAILY_LIMIT_PER_AGENT).toBe(1000);
       expect(env.ENGINE_DAILY_LIMIT_PER_TENANT).toBe(5000);
+    });
+
+    it('lê o prazo de retenção dos registros de ferramenta', () => {
+      expect(
+        loadEnv({ ...base, ENGINE_TOOL_CALL_RETENTION_DAYS: '7' }).ENGINE_TOOL_CALL_RETENTION_DAYS,
+      ).toBe(7);
     });
 
     it('liga o motor e lê a chave', () => {
@@ -168,6 +175,7 @@ describe('loadEnv', () => {
 
     it.each([
       ['retenção zero', { ENGINE_HISTORY_RETENTION_DAYS: '0' }],
+      ['retenção das ferramentas zero', { ENGINE_TOOL_CALL_RETENTION_DAYS: '0' }],
       ['ciclos negativos', { ENGINE_MAX_TOOL_ROUNDS: '-1' }],
       ['limite diário fracionado', { ENGINE_DAILY_LIMIT_PER_AGENT: '1.5' }],
       ['booleano inválido', { INTERNAL_ENGINE_ENABLED: 'sim' }],
