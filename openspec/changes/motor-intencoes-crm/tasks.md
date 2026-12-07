@@ -44,6 +44,6 @@
 
 ## 8. Fechamento
 
-- [ ] 8.1 Runbook (`docs/runbook.md`): chamada de saída das intenções (limites, bloqueio de endereço, o que olhar quando uma intenção `WEBHOOK` falha) e as métricas novas; `CLAUDE.md` (módulo `engine-tools`, ramo local de intenções e CRM). Verifica: seções presentes e coerentes com o código.
-- [ ] 8.2 Revisões: `revisor-codigo`, `auditor-multitenant` (SSRF, segredos, isolamento), `revisor-frontend`, `especialista-openspec`. Verifica: achados corrigidos ou registrados.
-- [ ] 8.3 CI local completo (build contracts, format, lint, typecheck, depcruise, `npm test`, integração, build). Verifica: todos verdes.
+- [x] 8.1 Runbook (`docs/runbook.md`): chamada de saída das intenções (limites, bloqueio de endereço, o que olhar quando uma intenção `WEBHOOK` falha) e as métricas novas; `CLAUDE.md` (módulo `engine-tools`, ramo local de intenções e CRM). Verifica: seções presentes e coerentes com o código.
+- [x] 8.2 Revisões: `revisor-codigo`, `auditor-multitenant` (SSRF, segredos, isolamento), `revisor-frontend`, `especialista-openspec`. Verifica: achados corrigidos ou registrados.
+- [x] 8.3 CI local completo (build contracts, format, lint, typecheck, depcruise, `npm test`, integração, build). Verifica: todos verdes.

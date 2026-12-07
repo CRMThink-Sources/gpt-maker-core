@@ -261,15 +261,16 @@ describe('ApiIntentionCaller', () => {
       expect(seen).toHaveLength(4);
     });
 
-    it('segue redirecionamento permitido; POST vira GET sem corpo em 302 e mantém em 307', async () => {
+    it('segue redirecionamento permitido; POST vira GET sem corpo em 302 e mantém em 307 na mesma origem', async () => {
       for (const [status, method, body] of [
         [302, 'GET', ''],
         [307, 'POST', '{"a":1}'],
       ] as const) {
         seen = [];
-        const target = await serve((_req, res) => json(res, { fim: true }));
-        const base = await serve((_req, res) =>
-          res.writeHead(status, { location: `${target}/destino` }).end(),
+        const base = await serve((req, res) =>
+          req.url === '/destino'
+            ? json(res, { fim: true })
+            : res.writeHead(status, { location: '/destino' }).end(),
         );
         const result = await allowLoopback.call(
           intention({ httpMethod: 'POST', url: base, body: '{"a":1}' }),
@@ -278,6 +279,16 @@ describe('ApiIntentionCaller', () => {
         expect(result.body).toBe('{"fim":true}');
         expect(seen[1]).toMatchObject({ method, url: '/destino', body });
       }
+    });
+
+    it('307 para outra origem não reenvia o corpo (dados do cliente final)', async () => {
+      seen = [];
+      const target = await serve((_req, res) => json(res, { fim: true }));
+      const base = await serve((_req, res) =>
+        res.writeHead(307, { location: `${target}/destino` }).end(),
+      );
+      await allowLoopback.call(intention({ httpMethod: 'POST', url: base, body: '{"a":1}' }), {});
+      expect(seen[1]).toMatchObject({ method: 'GET', url: '/destino', body: '' });
     });
 
     it('redirecionamento para outro destino não leva os cabeçalhos do cliente', async () => {

@@ -89,8 +89,15 @@ export class ApiIntentionCaller {
         if (REDIRECTS.has(response.status) && response.location) {
           if (hop >= this.options.maxRedirects) throw new ApiCallError('TOO_MANY_REDIRECTS');
           const next = this.resolveRedirect(response.location, url);
-          // Outro destino não recebe os cabeçalhos do cliente (costumam ser chaves de API).
-          if (next.host !== url.host) headers = {};
+          // Outra origem (host, porta ou protocolo, inclusive https→http) não recebe os cabeçalhos
+          // do cliente (costumam ser chaves de API) nem o corpo, que leva os dados do cliente final.
+          if (next.origin !== url.origin) {
+            headers = {};
+            if (method === 'POST') {
+              method = 'GET';
+              body = undefined;
+            }
+          }
           // 301, 302 e 303 refazem como GET sem corpo; 307 e 308 mantêm método e corpo.
           if (response.status !== 307 && response.status !== 308 && method === 'POST') {
             method = 'GET';
