@@ -1,0 +1,2 @@
+ALTER TABLE "engine_usage" ADD COLUMN "embedding_tokens" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "engine_usage" ADD COLUMN "embedding_cost_usd" numeric(20, 12) DEFAULT '0' NOT NULL;

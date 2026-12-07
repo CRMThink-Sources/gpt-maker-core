@@ -21,6 +21,7 @@ import { runMigrations } from '../../src/shared/database/migrate';
 import * as schema from '../../src/shared/database/schema/index';
 import { WireMock } from '../support/wiremock';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { agent, agentCalendarConfig, agentCrmAccess, aiModel, tenant } = schema;
 const REMOTE_AGENT = 'gm-agent-crm';
@@ -85,7 +86,7 @@ describe('acesso do agente ao CRM', () => {
 
   beforeAll(async () => {
     [postgres, redisContainer, wiremock] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
       WireMock.start(),
     ]);

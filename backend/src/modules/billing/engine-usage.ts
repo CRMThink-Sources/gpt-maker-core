@@ -8,6 +8,9 @@ export interface EngineUsageEvent {
   completionTokens: number;
   /** Custo informado pelo OpenRouter (USD), quando vier. */
   reportedCostUsd?: number | null;
+  /** Busca na base de conhecimento: tokens e custo do embedding da pergunta (spec agent-knowledge-base). */
+  embeddingTokens?: number;
+  embeddingCostUsd?: number;
 }
 
 /** Uso medido pelo motor, como o `EngineReply` o devolve, para o formato do evento. */
@@ -15,12 +18,16 @@ export function engineUsageEvent(usage: {
   promptTokens: number;
   completionTokens: number;
   reportedCostUsd?: number | null;
+  embeddingTokens?: number;
+  embeddingCostUsd?: number;
 }): EngineUsageEvent {
   return {
     engine: 'internal',
     promptTokens: usage.promptTokens,
     completionTokens: usage.completionTokens,
     reportedCostUsd: usage.reportedCostUsd ?? null,
+    embeddingTokens: usage.embeddingTokens ?? 0,
+    embeddingCostUsd: usage.embeddingCostUsd ?? 0,
   };
 }
 

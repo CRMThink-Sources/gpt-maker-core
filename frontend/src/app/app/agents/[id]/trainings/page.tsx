@@ -175,6 +175,8 @@ function AgentTrainings() {
 
   const canManage = session.canManage && agent.status !== 'OUT_OF_SYNC';
   const base = `/app/agents/${agent.id}/trainings`;
+  // Motor interno: só texto é consultado (spec agent-knowledge-base); site e vídeo ficam de fora.
+  const internalEngine = agent.engine === 'internal';
 
   const apply = useCallback(
     (next: TrainingListFilters) => {
@@ -327,11 +329,15 @@ function AgentTrainings() {
               {t('page.functionTab')}
             </Link>
             {introAfter}{' '}
-            {mediaAllowed === false
-              ? takenOver
-                ? t('page.mediaTakenOver')
-                : t('page.mediaTurnOn')
-              : t('page.mediaAdvanced')}{' '}
+            {/* No motor interno site e vídeo não existem: a dica do modo avançado não se aplica. */}
+            {!internalEngine &&
+              `${
+                mediaAllowed === false
+                  ? takenOver
+                    ? t('page.mediaTakenOver')
+                    : t('page.mediaTurnOn')
+                  : t('page.mediaAdvanced')
+              } `}
             {t('page.noCredits')}
           </p>
         </div>
@@ -367,6 +373,12 @@ function AgentTrainings() {
       {notice && (
         <Alert tone="warning" className="mb-6">
           {notice}
+        </Alert>
+      )}
+      {internalEngine && (
+        <Alert tone="warning" className="mb-6">
+          <p className="font-medium">{t('page.internalNoticeTitle')}</p>
+          <p className="mt-1">{t('page.internalNotice')}</p>
         </Alert>
       )}
 
@@ -602,7 +614,7 @@ function AgentTrainings() {
       {adding && (
         <AddTrainingModal
           agentId={agent.id}
-          mediaAllowed={mediaAllowed === true}
+          mediaAllowed={mediaAllowed === true && !internalEngine}
           availableTags={listing?.availableTags ?? []}
           onClose={() => setAdding(false)}
           onCreated={() => {

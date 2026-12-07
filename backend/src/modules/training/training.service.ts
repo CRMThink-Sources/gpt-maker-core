@@ -43,6 +43,7 @@ import type { Env } from '../../config/env';
 import { currentContext } from '../../shared/context/request-context';
 import { DB, type Database } from '../../shared/database/database.module';
 import {
+  aiModel,
   planEntitlement,
   subscriptionState,
   training,
@@ -53,6 +54,7 @@ import { DistributedLock } from '../../shared/redis/distributed-lock';
 import { REDIS } from '../../shared/redis/redis.module';
 import { ObjectStorage } from '../../shared/storage/object-storage';
 import { type Agent, AgentRepository } from '../agents';
+import { KnowledgeService } from '../knowledge';
 import {
   GptMakerClient,
   GptMakerError,
@@ -110,6 +112,7 @@ export class TrainingService {
     @Inject(DB) private readonly db: Database,
     @Inject(REDIS) redis: Redis,
     @Inject(ENV) private readonly env: Env,
+    private readonly knowledge: KnowledgeService,
   ) {
     this.lock = new DistributedLock(redis);
   }
@@ -228,7 +231,9 @@ export class TrainingService {
     access: ManagedAccess = {},
   ): Promise<TrainingView> {
     const input = createTrainingSchema.parse(raw);
-    const owner = await this.trainableAgent(tenantId, agentId);
+    const found = await this.agents.getById(tenantId, agentId);
+    if (await this.isInternal(found)) return this.createInternal(found, input, access);
+    const owner = this.trainableAgent(found);
     const refusal =
       access.managed || !this.mediaPolicy
         ? null
@@ -311,7 +316,9 @@ export class TrainingService {
     access: ManagedAccess = {},
   ): Promise<TrainingView> {
     const input = updateTrainingSchema.parse(raw);
-    const owner = await this.trainableAgent(tenantId, agentId);
+    const found = await this.agents.getById(tenantId, agentId);
+    if (await this.isInternal(found)) return this.updateTextInternal(found, id, input, access);
+    const owner = this.trainableAgent(found);
     return this.withAgentLock(owner.id, async () => {
       const row = await this.getRow(owner, id);
       assertAccess(row, access);
@@ -395,6 +402,14 @@ export class TrainingService {
         .set(patch)
         .where(and(eq(training.id, row.id), eq(training.tenantId, tenantId)))
         .returning();
+      // O trecho da base de conhecimento copia tags e validade (agente de motor interno).
+      if (updated!.type === 'TEXT') {
+        await this.knowledge.syncMeta(tenantId, updated!.id, {
+          tags: updated!.tags,
+          expiresAt: updated!.expiresAt,
+          imageId: updated!.imageId,
+        });
+      }
       return this.view(updated!);
     });
   }
@@ -409,7 +424,9 @@ export class TrainingService {
     id: string,
     access: ManagedAccess = {},
   ): Promise<void> {
-    const owner = requireGptmakerId(await this.agents.getById(tenantId, agentId));
+    const found = await this.agents.getById(tenantId, agentId);
+    if (await this.isInternal(found)) return this.removeInternal(found, id, access);
+    const owner = requireGptmakerId(found);
     await this.withAgentLock(owner.id, async () => {
       const row = await this.getRow(owner, id);
       assertAccess(row, access);
@@ -454,8 +471,9 @@ export class TrainingService {
     now = new Date(),
   ): Promise<boolean> {
     const found = await this.agents.findById(ref.tenantId, ref.agentId);
-    // Sem espelho no GPTMaker não há o que apagar lá (motor interno).
-    const owner = found && hasGptmakerId(found) ? found : undefined;
+    // Sem espelho no GPTMaker, ou com modelo interno (treinamento só local), não há o que apagar lá.
+    const internal = found ? await this.isInternal(found) : false;
+    const owner = found && !internal && hasGptmakerId(found) ? found : undefined;
     return this.withAgentLock(ref.agentId, async () => {
       const [row] = await this.db
         .select()
@@ -477,6 +495,8 @@ export class TrainingService {
         .update(training)
         .set({ status: 'EXPIRED', expiredAt: now, error: null, documentKey: null, imageId: null })
         .where(and(eq(training.id, row.id), eq(training.tenantId, ref.tenantId)));
+      // O agente deixa de usar o texto já na próxima resposta (base de conhecimento).
+      await this.knowledge.remove(ref.tenantId, row.id);
       return true;
     });
   }
@@ -487,7 +507,9 @@ export class TrainingService {
    * reenviado usa o objeto já guardado no storage, com URL pré-assinada nova.
    */
   async retry(tenantId: string, agentId: string, id: string): Promise<TrainingView> {
-    const owner = await this.trainableAgent(tenantId, agentId);
+    const found = await this.agents.getById(tenantId, agentId);
+    if (await this.isInternal(found)) return this.retryInternal(found, id);
+    const owner = this.trainableAgent(found);
     return this.withAgentLock(owner.id, async () => {
       const row = await this.getRow(owner, id);
       assertNotExpired(row);
@@ -816,8 +838,7 @@ export class TrainingService {
   }
 
   /** Agente do tenant (404 se de outro) e sincronizado com o GPTMaker. */
-  private async trainableAgent(tenantId: string, agentId: string): Promise<WithGptmakerId<Agent>> {
-    const owner = await this.agents.getById(tenantId, agentId);
+  private trainableAgent(owner: Agent): WithGptmakerId<Agent> {
     if (owner.status === 'OUT_OF_SYNC') {
       throw new DomainError(
         'AGENT_OUT_OF_SYNC',
@@ -825,8 +846,139 @@ export class TrainingService {
         HttpStatus.CONFLICT,
       );
     }
-    // Base de conhecimento do motor interno: change `motor-conhecimento`.
     return requireGptmakerId(owner);
+  }
+
+  /**
+   * Agente de motor interno (modelo do OpenRouter): treinamento só local, indexado na base de
+   * conhecimento própria, sem nenhuma chamada ao GPTMaker (spec agent-knowledge-base). Vale mesmo
+   * com espelho no GPTMaker, que o agente mantém ao trocar de modelo.
+   */
+  private async isInternal(owner: Agent): Promise<boolean> {
+    const [model] = await this.db
+      .select({ provider: aiModel.provider })
+      .from(aiModel)
+      .where(eq(aiModel.id, owner.modelId));
+    return model?.provider === 'openrouter';
+  }
+
+  /** Só texto, e não o gerado pela função (que precisa do GPTMaker): site e vídeo ainda não. */
+  private assertInternalTextOnly(type: string, access: ManagedAccess): void {
+    if (type !== 'TEXT' || access.managed) {
+      throw new DomainError(
+        'TRAINING_TYPE_UNAVAILABLE_ENGINE',
+        'Este agente usa o motor interno: por enquanto só treinamentos de texto estão disponíveis nele',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+  }
+
+  private async createInternal(
+    owner: Agent,
+    input: CreateTrainingInput,
+    access: ManagedAccess,
+  ): Promise<TrainingView> {
+    this.assertInternalTextOnly(input.type, access);
+    if (input.type !== 'TEXT') throw new Error('inalcançável');
+    const image = input.imageId ? await this.usableImage(owner, input.imageId) : null;
+    const row = await this.withAgentLock(owner.id, async () => {
+      await this.assertWithinLimits(owner.tenantId, 0);
+      const [created] = await this.db
+        .insert(training)
+        .values({
+          tenantId: owner.tenantId,
+          agentId: owner.id,
+          type: 'TEXT',
+          content: input.text,
+          imageId: image?.id ?? null,
+          tags: input.tags ?? [],
+          expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+          status: 'PROCESSING',
+        })
+        .returning();
+      return created!;
+    });
+    await this.knowledge.requestIndex(owner.tenantId, row.id);
+    return this.view(row);
+  }
+
+  private async updateTextInternal(
+    owner: Agent,
+    id: string,
+    input: UpdateTrainingInput,
+    access: ManagedAccess,
+  ): Promise<TrainingView> {
+    return this.withAgentLock(owner.id, async () => {
+      const row = await this.getRow(owner, id);
+      assertAccess(row, access);
+      assertNotExpired(row);
+      this.assertInternalTextOnly(row.type, access);
+      const text = input.text ?? row.content ?? '';
+      const nextImageId = input.imageId === undefined ? row.imageId : input.imageId;
+      const imageChanged = nextImageId !== row.imageId;
+      const textChanged = text !== row.content;
+      if (!textChanged && !imageChanged) return this.view(row);
+      if (imageChanged && nextImageId) await this.usableImage(owner, nextImageId, row.id);
+
+      // Texto novo volta a processando: o agente segue usando o texto anterior até o novo estar
+      // indexado. Só a imagem mudou: o texto indexado continua valendo.
+      const [updated] = await this.db
+        .update(training)
+        .set({
+          content: text,
+          imageId: nextImageId ?? null,
+          ...(textChanged && { status: 'PROCESSING' as const, error: null }),
+        })
+        .where(and(eq(training.id, row.id), eq(training.tenantId, owner.tenantId)))
+        .returning();
+      if (imageChanged) await this.images.discard(row.imageId);
+      if (textChanged) {
+        await this.knowledge.requestIndex(owner.tenantId, row.id);
+      } else {
+        await this.knowledge.syncMeta(owner.tenantId, row.id, {
+          tags: updated!.tags,
+          expiresAt: updated!.expiresAt,
+          imageId: updated!.imageId,
+        });
+      }
+      return this.view(updated!);
+    });
+  }
+
+  private async removeInternal(owner: Agent, id: string, access: ManagedAccess): Promise<void> {
+    await this.withAgentLock(owner.id, async () => {
+      const row = await this.getRow(owner, id);
+      assertAccess(row, access);
+      await this.images.discard(row.imageId);
+      await this.db
+        .update(training)
+        .set({ deletedAt: new Date() })
+        .where(and(eq(training.id, row.id), eq(training.tenantId, owner.tenantId)));
+      await this.knowledge.remove(owner.tenantId, row.id);
+    });
+  }
+
+  private async retryInternal(owner: Agent, id: string): Promise<TrainingView> {
+    const row = await this.withAgentLock(owner.id, async () => {
+      const found = await this.getRow(owner, id);
+      assertNotExpired(found);
+      if (found.status !== 'FAILED') {
+        throw new DomainError(
+          'TRAINING_NOT_FAILED',
+          'Só treinamentos com falha podem ser reenviados',
+          HttpStatus.CONFLICT,
+        );
+      }
+      this.assertInternalTextOnly(found.type, {});
+      const [updated] = await this.db
+        .update(training)
+        .set({ status: 'PROCESSING', error: null })
+        .where(and(eq(training.id, found.id), eq(training.tenantId, owner.tenantId)))
+        .returning();
+      return updated!;
+    });
+    await this.knowledge.requestIndex(owner.tenantId, row.id);
+    return this.view(row);
   }
 
   /**

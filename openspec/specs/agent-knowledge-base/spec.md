@@ -1,10 +1,10 @@
-# Spec Delta
+# agent-knowledge-base Specification
 
 ## Purpose
 
 Dá ao agente de motor interno uma base de conhecimento própria: os textos de treinamento são indexados e consultados a cada mensagem, para o agente responder com o que o cliente ensinou, sem depender do GPTMaker.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Treinamento de texto em agente de motor interno
 O sistema MUST permitir criar, editar e apagar treinamentos de texto (com imagem associada, tags e expiração, nas mesmas regras de tamanho e cota dos demais agentes) em um agente de motor interno, sem acessar o GPTMaker. O treinamento MUST ficar como em processamento até a indexação terminar, e MUST passar a concluído quando o texto estiver pronto para consulta, ou a falho, com motivo sem o conteúdo, quando a indexação não for possível. Treinamentos de site e de vídeo MUST continuar indisponíveis em agente de motor interno, com erro claro.
@@ -26,7 +26,7 @@ O sistema MUST permitir criar, editar e apagar treinamentos de texto (com imagem
 - **THEN** o agente continua respondendo com o texto anterior até o novo estar indexado, e depois passa a usar só o novo
 
 ### Requirement: Isolamento e validade do conhecimento
-A consulta MUST considerar somente os treinamentos do próprio agente e do próprio tenant, concluídos, não apagados e não expirados. Um treinamento que expira ou é apagado MUST deixar de ser usado nas respostas seguintes, sem depender da execução de uma rotina periódica. Um agente MUST NOT receber trecho de outro agente nem de outro tenant.
+A consulta MUST considerar somente os treinamentos do próprio agente e do próprio tenant, com trecho indexado, não apagados e não expirados. Enquanto um treinamento é reindexado (`PROCESSING`) ou a reindexação falha (`FAILED`), o trecho anterior continua valendo. Um treinamento que expira ou é apagado MUST deixar de ser usado nas respostas seguintes, sem depender da execução de uma rotina periódica. Um agente MUST NOT receber trecho de outro agente nem de outro tenant.
 
 #### Scenario: Outro agente do mesmo tenant
 - **WHEN** dois agentes do mesmo tenant têm treinamentos diferentes e o cliente conversa com um deles
@@ -60,7 +60,7 @@ A cada mensagem, o motor interno MUST buscar os trechos mais próximos do que o 
 - **THEN** o uso registrado dessa resposta inclui os tokens e o custo estimado da busca
 
 ### Requirement: Comportamento sem conhecimento
-Quando nenhum trecho for relevante para a pergunta, o motor interno MUST aplicar a configuração `onLackKnowLedge` do agente: responder apenas com o que o agente sabe, sem inventar fatos do negócio, ou transferir para um atendente quando essa for a configuração e a transferência estiver habilitada. Agente sem nenhum treinamento MUST seguir o mesmo comportamento.
+Quando a informação pedida não estiver nos trechos entregues (ou não houver trecho relevante), o motor interno MUST instruir o modelo a seguir a configuração `onLackKnowLedge` do agente (texto escrito pelo cliente sobre o que fazer quando não souber) e, sem essa configuração, a dizer com educação que não tem a informação, sem inventar fatos do negócio. Agente sem nenhum treinamento MUST seguir o mesmo comportamento.
 
 #### Scenario: Sem trecho relevante
 - **WHEN** o cliente pergunta algo que nenhum treinamento cobre

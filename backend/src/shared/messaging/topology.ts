@@ -40,6 +40,12 @@ export const QUEUES = {
    * estado fica no banco, então mensagem perdida é retomada pela varredura do worker.
    */
   functionPublication: 'agent-functions.publication',
+  /**
+   * Indexação de treinamento de texto na base de conhecimento do motor interno (spec
+   * agent-knowledge-base), pela exchange padrão. O estado fica no banco; mensagem perdida é
+   * retomada pela varredura do worker.
+   */
+  knowledgeIndex: 'knowledge.index',
 } as const;
 
 /** Routing keys de `usage.events`. */

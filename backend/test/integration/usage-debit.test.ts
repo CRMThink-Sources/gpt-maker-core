@@ -18,6 +18,7 @@ import { configureFieldCipher } from '../../src/shared/crypto/field-cipher';
 import { runMigrations } from '../../src/shared/database/migrate';
 import * as schema from '../../src/shared/database/schema/index';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { agent, aiModel, aiPricingSetting, creditLedger, engineUsage, tenant } = schema;
 
@@ -50,7 +51,7 @@ describe('débito das respostas', () => {
 
   beforeAll(async () => {
     [postgres, redisContainer] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
     ]);
     configureFieldCipher(randomBytes(32).toString('base64'));
@@ -232,6 +233,36 @@ describe('débito das respostas', () => {
       });
       expect(Number(row!.estimatedCostUsd)).toBeCloseTo(0.00072, 10);
       expect(row!.reportedCostUsd).toBeNull();
+    });
+
+    it('soma o custo do embedding da busca de conhecimento ao custo estimado e o guarda à parte', async () => {
+      const response = internal(
+        { p: 1000, c: 200 },
+        {
+          usage: {
+            engine: 'internal',
+            promptTokens: 1000,
+            completionTokens: 200,
+            embeddingTokens: 25,
+            embeddingCostUsd: 0.0000005,
+          },
+        },
+      );
+      await consumer.debit(response);
+
+      const [row] = await usageOfRows(response.messageId);
+      expect(row!.embeddingTokens).toBe(25);
+      expect(Number(row!.embeddingCostUsd)).toBeCloseTo(0.0000005, 12);
+      // 1000×0,0000004 + 200×0,0000016 + 0,0000005
+      expect(Number(row!.estimatedCostUsd)).toBeCloseTo(0.0007205, 10);
+    });
+
+    it('resposta sem busca grava embedding zerado', async () => {
+      const response = internal({ p: 100, c: 50 });
+      await consumer.debit(response);
+      const [row] = await usageOfRows(response.messageId);
+      expect(row!.embeddingTokens).toBe(0);
+      expect(Number(row!.embeddingCostUsd)).toBe(0);
     });
 
     it('tokens muito diferentes debitam o mesmo número de créditos', async () => {

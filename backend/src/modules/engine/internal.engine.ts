@@ -10,18 +10,12 @@ import {
   type ChatMessage,
   type ChatCompletion,
 } from '../models';
+import { KNOWLEDGE_PROVIDER, noKnowledge, type KnowledgeProvider } from '../knowledge';
 import { approxTokens, ConversationHistoryService } from './conversation-history.service';
 import { EngineLimits } from './engine-limits';
 import { EngineError } from './engine.errors';
 import type { ConversationEngine, EngineInput, EngineReply } from './engine.types';
-import {
-  ENGINE_TOOLBOX,
-  KNOWLEDGE_PROVIDER,
-  noKnowledge,
-  noTools,
-  type EngineToolbox,
-  type KnowledgeProvider,
-} from './internal-extensions';
+import { ENGINE_TOOLBOX, noTools, type EngineToolbox } from './internal-extensions';
 import { applyReplySettings, buildSystemPrompt, type PromptAgent } from './internal-prompt';
 
 /** Contexto assumido quando o catálogo não informa o tamanho (comum a modelos baratos). */
@@ -91,10 +85,14 @@ export class InternalEngine implements ConversationEngine {
         : null;
     }
 
-    const snippets = await this.knowledge.snippets(input);
-    const system =
-      buildSystemPrompt(promptAgent, now) +
-      (snippets.length ? `\n\nBase de conhecimento:\n${snippets.join('\n---\n')}` : '');
+    // A busca nunca derruba a resposta (falha vira resposta sem trechos). Só o texto do cliente
+    // vira pergunta: imagem sem legenda não tem o que buscar.
+    const found = await this.knowledge.search({
+      tenantId: input.tenantId,
+      agentId: input.agentId,
+      text,
+    });
+    const system = buildSystemPrompt(promptAgent, now, found.snippets);
     const userText = text || IMAGE_MARKER;
 
     const outputReserve = this.env.ENGINE_MAX_OUTPUT_TOKENS;
@@ -133,7 +131,16 @@ export class InternalEngine implements ConversationEngine {
         outputTokens: completion.usage.completionTokens,
       },
     ]);
-    return { message, usage: completion.usage };
+    return {
+      message,
+      usage: {
+        ...completion.usage,
+        ...(found.usage && {
+          embeddingTokens: found.usage.tokens,
+          embeddingCostUsd: found.usage.costUsd,
+        }),
+      },
+    };
   }
 
   /**

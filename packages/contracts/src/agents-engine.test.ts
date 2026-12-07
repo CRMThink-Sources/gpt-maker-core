@@ -18,6 +18,10 @@ describe('motor do agente (contrato)', () => {
     'calendar',
     'triggers',
     'video_training',
+    'website_training',
+    'document_training',
+    'training_image',
+    'knowledge_by_function',
     'audio_input',
     'reminder',
     'message_grouping',
@@ -46,13 +50,17 @@ describe('motor do agente (contrato)', () => {
 });
 
 describe('recursos sem suporte por motor', () => {
-  it('o GPTMaker cobre tudo e o interno ainda não cobre os sete recursos do corte', () => {
+  it('o GPTMaker cobre tudo e o interno ainda não cobre os recursos do corte', () => {
     expect(unsupportedFeaturesOf('gptmaker')).toEqual([]);
     expect(unsupportedFeaturesOf('internal')).toEqual([
       'client_mcp',
       'calendar',
       'triggers',
       'video_training',
+      'website_training',
+      'document_training',
+      'training_image',
+      'knowledge_by_function',
       'audio_input',
       'reminder',
       'message_grouping',

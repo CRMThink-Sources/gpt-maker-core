@@ -97,6 +97,13 @@ export function ContentTab({ agent }: { agent: AdminAgentView }) {
   return (
     <>
       <Section title={`Treinamentos (${agent.trainings.length})`}>
+        {agent.engine === 'internal' && (
+          <p className="mb-3 text-xs text-zinc-500">
+            Motor interno: o estado de cada texto é o da indexação para consulta (Processando =
+            ainda sem vetor; Falhou = não foi indexado). Site, vídeo e documento não são
+            consultados.
+          </p>
+        )}
         {agent.trainings.length === 0 ? (
           <Empty>Nenhum treinamento.</Empty>
         ) : (

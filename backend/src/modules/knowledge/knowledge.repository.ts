@@ -1,0 +1,209 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { and, cosineDistance, eq, gt, inArray, isNull, lte, notExists, or, sql } from 'drizzle-orm';
+import { DB, type Database } from '../../shared/database/database.module';
+import { agent, aiModel, training, trainingChunk } from '../../shared/database/schema/index';
+
+export interface ChunkToSave {
+  tenantId: string;
+  agentId: string;
+  trainingId: string;
+  content: string;
+  embedding: number[];
+  embeddingModel: string;
+  tags: string[];
+  expiresAt: Date | null;
+  imageId: string | null;
+  /** `updated_at` do treinamento quando o texto foi lido: se mudou, a indexação ficou velha. */
+  sourceUpdatedAt: Date;
+}
+
+export interface FoundChunk {
+  trainingId: string;
+  content: string;
+  distance: number;
+}
+
+/**
+ * Acesso a `training_chunk` (design D2/D5). Toda leitura filtra `tenant_id` e `agent_id`; a
+ * validade é filtrada na própria consulta, sem depender do job de expiração.
+ */
+@Injectable()
+export class KnowledgeRepository {
+  constructor(@Inject(DB) private readonly db: Database) {}
+
+  /**
+   * Grava (ou troca) o trecho do treinamento e o marca como concluído, só se o treinamento ainda
+   * existe, não foi apagado nem expirado e o texto não mudou desde a leitura. Devolve `false`
+   * quando a indexação ficou velha (uma edição mais nova já tem a sua própria mensagem).
+   */
+  async save(chunk: ChunkToSave): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({
+          updatedAt: training.updatedAt,
+          deletedAt: training.deletedAt,
+          status: training.status,
+        })
+        .from(training)
+        .where(and(eq(training.id, chunk.trainingId), eq(training.tenantId, chunk.tenantId)))
+        .for('update');
+      if (
+        !row ||
+        row.deletedAt !== null ||
+        row.status === 'EXPIRED' ||
+        row.updatedAt.getTime() !== chunk.sourceUpdatedAt.getTime()
+      ) {
+        return false;
+      }
+      await tx
+        .insert(trainingChunk)
+        .values({
+          tenantId: chunk.tenantId,
+          agentId: chunk.agentId,
+          trainingId: chunk.trainingId,
+          content: chunk.content,
+          embedding: chunk.embedding,
+          embeddingModel: chunk.embeddingModel,
+          tags: chunk.tags,
+          expiresAt: chunk.expiresAt,
+          imageId: chunk.imageId,
+        })
+        .onConflictDoUpdate({
+          target: trainingChunk.trainingId,
+          set: {
+            content: chunk.content,
+            embedding: chunk.embedding,
+            embeddingModel: chunk.embeddingModel,
+            tags: chunk.tags,
+            expiresAt: chunk.expiresAt,
+            imageId: chunk.imageId,
+            updatedAt: new Date(),
+          },
+        });
+      // `updated_at` do treinamento não muda: ele marca a edição do texto, não o andamento.
+      await tx
+        .update(training)
+        .set({ status: 'DONE', error: null, updatedAt: sql`${training.updatedAt}` })
+        .where(and(eq(training.id, chunk.trainingId), eq(training.tenantId, chunk.tenantId)));
+      return true;
+    });
+  }
+
+  /** Marca a indexação como falha, se o texto ainda for o mesmo que falhou. */
+  async markFailed(
+    tenantId: string,
+    trainingId: string,
+    sourceUpdatedAt: Date,
+    reason: string,
+  ): Promise<void> {
+    await this.db
+      .update(training)
+      .set({ status: 'FAILED', error: reason, updatedAt: sql`${training.updatedAt}` })
+      .where(
+        and(
+          eq(training.id, trainingId),
+          eq(training.tenantId, tenantId),
+          // O banco guarda microssegundos e o Date só milissegundos: compara no mesmo grão.
+          sql`date_trunc('milliseconds', ${training.updatedAt}) = ${sourceUpdatedAt.toISOString()}::timestamptz`,
+        ),
+      );
+  }
+
+  /**
+   * Textos do agente que ainda não têm trecho tão novo quanto o texto: o que ele já tinha ao
+   * trocar para o motor interno. Vazio se o agente não usa modelo interno.
+   */
+  async unindexedTrainingIds(
+    tenantId: string,
+    agentId: string,
+    now = new Date(),
+  ): Promise<string[]> {
+    const rows = await this.db
+      .select({ id: training.id })
+      .from(training)
+      .innerJoin(agent, eq(agent.id, training.agentId))
+      .innerJoin(aiModel, eq(aiModel.id, agent.modelId))
+      .where(
+        and(
+          eq(training.tenantId, tenantId),
+          eq(training.agentId, agentId),
+          eq(aiModel.provider, 'openrouter'),
+          eq(training.type, 'TEXT'),
+          // Texto vazio o indexador pula: não entra na lista, senão a varredura o reprocessa sempre.
+          sql`btrim(coalesce(${training.content}, '')) <> ''`,
+          isNull(training.deletedAt),
+          inArray(training.status, ['PROCESSING', 'DONE']),
+          or(isNull(training.expiresAt), gt(training.expiresAt, now)),
+          notExists(
+            this.db
+              .select({ one: sql`1` })
+              .from(trainingChunk)
+              .where(
+                and(
+                  eq(trainingChunk.trainingId, training.id),
+                  sql`${trainingChunk.updatedAt} >= ${training.updatedAt}`,
+                ),
+              ),
+          ),
+        ),
+      );
+    return rows.map((row) => row.id);
+  }
+
+  async removeByTraining(tenantId: string, trainingId: string): Promise<void> {
+    await this.db
+      .delete(trainingChunk)
+      .where(and(eq(trainingChunk.trainingId, trainingId), eq(trainingChunk.tenantId, tenantId)));
+  }
+
+  /** Atualiza o que o trecho copia do treinamento (tags, validade, imagem) sem refazer o vetor. */
+  async syncMeta(
+    tenantId: string,
+    trainingId: string,
+    meta: { tags: string[]; expiresAt: Date | null; imageId: string | null },
+  ): Promise<void> {
+    await this.db
+      .update(trainingChunk)
+      .set({ ...meta, updatedAt: new Date() })
+      .where(and(eq(trainingChunk.trainingId, trainingId), eq(trainingChunk.tenantId, tenantId)));
+  }
+
+  /**
+   * Trechos mais próximos do vetor, só do agente (e do tenant), ainda válidos e abaixo da
+   * distância máxima. Dentro de uma transação, o índice HNSW varre até achar `limit` trechos do
+   * agente (`iterative_scan`): sem isso, o filtro por agente depois da varredura aproximada
+   * poderia devolver poucos ou nenhum trecho num banco com muitos agentes.
+   */
+  async search(input: {
+    tenantId: string;
+    agentId: string;
+    embedding: number[];
+    limit: number;
+    maxDistance: number;
+    now?: Date;
+  }): Promise<FoundChunk[]> {
+    const now = input.now ?? new Date();
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('hnsw.iterative_scan', 'strict_order', true)`);
+      const distance = cosineDistance(trainingChunk.embedding, input.embedding);
+      const rows = await tx
+        .select({
+          trainingId: trainingChunk.trainingId,
+          content: trainingChunk.content,
+          distance: sql<number>`${distance}`.mapWith(Number),
+        })
+        .from(trainingChunk)
+        .where(
+          and(
+            eq(trainingChunk.tenantId, input.tenantId),
+            eq(trainingChunk.agentId, input.agentId),
+            or(isNull(trainingChunk.expiresAt), gt(trainingChunk.expiresAt, now)),
+            lte(distance, input.maxDistance),
+          ),
+        )
+        .orderBy(distance)
+        .limit(input.limit);
+      return rows;
+    });
+  }
+}

@@ -26,6 +26,7 @@ import * as schema from '../../src/shared/database/schema/index';
 import { discardLegacyAgents } from '../../src/cli/legacy-agents';
 import { WireMock } from '../support/wiremock';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const {
   agent,
@@ -160,7 +161,7 @@ describe('serviço de agentes', () => {
 
   beforeAll(async () => {
     [postgres, redisContainer, wiremock] = await Promise.all([
-      new PostgreSqlContainer('postgres:16-alpine').start(),
+      new PostgreSqlContainer(POSTGRES_IMAGE).start(),
       new RedisContainer('redis:7-alpine').start(),
       WireMock.start(),
     ]);
@@ -1205,6 +1206,22 @@ describe('serviço de agentes', () => {
         const row = await rowOf(existing.id);
         expect(row).toMatchObject({ modelId: internal.id, gptmakerAgentId: REMOTE_ID });
         expect(await remoteWrites()).toBe(0);
+      });
+
+      it('trocar de motor avisa os ouvintes (engine-changed); manter o motor não avisa', async () => {
+        const internal = await internalModelOnPlan(owner.tenantId);
+        await service.update(owner, existing.id, { name: 'Outro nome' });
+        expect(changes.filter((c) => c.kind === 'engine-changed')).toEqual([]);
+
+        await service.update(owner, existing.id, {
+          modelId: internal.id,
+          confirmEngineSwitch: true,
+        });
+        expect(changes).toContainEqual({
+          agentId: existing.id,
+          tenantId: owner.tenantId,
+          kind: 'engine-changed',
+        });
       });
 
       it('interno → GPTMaker reaproveita o espelho dormente e ressincroniza perfil e settings', async () => {

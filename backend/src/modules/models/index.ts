@@ -30,3 +30,11 @@ export {
   OpenRouterChatError,
   type OpenRouterChatErrorKind,
 } from './openrouter/openrouter-chat.errors';
+export {
+  OpenRouterEmbeddingsClient,
+  type EmbeddingResult,
+} from './openrouter/openrouter-embeddings.client';
+export {
+  OpenRouterEmbeddingsError,
+  type OpenRouterEmbeddingsErrorKind,
+} from './openrouter/openrouter-embeddings.errors';

@@ -17,6 +17,7 @@ import {
   PlatformError,
 } from '../../src/shared/platform/platform-api.client';
 import { testPool } from '../support/postgres';
+import { POSTGRES_IMAGE } from '../support/postgres-image';
 
 const { auditLog, paymentEvent, subscriptionState, tenant } = schema;
 
@@ -34,7 +35,7 @@ describe('backoffice: assinatura do portal', () => {
   const actor = randomUUID();
 
   beforeAll(async () => {
-    postgres = await new PostgreSqlContainer('postgres:16-alpine').start();
+    postgres = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
     configureFieldCipher(randomBytes(32).toString('base64'));
     await runMigrations(postgres.getConnectionUri());
     pool = testPool(postgres.getConnectionUri());

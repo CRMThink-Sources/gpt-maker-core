@@ -16,6 +16,8 @@ export default defineConfig({
           name: 'integration',
           include: ['test/integration/**/*.test.ts'],
           environment: 'node',
+          // Constrói a imagem do Postgres com pgvector antes dos testes (spec agent-knowledge-base).
+          globalSetup: ['test/support/build-postgres-image.ts'],
           testTimeout: 120_000,
           hookTimeout: 180_000,
         },

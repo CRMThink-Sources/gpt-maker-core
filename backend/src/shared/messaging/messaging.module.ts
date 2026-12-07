@@ -100,6 +100,11 @@ function channelTopology(env: Env) {
               options: { durable: true },
             },
             {
+              name: QUEUES.knowledgeIndex,
+              createQueueIfNotExists: true,
+              options: { durable: true },
+            },
+            {
               name: QUEUES.channelTransferDeadLetter,
               createQueueIfNotExists: true,
               options: { durable: true },
