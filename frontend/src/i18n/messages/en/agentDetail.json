@@ -68,7 +68,9 @@
     "neverCalled": "The assistant has not looked up the CRM yet.",
     "confirmTitle": "Turn off CRM access?",
     "turnOff": "Turn off",
-    "confirmBody": "The assistant stops looking up the conversation's customer and their deals in Bitrix24. Your field choices in \"CRM for the assistant\" stay saved and you can turn access back on whenever you want."
+    "confirmBody": "The assistant stops looking up the conversation's customer and their deals in Bitrix24. Your field choices in \"CRM for the assistant\" stay saved and you can turn access back on whenever you want.",
+    "enabledInternal": "Enabled",
+    "enablingInternal": "Enabling CRM access…"
   },
   "errors": {
     "VALIDATION_ERROR": "Some fields are invalid. Review them and try again.",

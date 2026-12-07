@@ -68,7 +68,9 @@
     "neverCalled": "O atendente ainda não consultou o CRM.",
     "confirmTitle": "Desligar o acesso ao CRM?",
     "turnOff": "Desligar",
-    "confirmBody": "O atendente deixa de consultar o cliente da conversa e os negócios dele no Bitrix24. As escolhas de campos em \"CRM para o atendente\" continuam salvas e você pode ligar o acesso de novo quando quiser."
+    "confirmBody": "O atendente deixa de consultar o cliente da conversa e os negócios dele no Bitrix24. As escolhas de campos em \"CRM para o atendente\" continuam salvas e você pode ligar o acesso de novo quando quiser.",
+    "enabledInternal": "Habilitado",
+    "enablingInternal": "Habilitando o acesso ao CRM…"
   },
   "errors": {
     "VALIDATION_ERROR": "Alguns campos estão inválidos. Revise e tente de novo.",

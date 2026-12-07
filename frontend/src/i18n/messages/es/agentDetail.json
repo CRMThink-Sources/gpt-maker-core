@@ -68,7 +68,9 @@
     "neverCalled": "El asistente aún no ha consultado el CRM.",
     "confirmTitle": "¿Desactivar el acceso al CRM?",
     "turnOff": "Desactivar",
-    "confirmBody": "El asistente deja de consultar al cliente de la conversación y sus negocios en Bitrix24. Las opciones de campos en \"CRM para el asistente\" siguen guardadas y puede volver a activar el acceso cuando quiera."
+    "confirmBody": "El asistente deja de consultar al cliente de la conversación y sus negocios en Bitrix24. Las opciones de campos en \"CRM para el asistente\" siguen guardadas y puede volver a activar el acceso cuando quiera.",
+    "enabledInternal": "Habilitado",
+    "enablingInternal": "Habilitando el acceso al CRM…"
   },
   "errors": {
     "VALIDATION_ERROR": "Algunos campos no son válidos. Revíselos e inténtelo de nuevo.",

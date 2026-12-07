@@ -39,8 +39,8 @@
 
 ## 7. Tela e backoffice
 
-- [ ] 7.1 Telas de intenções e de acesso ao CRM do agente interno: sem bloqueio por `AGENT_WITHOUT_GPTMAKER`, cartão do CRM como "habilitado" sem credencial. Verifica: testes de componente descrevendo o que o usuário vê (agente interno e agente do GPTMaker).
-- [ ] 7.2 Conferir se a visão do agente no backoffice e o aviso de recursos indisponíveis continuam corretos (agenda, MCP do cliente e gatilhos avisam; intenções e CRM não). Verifica: teste do componente da visão e da tela do agente interno.
+- [x] 7.1 Telas de intenções e de acesso ao CRM do agente interno: sem bloqueio por `AGENT_WITHOUT_GPTMAKER`, cartão do CRM como "habilitado" sem credencial. Verifica: testes de componente descrevendo o que o usuário vê (agente interno e agente do GPTMaker).
+- [x] 7.2 Conferir se a visão do agente no backoffice e o aviso de recursos indisponíveis continuam corretos (agenda, MCP do cliente e gatilhos avisam; intenções e CRM não). Verifica: teste do componente da visão e da tela do agente interno.
 
 ## 8. Fechamento
 

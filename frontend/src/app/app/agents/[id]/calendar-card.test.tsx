@@ -7,7 +7,7 @@ import { CalendarCard } from './calendar-card';
 
 const api = vi.fn();
 let session: { canManage: boolean; features?: { crmTools?: boolean } };
-let agent: { id: string; name: string; status: string };
+let agent: { id: string; name: string; status: string; engine?: string };
 // A mesma função a cada render, como o `api` da sessão real: o efeito não pode recarregar à toa.
 const stableApi = (...a: unknown[]) => api(...a);
 vi.mock('../../session-provider', () => ({
@@ -428,5 +428,21 @@ describe('leituras que chegam atrasadas ou falham', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     await waitFor(() => expect(screen.queryByText(/pode estar desatualizado/)).toBeNull());
     expect(screen.getByText('Configurada')).toBeTruthy();
+  });
+});
+
+describe('agenda em agente do motor interno', () => {
+  it('não mostra o cartão nem lê a configuração: a agenda não existe nesse motor', () => {
+    agent = { ...agent, engine: 'internal' };
+    const { container } = render(<CalendarCard />);
+    expect(container.textContent).toBe('');
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it('agente do GPTMaker continua com o cartão', async () => {
+    agent = { ...agent, engine: 'gptmaker' };
+    mockApi(view());
+    render(<CalendarCard />);
+    await waitFor(() => expect(api).toHaveBeenCalled());
   });
 });
