@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { drizzle, NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type Redis from 'ioredis';
 import type { Pool } from 'pg';
@@ -16,7 +16,7 @@ import * as schema from '../../src/shared/database/schema/index';
 import { testPool } from '../support/postgres';
 import { POSTGRES_IMAGE } from '../support/postgres-image';
 
-const { agent, aiModel, conversationMessage, tenant } = schema;
+const { agent, aiModel, conversationMessage, dialogState, tenant } = schema;
 
 /** Histórico do motor interno (spec internal-engine: isolamento, cifra, corte e retenção). */
 describe('histórico das conversas do motor interno', () => {
@@ -222,6 +222,102 @@ describe('histórico das conversas do motor interno', () => {
         .from(conversationMessage)
         .where(eq(conversationMessage.tenantId, tenantId));
       expect(left).toHaveLength(1);
+    });
+
+    describe('nome do contato (spec agent-chats)', () => {
+      const keyOf = (tenantId: string, dialogId: string) => `${tenantId}:${dialogId}`;
+      const nameOf = async (tenantId: string, dialogId: string) => {
+        const [row] = await db
+          .select()
+          .from(dialogState)
+          .where(and(eq(dialogState.tenantId, tenantId), eq(dialogState.dialogId, dialogId)));
+        return row;
+      };
+
+      it('some quando a retenção leva a última mensagem do diálogo e fica quando ainda há mensagem', async () => {
+        const { tenantId, agentId } = await newAgent();
+        const startedAt = new Date('2026-12-01T10:00:00Z');
+        await db.insert(dialogState).values([
+          {
+            tenantId,
+            agentId,
+            dialogId: 'vencido',
+            contactName: 'Maria Souza',
+            humanActive: true,
+            sessionStartedAt: startedAt,
+          },
+          { tenantId, agentId, dialogId: 'ativo', contactName: 'João Lima' },
+        ]);
+        await db.insert(conversationMessage).values([
+          {
+            tenantId,
+            agentId,
+            dialogKey: keyOf(tenantId, 'vencido'),
+            role: 'USER',
+            content: 'velha',
+            createdAt: daysAgo(91),
+          },
+          {
+            tenantId,
+            agentId,
+            dialogKey: keyOf(tenantId, 'ativo'),
+            role: 'USER',
+            content: 'velha',
+            createdAt: daysAgo(91),
+          },
+          {
+            tenantId,
+            agentId,
+            dialogKey: keyOf(tenantId, 'ativo'),
+            role: 'USER',
+            content: 'recente',
+            createdAt: daysAgo(2),
+          },
+        ]);
+
+        await job.purge(now);
+
+        const expired = await nameOf(tenantId, 'vencido');
+        expect(expired?.contactName).toBeNull();
+        // O resto do estado do diálogo continua como estava.
+        expect(expired?.humanActive).toBe(true);
+        expect(expired?.sessionStartedAt?.toISOString()).toBe(startedAt.toISOString());
+        expect((await nameOf(tenantId, 'ativo'))?.contactName).toBe('João Lima');
+      });
+
+      it('sem nada vencido o nome fica, e o de outro tenant com o mesmo diálogo não é afetado', async () => {
+        const a = await newAgent();
+        const b = await newAgent();
+        for (const owner of [a, b]) {
+          await db.insert(dialogState).values({
+            tenantId: owner.tenantId,
+            agentId: owner.agentId,
+            dialogId: 'mesmo',
+            contactName: 'Maria',
+          });
+        }
+        await db.insert(conversationMessage).values({
+          tenantId: b.tenantId,
+          agentId: b.agentId,
+          dialogKey: keyOf(b.tenantId, 'mesmo'),
+          role: 'USER',
+          content: 'recente',
+          createdAt: daysAgo(1),
+        });
+        await db.insert(conversationMessage).values({
+          tenantId: a.tenantId,
+          agentId: a.agentId,
+          dialogKey: keyOf(a.tenantId, 'mesmo'),
+          role: 'USER',
+          content: 'velha',
+          createdAt: daysAgo(95),
+        });
+
+        await job.purge(now);
+
+        expect((await nameOf(a.tenantId, 'mesmo'))?.contactName).toBeNull();
+        expect((await nameOf(b.tenantId, 'mesmo'))?.contactName).toBe('Maria');
+      });
     });
   });
 });

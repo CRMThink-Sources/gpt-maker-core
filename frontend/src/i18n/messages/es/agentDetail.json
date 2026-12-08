@@ -31,7 +31,8 @@
       "settings": "Configuración",
       "trainings": "Entrenamientos",
       "intentions": "Intenciones",
-      "triggers": "Disparadores"
+      "triggers": "Disparadores",
+      "chats": "Conversaciones"
     },
     "test": "Probar",
     "description": "{type} · creado el {date}",

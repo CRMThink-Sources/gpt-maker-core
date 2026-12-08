@@ -7,5 +7,6 @@ export {
   type KnowledgeProvider,
   type KnowledgeQuery,
   type KnowledgeResult,
+  type KnowledgeSource,
   type KnowledgeUsage,
 } from './knowledge.types';

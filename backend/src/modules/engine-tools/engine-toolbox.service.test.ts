@@ -372,3 +372,152 @@ describe('métrica engine_tool_calls_total', () => {
     }
   });
 });
+
+describe('rastro da chamada (spec agent-response-trace)', () => {
+  it('ação no Bitrix24: devolve argumentos, o texto do modelo e o retorno estruturado', async () => {
+    const found = intention('BITRIX', 'Registrar qualificação');
+    const results = [
+      { type: 'TIMELINE_COMMENT', ok: true, result: { commentId: 540432, entityType: 'deal' } },
+    ];
+    const runner = { executeBitrix: async () => ({ ok: true, message: 'Feito.', results }) };
+
+    const ran = await toolbox([found], { runner }).run(
+      call(intentionToolName(found), { porte: 'médio' }),
+      input,
+    );
+
+    expect(ran.content).toBe('Feito.');
+    expect(ran.trace).toMatchObject({
+      kind: 'bitrix',
+      name: intentionToolName(found),
+      outcome: 'ok',
+      args: JSON.stringify({ porte: 'médio' }),
+      output: 'Feito.',
+    });
+    expect(ran.trace?.durationMs).toBeGreaterThanOrEqual(0);
+    expect(JSON.parse(ran.trace!.detail!)).toEqual(results);
+  });
+
+  it('API do cliente: o retorno vai ao rastro e a URL nunca', async () => {
+    const found = {
+      ...intention('WEBHOOK', 'Consultar pedido'),
+      url: 'https://api.cliente.com/pedidos',
+      headers: { Authorization: 'Bearer SEGREDO' },
+    };
+    const api = { call: async () => ({ body: '{"pedido": 7, "status": "ok"}', truncated: false }) };
+
+    const ran = await toolbox([found], { api }).run(call(intentionToolName(found)), input);
+
+    expect(ran.trace).toMatchObject({
+      kind: 'api',
+      outcome: 'ok',
+      output: '{"pedido":7,"status":"ok"}',
+      detail: null,
+    });
+    expect(JSON.stringify(ran.trace)).not.toMatch(/api\.cliente\.com|SEGREDO|Bearer/);
+  });
+
+  it('consulta ao CRM: origem crm e o nome fixo da ferramenta', async () => {
+    const crm = {
+      callerFor: async () => ({ status: 'ready', caller: {} }),
+      identifyClientByDialog: async () => ({ outcome: 'ok', body: { nome: 'Maria' } }),
+    };
+
+    const ran = await toolbox([], { crm }).run(call('consultar_cliente'), input);
+
+    expect(ran.trace).toMatchObject({
+      kind: 'crm',
+      name: 'consultar_cliente',
+      outcome: 'ok',
+      output: JSON.stringify({ nome: 'Maria' }),
+    });
+    expect(ran.reusable).toBe(true);
+  });
+
+  it('falha em intenção que existe: mantém origem e nome, sem o erro técnico', async () => {
+    const found = intention('BITRIX', 'Registrar pedido');
+    const runner = {
+      executeBitrix: async () => {
+        throw new Error('connect ECONNREFUSED 10.0.0.1');
+      },
+    };
+
+    const ran = await toolbox([found], { runner }).run(call(intentionToolName(found)), input);
+
+    expect(ran.trace).toMatchObject({
+      kind: 'bitrix',
+      name: intentionToolName(found),
+      outcome: 'failed',
+      detail: null,
+    });
+    expect(JSON.stringify(ran.trace)).not.toMatch(/ECONNREFUSED|10\.0\.0\.1/);
+  });
+
+  it('tempo esgotado: resultado timeout e o aviso que o modelo recebeu', async () => {
+    const found = intention('BITRIX', 'Registrar pedido');
+
+    const ran = await toolbox([found], { runner: { executeBitrix: never } }).run(
+      call(intentionToolName(found)),
+      input,
+    );
+
+    expect(ran.trace).toMatchObject({ kind: 'bitrix', outcome: 'timeout', output: ran.content });
+  });
+
+  it('argumento inválido: a ação não roda e o rastro guarda o que o modelo mandou', async () => {
+    const found = intention('BITRIX', 'Registrar pedido');
+    const executeBitrix = vi.fn();
+
+    const ran = await toolbox([found], { runner: { executeBitrix } }).run(
+      call(intentionToolName(found), 'isto-nao-e-json'),
+      input,
+    );
+
+    expect(executeBitrix).not.toHaveBeenCalled();
+    expect(ran.trace).toMatchObject({
+      outcome: 'invalid',
+      args: JSON.stringify('isto-nao-e-json'),
+    });
+  });
+
+  it('ferramenta inexistente: origem desconhecida e sem o nome que o modelo escreveu', async () => {
+    const ran = await toolbox([]).run(call('apagar_tudo_do_cliente_joao'), input);
+
+    expect(ran.trace).toMatchObject({ kind: 'unknown', name: null, outcome: 'not_found' });
+    expect(JSON.stringify(ran.trace)).not.toContain('joao');
+    expect(ran.reusable).toBe(false);
+  });
+
+  it('o registro de metadados continua sem argumentos, retorno nem detalhe', async () => {
+    const saved: ToolCallEntry[] = [];
+    const calls = { record: async (entry: ToolCallEntry) => void saved.push(entry) };
+    const found = intention('BITRIX', 'Registrar pedido');
+    const runner = {
+      executeBitrix: async () => ({
+        ok: true,
+        message: 'RETORNO-SECRETO',
+        results: [{ ok: true }],
+      }),
+    };
+
+    await toolbox([found], { runner, calls }).run(
+      call(intentionToolName(found), { campo: 'DADO-DO-CLIENTE' }),
+      input,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(Object.keys(saved[0]!).sort()).toEqual(
+      [
+        'agentId',
+        'durationMs',
+        'kind',
+        'messageId',
+        'outcome',
+        'source',
+        'tenantId',
+        'toolName',
+      ].sort(),
+    );
+    expect(JSON.stringify(saved)).not.toMatch(/RETORNO-SECRETO|DADO-DO-CLIENTE/);
+  });
+});

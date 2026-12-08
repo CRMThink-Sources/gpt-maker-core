@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import type { ToolTrace } from './internal-extensions';
+import {
+  TRACE_LIMITS,
+  buildTraceBlobs,
+  parseTraceBlob,
+  storedKnowledge,
+  storedTools,
+  type StoredTraceKnowledge,
+  type StoredTraceTool,
+} from './response-trace';
+
+const tool = (over: Partial<ToolTrace> = {}): ToolTrace => ({
+  kind: 'bitrix',
+  name: 'registrar_qualificacao_604da7',
+  outcome: 'ok',
+  durationMs: 1057,
+  args: '{"porte":"médio"}',
+  output: 'Feito.',
+  detail: '[{"type":"TIMELINE_COMMENT","ok":true}]',
+  ...over,
+});
+
+describe('trechos no rastro', () => {
+  it('guarda treinamento, distância e o texto enviado ao modelo', () => {
+    expect(
+      storedKnowledge([{ trainingId: 't-1', distance: 0.12, content: 'Horário: 9h às 18h' }]),
+    ).toEqual([
+      { trainingId: 't-1', distance: 0.12, content: 'Horário: 9h às 18h', truncated: false },
+    ]);
+  });
+
+  it('corta o trecho longo no limite e marca o corte', () => {
+    const [saved] = storedKnowledge([
+      { trainingId: 't-1', distance: 0.3, content: 'a'.repeat(TRACE_LIMITS.snippet + 50) },
+    ]);
+
+    expect(saved!.content).toHaveLength(TRACE_LIMITS.snippet);
+    expect(saved!.truncated).toBe(true);
+  });
+
+  it('sem trecho a lista é vazia', () => {
+    expect(storedKnowledge([])).toEqual([]);
+  });
+});
+
+describe('ferramentas no rastro', () => {
+  it('guarda a chamada completa quando cabe nos limites', () => {
+    expect(storedTools([tool()])).toEqual([
+      {
+        kind: 'bitrix',
+        name: 'registrar_qualificacao_604da7',
+        outcome: 'ok',
+        durationMs: 1057,
+        args: '{"porte":"médio"}',
+        output: 'Feito.',
+        detail: '[{"type":"TIMELINE_COMMENT","ok":true}]',
+        truncated: false,
+      },
+    ]);
+  });
+
+  it.each([
+    ['argumentos', { args: 'x'.repeat(TRACE_LIMITS.args + 1) }, 'args', TRACE_LIMITS.args],
+    ['retorno', { output: 'x'.repeat(TRACE_LIMITS.output + 1) }, 'output', TRACE_LIMITS.output],
+    ['detalhe', { detail: 'x'.repeat(TRACE_LIMITS.detail + 1) }, 'detail', TRACE_LIMITS.detail],
+  ] as const)('corta %s no limite e marca o corte', (_nome, over, field, max) => {
+    const [saved] = storedTools([tool(over)]);
+
+    expect(saved![field]).toHaveLength(max);
+    expect(saved!.truncated).toBe(true);
+  });
+
+  it('não deixa meio emoji no fim do texto cortado', () => {
+    const output = 'a'.repeat(TRACE_LIMITS.output - 1) + '😀';
+    const [saved] = storedTools([tool({ output })]);
+
+    expect(saved!.output).toBe('a'.repeat(TRACE_LIMITS.output - 1));
+    expect(() => JSON.parse(JSON.stringify(saved))).not.toThrow();
+    expect(saved!.truncated).toBe(true);
+  });
+
+  it('ferramenta inexistente fica sem nome', () => {
+    const [saved] = storedTools([tool({ kind: 'unknown', name: null, outcome: 'not_found' })]);
+
+    expect(saved).toMatchObject({ kind: 'unknown', name: null, outcome: 'not_found' });
+  });
+
+  it('mantém a ordem de execução', () => {
+    const saved = storedTools([tool({ name: 'primeira' }), tool({ name: 'segunda' })]);
+
+    expect(saved.map((t) => t.name)).toEqual(['primeira', 'segunda']);
+  });
+});
+
+describe('forma gravada', () => {
+  it('resposta sem trecho nem ferramenta grava duas listas vazias, não nada', () => {
+    expect(buildTraceBlobs([], [])).toEqual({ knowledge: '[]', tools: '[]' });
+  });
+
+  it('o que foi gravado volta igual na leitura', () => {
+    const blobs = buildTraceBlobs(
+      [{ trainingId: 't-1', distance: 0.2, content: 'texto' }],
+      [tool()],
+    );
+
+    expect(parseTraceBlob<StoredTraceKnowledge>(blobs.knowledge)[0]).toMatchObject({
+      trainingId: 't-1',
+      content: 'texto',
+    });
+    expect(parseTraceBlob<StoredTraceTool>(blobs.tools)[0]).toMatchObject({
+      name: 'registrar_qualificacao_604da7',
+      output: 'Feito.',
+    });
+  });
+
+  it.each(['', 'não é json', '{"a":1}', 'null'])('valor ilegível (%j) vira lista vazia', (raw) => {
+    expect(parseTraceBlob(raw)).toEqual([]);
+  });
+});

@@ -1,0 +1,64 @@
+{
+  "page": {
+    "title": "Conversas",
+    "description": "Conversas reais que o atendente teve com seus clientes. Abra uma resposta para ver o que ele consultou e executou.",
+    "retention": "As conversas ficam guardadas por {days} dias; as mais antigas são apagadas.",
+    "unsupported": "As conversas deste atendente ficam no GPTMaker. Abra o menu Chats do GPTMaker para vê-las; esta tela mostra só atendentes do motor interno.",
+    "loadFailed": "Não foi possível carregar as conversas.",
+    "emptyTitle": "Nenhuma conversa ainda",
+    "emptyDescription": "As conversas aparecem aqui depois que clientes falarem com o atendente.",
+    "messageCount": "{count, plural, one {# mensagem} other {# mensagens}}",
+    "loadMore": "Carregar mais",
+    "loading": "Carregando…"
+  },
+  "chat": {
+    "back": "Conversas",
+    "notFound": "Conversa não encontrada. Ela pode ter sido apagada pela retenção.",
+    "customer": "Cliente",
+    "agent": "Atendente",
+    "viewTrace": "Ver o que o atendente usou",
+    "loadOlder": "Carregar mensagens anteriores"
+  },
+  "trace": {
+    "title": "O que o atendente usou nesta resposta",
+    "loading": "Carregando…",
+    "loadFailed": "Não foi possível carregar os detalhes desta resposta.",
+    "notRecorded": "Os detalhes desta resposta não foram gravados: ela é anterior a este recurso ou já foi apagada pela retenção.",
+    "nothingUsed": "Esta resposta não usou treinamentos nem executou ações.",
+    "knowledgeTitle": "Treinamentos usados",
+    "knowledgeEmpty": "Nenhum treinamento foi usado.",
+    "proximity": "Proximidade {value}",
+    "removedTraining": "Treinamento removido",
+    "unknownTraining": "Treinamento sem nome",
+    "toolsTitle": "Ações executadas",
+    "toolsEmpty": "Nenhuma ação foi executada.",
+    "unknownTool": "Ferramenta inexistente",
+    "duration": "{ms} ms",
+    "arguments": "Argumentos",
+    "returned": "Retorno",
+    "details": "Retorno da API",
+    "truncated": "Conteúdo cortado: só o início foi guardado.",
+    "kinds": {
+      "bitrix": "Bitrix24",
+      "api": "API do cliente",
+      "crm": "CRM",
+      "unknown": "Desconhecida"
+    },
+    "outcomes": {
+      "ok": "Sucesso",
+      "invalid": "Argumento inválido",
+      "not_found": "Não encontrada",
+      "not_identified": "Cliente não identificado",
+      "simulated": "Simulada",
+      "unavailable": "Indisponível",
+      "rate_limited": "Limite de uso",
+      "timeout": "Tempo esgotado",
+      "failed": "Falha"
+    }
+  },
+  "errors": {
+    "AGENT_NOT_FOUND": "Atendente não encontrado.",
+    "CHAT_NOT_FOUND": "Conversa não encontrada.",
+    "MESSAGE_NOT_FOUND": "Resposta não encontrada."
+  }
+}

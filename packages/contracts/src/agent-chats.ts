@@ -1,0 +1,97 @@
+import { z } from 'zod';
+import { TOOL_CALL_KINDS, TOOL_CALL_OUTCOMES } from './admin-agent';
+
+/**
+ * Conversas do agente de motor interno e o rastro de cada resposta (specs agent-chats e
+ * agent-response-trace): servidas ao portal e ao backoffice pelo mesmo serviço.
+ */
+export const CHATS_DEFAULT_LIMIT = 30;
+export const CHATS_MAX_LIMIT = 100;
+
+const limit = z.coerce.number().int().min(1).max(CHATS_MAX_LIMIT).default(CHATS_DEFAULT_LIMIT);
+
+/** Cursor opaco: a tela só o devolve como veio em `nextCursor`. */
+export const chatDialogsQuerySchema = z.object({
+  cursor: z.string().min(1).max(300).optional(),
+  limit,
+});
+export type ChatDialogsQuery = z.infer<typeof chatDialogsQuerySchema>;
+
+export const chatMessagesQuerySchema = chatDialogsQuerySchema;
+export type ChatMessagesQuery = ChatDialogsQuery;
+
+export interface ChatDialogView {
+  /** Identificador do diálogo no Bitrix24 (por exemplo `chat12600`). */
+  dialogId: string;
+  /** Nulo quando nenhuma mensagem do diálogo trouxe o nome do contato. */
+  contactName: string | null;
+  lastMessageAt: string;
+  messageCount: number;
+}
+
+export interface ChatDialogPage {
+  /** `false` quando o motor do agente não guarda conversas aqui (GPTMaker). */
+  supported: boolean;
+  /** Dias que o histórico é guardado: conversa mais antiga já foi apagada, não é "sem conversa". */
+  retentionDays: number;
+  items: ChatDialogView[];
+  nextCursor: string | null;
+}
+
+export type ChatMessageRole = 'CUSTOMER' | 'AGENT';
+
+export interface ChatMessageView {
+  id: string;
+  role: ChatMessageRole;
+  content: string;
+  createdAt: string;
+  /** Só nas respostas do agente: existe rastro gravado para a janela. */
+  hasTrace: boolean;
+}
+
+export interface ChatMessagePage {
+  dialogId: string;
+  contactName: string | null;
+  /** Mais antigas primeiro dentro da página. */
+  items: ChatMessageView[];
+  nextCursor: string | null;
+}
+
+/** Trecho da base de conhecimento que foi enviado ao modelo naquela resposta. */
+export interface TraceKnowledgeView {
+  trainingId: string;
+  /** Nulo quando o treinamento foi apagado depois (o trecho gravado continua aqui). */
+  trainingName: string | null;
+  removed: boolean;
+  /** Distância de cosseno: quanto menor, mais próximo da pergunta. */
+  distance: number;
+  content: string;
+  truncated: boolean;
+}
+
+/** Ferramenta executada naquela resposta, na ordem em que rodou. */
+export interface TraceToolView {
+  kind: (typeof TOOL_CALL_KINDS)[number];
+  /** Nulo quando o modelo chamou um nome que não existe. */
+  name: string | null;
+  outcome: (typeof TOOL_CALL_OUTCOMES)[number];
+  durationMs: number;
+  args: string;
+  /** O texto que voltou ao agente. */
+  output: string;
+  /** Retorno estruturado das ações no Bitrix24 (tipo, resultado, ids, erro), quando houver. */
+  detail: string | null;
+  truncated: boolean;
+}
+
+export interface ResponseTraceView {
+  /** Id da mensagem do agente a que o rastro pertence. */
+  messageId: string;
+  /**
+   * `false` quando não há rastro gravado (resposta anterior ao recurso ou já apagada): as listas
+   * vêm vazias e a tela explica isso em vez de dizer que nada foi usado.
+   */
+  recorded: boolean;
+  knowledge: TraceKnowledgeView[];
+  tools: TraceToolView[];
+}

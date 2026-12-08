@@ -21,6 +21,7 @@ import { ReconciliationModule } from './reconciliation';
 import { BackofficeModule } from './backoffice';
 import { HelpSkillModule } from './help-skill';
 import { EngineToolsModule } from './engine-tools';
+import { ChatsModule } from './chats';
 
 /** Módulos de domínio, carregados pelos dois papéis. */
 export const DOMAIN_MODULES = [
@@ -47,4 +48,5 @@ export const DOMAIN_MODULES = [
   BackofficeModule,
   HelpSkillModule,
   EngineToolsModule,
+  ChatsModule,
 ];

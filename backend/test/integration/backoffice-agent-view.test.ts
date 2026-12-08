@@ -21,6 +21,9 @@ import { AgentAdminService } from '../../src/modules/backoffice/agent-admin.serv
 import { AuditService } from '../../src/modules/backoffice/audit.service';
 import { totpCode } from '../../src/modules/backoffice/credentials';
 import { OperatorService } from '../../src/modules/backoffice/operator.service';
+import { ChatsRepository } from '../../src/modules/chats/chats.repository';
+import { ChatsService } from '../../src/modules/chats/chats.service';
+import { ResponseTraceRepository } from '../../src/modules/engine/response-trace.repository';
 import { ToolCallRepository } from '../../src/modules/engine-tools/tool-call.repository';
 import { PricingSettingsService } from '../../src/modules/models/pricing-settings.service';
 import { contextMiddleware } from '../../src/shared/context/context.middleware';
@@ -146,6 +149,7 @@ describe('backoffice: visão do agente', () => {
       BACKOFFICE_TOTP_ISSUER: 'ThinkFlow AI Backoffice',
       RECONCILIATION_TIMEZONE: 'America/Sao_Paulo',
       ENGINE_TOOL_CALL_RETENTION_DAYS: 30,
+      ENGINE_HISTORY_RETENTION_DAYS: 90,
     } as Env;
     const moduleRef = await Test.createTestingModule({
       controllers: [AdminAuthController, AgentAdminController],
@@ -157,6 +161,9 @@ describe('backoffice: visão do agente', () => {
         PricingSettingsService,
         AgentAdminService,
         ToolCallRepository,
+        ChatsService,
+        ChatsRepository,
+        ResponseTraceRepository,
         { provide: ENV, useValue: env },
         { provide: DB, useValue: db },
         { provide: REDIS, useValue: redis },
@@ -397,6 +404,7 @@ describe('backoffice: visão do agente', () => {
         } as unknown as AuditService,
         pricing,
         new ToolCallRepository(db as never),
+        {} as never,
         { ENGINE_TOOL_CALL_RETENTION_DAYS: 30 } as Env,
       );
       const error = await failing.view(t.id, a.id, support.id).then(

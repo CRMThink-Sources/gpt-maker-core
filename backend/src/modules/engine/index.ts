@@ -14,6 +14,9 @@ export {
   noTools,
   type EngineToolbox,
   type ToolRunResult,
+  type ToolTrace,
 } from './internal-extensions';
 export { ConversationHistoryService, approxTokens } from './conversation-history.service';
 export { ConversationRetentionJob } from './conversation-retention.job';
+export { ResponseTraceRepository, type StoredResponseTrace } from './response-trace.repository';
+export { parseTraceBlob, type StoredTraceKnowledge, type StoredTraceTool } from './response-trace';

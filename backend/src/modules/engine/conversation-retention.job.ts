@@ -56,6 +56,9 @@ export class ConversationRetentionJob {
       total += deleted;
       if (deleted < BATCH_SIZE) break;
     }
+    // O nome do contato mora em `dialog_state`, que esta rotina não apaga: sem isso ele
+    // sobreviveria às mensagens (spec agent-chats, "Nome do contato da conversa").
+    if (total > 0) await this.repository.clearOrphanContactNames();
     return total;
   }
 }

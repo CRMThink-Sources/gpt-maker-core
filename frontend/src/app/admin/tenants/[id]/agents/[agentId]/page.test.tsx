@@ -276,7 +276,7 @@ describe('visão do agente no backoffice', () => {
     expect(content.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(content.id);
     fireEvent.keyDown(content, { key: 'End' });
-    const last = screen.getByRole('tab', { name: 'Chamadas de ferramenta' });
+    const last = screen.getByRole('tab', { name: 'Conversas' });
     expect(last.getAttribute('aria-selected')).toBe('true');
     fireEvent.keyDown(last, { key: 'ArrowRight' });
     expect(config.getAttribute('aria-selected')).toBe('true');

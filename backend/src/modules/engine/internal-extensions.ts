@@ -1,3 +1,4 @@
+import type { AdminToolCallKind, AdminToolCallOutcome } from '@gptmaker/contracts';
 import type { ChatTool, ChatToolCall } from '../models';
 import type { EngineInput } from './engine.types';
 
@@ -15,6 +16,26 @@ export const ENGINE_TOOLBOX = Symbol('ENGINE_TOOLBOX');
 export interface ToolRunResult {
   content: string;
   reusable: boolean;
+  /** O que a janela do rastro mostra desta chamada (spec agent-response-trace); ausente em ferramentas sem rastro. */
+  trace?: ToolTrace;
+}
+
+/**
+ * Uma chamada de ferramenta como o rastro a guarda. Tudo em texto bruto: o motor trunca e cifra
+ * antes de gravar (design D3). Nunca leva token, cabeçalho nem a URL da API do cliente.
+ */
+export interface ToolTrace {
+  kind: AdminToolCallKind;
+  /** Nulo quando o modelo chamou um nome que não existe (pode repetir texto do cliente final). */
+  name: string | null;
+  outcome: AdminToolCallOutcome;
+  durationMs: number;
+  /** Argumentos como o modelo mandou (JSON em texto). */
+  args: string;
+  /** O texto que voltou ao modelo. */
+  output: string;
+  /** Retorno estruturado das ações no Bitrix24 (tipo, resultado, ids, erro), quando houver. */
+  detail: string | null;
 }
 
 /** Ferramentas que o modelo pode chamar (intenções e CRM); vazio neste corte (design D7). */

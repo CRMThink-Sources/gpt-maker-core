@@ -1,0 +1,324 @@
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import type { Env } from '../../config/env';
+import type { ResponseTraceRepository } from '../engine';
+import type { ChatsRepository, MessageRow } from './chats.repository';
+import { ChatsService } from './chats.service';
+
+const TENANT = randomUUID();
+const AGENT = randomUUID();
+const env = { ENGINE_HISTORY_RETENTION_DAYS: 90 } as Env;
+
+const message = (over: Partial<MessageRow> & Pick<MessageRow, 'id' | 'role'>): MessageRow => ({
+  content: 'texto',
+  createdAt: new Date('2026-12-08T12:00:00Z'),
+  createdAtText: '2026-12-08 12:00:00+00',
+  ...over,
+});
+
+function build(
+  parts: {
+    repository?: Partial<Record<keyof ChatsRepository, unknown>>;
+    traces?: Partial<Record<keyof ResponseTraceRepository, unknown>>;
+  } = {},
+) {
+  const repository = {
+    findAgent: vi.fn().mockResolvedValue({ id: AGENT, provider: 'openrouter' }),
+    listDialogs: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    contactNames: vi.fn().mockResolvedValue(new Map()),
+    messages: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    hasAssistantMessage: vi.fn().mockResolvedValue(true),
+    trainings: vi.fn().mockResolvedValue(new Map()),
+    ...parts.repository,
+  };
+  const traces = {
+    withTrace: vi.fn().mockResolvedValue(new Set()),
+    findByAssistantMessage: vi.fn().mockResolvedValue(null),
+    ...parts.traces,
+  };
+  const service = new ChatsService(
+    repository as unknown as ChatsRepository,
+    traces as unknown as ResponseTraceRepository,
+    env,
+  );
+  return { service, repository, traces };
+}
+
+const query = { limit: 30 };
+
+describe('acesso ao agente', () => {
+  it('agente de outro tenant, inexistente ou removido responde não encontrado', async () => {
+    const { service } = build({ repository: { findAgent: vi.fn().mockResolvedValue(undefined) } });
+
+    await expect(service.listDialogs(TENANT, AGENT, query)).rejects.toMatchObject({
+      code: 'AGENT_NOT_FOUND',
+      status: 404,
+    });
+  });
+
+  it('id que não é UUID responde não encontrado sem consultar o banco', async () => {
+    const { service, repository } = build();
+
+    await expect(service.access(TENANT, 'nao-e-uuid')).rejects.toMatchObject({ status: 404 });
+    expect(repository.findAgent).not.toHaveBeenCalled();
+  });
+
+  it('agente do GPTMaker: lista vazia marcada como não suportada, sem consultar conversas', async () => {
+    const { service, repository } = build({
+      repository: { findAgent: vi.fn().mockResolvedValue({ id: AGENT, provider: 'gptmaker' }) },
+    });
+
+    const page = await service.listDialogs(TENANT, AGENT, query);
+
+    expect(page).toEqual({ supported: false, retentionDays: 90, items: [], nextCursor: null });
+    expect(repository.listDialogs).not.toHaveBeenCalled();
+  });
+
+  it('agente do GPTMaker: abrir um diálogo ou o rastro responde não encontrado', async () => {
+    const { service } = build({
+      repository: { findAgent: vi.fn().mockResolvedValue({ id: AGENT, provider: 'gptmaker' }) },
+    });
+
+    await expect(service.messages(TENANT, AGENT, 'chat1', query)).rejects.toMatchObject({
+      code: 'CHAT_NOT_FOUND',
+    });
+    await expect(service.trace(TENANT, AGENT, 'chat1', randomUUID())).rejects.toMatchObject({
+      code: 'CHAT_NOT_FOUND',
+    });
+  });
+});
+
+describe('lista de diálogos', () => {
+  it('traz o nome do contato quando conhecido e nulo quando não', async () => {
+    const { service, repository } = build({
+      repository: {
+        listDialogs: vi.fn().mockResolvedValue({
+          items: [
+            {
+              dialogId: 'chat12600',
+              lastAt: new Date('2026-12-08T12:06:31Z'),
+              lastAtText: 'x',
+              messageCount: 8,
+            },
+            {
+              dialogId: 'chat9',
+              lastAt: new Date('2026-12-07T10:00:00Z'),
+              lastAtText: 'y',
+              messageCount: 2,
+            },
+          ],
+          nextCursor: 'proximo',
+        }),
+        contactNames: vi.fn().mockResolvedValue(new Map([['chat12600', 'Maria Souza']])),
+      },
+    });
+
+    const page = await service.listDialogs(TENANT, AGENT, query);
+
+    expect(page).toEqual({
+      supported: true,
+      retentionDays: 90,
+      items: [
+        {
+          dialogId: 'chat12600',
+          contactName: 'Maria Souza',
+          lastMessageAt: '2026-12-08T12:06:31.000Z',
+          messageCount: 8,
+        },
+        {
+          dialogId: 'chat9',
+          contactName: null,
+          lastMessageAt: '2026-12-07T10:00:00.000Z',
+          messageCount: 2,
+        },
+      ],
+      nextCursor: 'proximo',
+    });
+    expect(repository.contactNames).toHaveBeenCalledWith(TENANT, ['chat12600', 'chat9']);
+  });
+
+  it('sem conversas a lista é vazia e informa a retenção, não é erro', async () => {
+    const { service } = build();
+
+    expect(await service.listDialogs(TENANT, AGENT, query)).toEqual({
+      supported: true,
+      retentionDays: 90,
+      items: [],
+      nextCursor: null,
+    });
+  });
+});
+
+describe('mensagens do diálogo', () => {
+  it('entrega em ordem cronológica, com o papel da tela e a marca de rastro só onde existe', async () => {
+    const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
+    const { service, repository, traces } = build({
+      repository: {
+        // Como lidas do banco: da mais nova para a mais antiga.
+        messages: vi.fn().mockResolvedValue({
+          items: [
+            message({ id: c, role: 'ASSISTANT', content: 'resposta 2' }),
+            message({ id: b, role: 'USER', content: 'pergunta 2' }),
+            message({ id: a, role: 'ASSISTANT', content: 'resposta 1' }),
+          ],
+          nextCursor: 'anteriores',
+        }),
+        contactNames: vi.fn().mockResolvedValue(new Map([['chat1', 'Maria']])),
+      },
+      traces: { withTrace: vi.fn().mockResolvedValue(new Set([c])) },
+    });
+
+    const page = await service.messages(TENANT, AGENT, 'chat1', query);
+
+    expect(page.items.map((m) => [m.content, m.role, m.hasTrace])).toEqual([
+      ['resposta 1', 'AGENT', false],
+      ['pergunta 2', 'CUSTOMER', false],
+      ['resposta 2', 'AGENT', true],
+    ]);
+    expect(page).toMatchObject({
+      dialogId: 'chat1',
+      contactName: 'Maria',
+      nextCursor: 'anteriores',
+    });
+    expect(repository.messages).toHaveBeenCalledWith(
+      TENANT,
+      AGENT,
+      `${TENANT}:chat1`,
+      30,
+      undefined,
+    );
+    // Só as mensagens do agente são conferidas quanto ao rastro.
+    expect(traces.withTrace).toHaveBeenCalledWith(TENANT, AGENT, [c, a]);
+  });
+
+  it('diálogo sem mensagens na primeira página responde não encontrado', async () => {
+    const { service } = build();
+
+    await expect(
+      service.messages(TENANT, AGENT, 'chat-que-nao-existe', query),
+    ).rejects.toMatchObject({
+      code: 'CHAT_NOT_FOUND',
+      status: 404,
+    });
+  });
+
+  it('página vazia depois do cursor não é erro', async () => {
+    const { service } = build();
+
+    const page = await service.messages(TENANT, AGENT, 'chat1', { ...query, cursor: 'c' });
+
+    expect(page.items).toEqual([]);
+  });
+
+  it('diálogo de teste do agente não é uma conversa e responde não encontrado', async () => {
+    const { service, repository } = build();
+
+    await expect(service.messages(TENANT, AGENT, 't-0123456789', query)).rejects.toMatchObject({
+      code: 'CHAT_NOT_FOUND',
+    });
+    expect(repository.messages).not.toHaveBeenCalled();
+  });
+});
+
+describe('rastro de uma resposta', () => {
+  const messageId = randomUUID();
+  const stored = (knowledge: unknown[], tools: unknown[]) => ({
+    assistantMessageId: messageId,
+    knowledge: JSON.stringify(knowledge),
+    tools: JSON.stringify(tools),
+  });
+
+  it('mensagem que não é do assistente deste diálogo e agente responde não encontrado', async () => {
+    const { service, traces } = build({
+      repository: { hasAssistantMessage: vi.fn().mockResolvedValue(false) },
+    });
+
+    await expect(service.trace(TENANT, AGENT, 'chat1', messageId)).rejects.toMatchObject({
+      code: 'MESSAGE_NOT_FOUND',
+      status: 404,
+    });
+    expect(traces.findByAssistantMessage).not.toHaveBeenCalled();
+  });
+
+  it('id de mensagem que não é UUID responde não encontrado', async () => {
+    const { service } = build();
+
+    await expect(service.trace(TENANT, AGENT, 'chat1', 'abc')).rejects.toMatchObject({
+      code: 'MESSAGE_NOT_FOUND',
+    });
+  });
+
+  it('sem rastro gravado: recorded falso, para a tela explicar que é anterior ao recurso', async () => {
+    const { service } = build();
+
+    expect(await service.trace(TENANT, AGENT, 'chat1', messageId)).toEqual({
+      messageId,
+      recorded: false,
+      knowledge: [],
+      tools: [],
+    });
+  });
+
+  it('rastro vazio gravado: recorded verdadeiro com as duas listas vazias', async () => {
+    const { service } = build({
+      traces: { findByAssistantMessage: vi.fn().mockResolvedValue(stored([], [])) },
+    });
+
+    expect(await service.trace(TENANT, AGENT, 'chat1', messageId)).toEqual({
+      messageId,
+      recorded: true,
+      knowledge: [],
+      tools: [],
+    });
+  });
+
+  it('resolve os nomes dos treinamentos uma vez por treinamento e marca o apagado', async () => {
+    const trainings = vi
+      .fn()
+      .mockResolvedValue(
+        new Map([['t-1', { type: 'TEXT', documentName: null, url: null, content: 'Horário' }]]),
+      );
+    const { service } = build({
+      repository: { trainings },
+      traces: {
+        findByAssistantMessage: vi.fn().mockResolvedValue(
+          stored(
+            [
+              { trainingId: 't-1', distance: 0.1, content: 'a', truncated: false },
+              { trainingId: 't-1', distance: 0.2, content: 'b', truncated: false },
+              { trainingId: 't-2', distance: 0.3, content: 'c', truncated: false },
+            ],
+            [],
+          ),
+        ),
+      },
+    });
+
+    const view = await service.trace(TENANT, AGENT, 'chat1', messageId);
+
+    expect(trainings).toHaveBeenCalledWith(TENANT, AGENT, ['t-1', 't-2']);
+    expect(view.knowledge.map((k) => [k.trainingName, k.removed])).toEqual([
+      ['Horário', false],
+      ['Horário', false],
+      [null, true],
+    ]);
+  });
+
+  it('conteúdo ilegível no banco vira listas vazias, não derruba a tela', async () => {
+    const { service } = build({
+      traces: {
+        findByAssistantMessage: vi.fn().mockResolvedValue({
+          assistantMessageId: messageId,
+          knowledge: 'lixo',
+          tools: '{"a":1}',
+        }),
+      },
+    });
+
+    expect(await service.trace(TENANT, AGENT, 'chat1', messageId)).toMatchObject({
+      recorded: true,
+      knowledge: [],
+      tools: [],
+    });
+  });
+});

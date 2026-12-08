@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   ConversationHistoryRepository,
+  type AppendedMessage,
   type HistoryMessage,
   type StoredHistoryMessage,
 } from './conversation-history.repository';
@@ -95,7 +96,17 @@ export class ConversationHistoryService {
     agentId: string,
     dialogKey: string,
     messages: HistoryMessage[],
-  ): Promise<void> {
+  ): Promise<AppendedMessage[]> {
     return this.repository.append(tenantId, agentId, dialogKey, messages);
+  }
+
+  /** Nome do contato do diálogo (`dialogId` sem o prefixo do tenant). */
+  saveContactName(
+    tenantId: string,
+    agentId: string,
+    dialogId: string,
+    name: string,
+  ): Promise<void> {
+    return this.repository.saveContactName(tenantId, agentId, dialogId, name);
   }
 }

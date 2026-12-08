@@ -41,6 +41,7 @@ const ACTIONS: Record<string, string> = {
   'subscription.checked': 'Conferiu assinatura com a plataforma',
   'operations.dlq_purged': 'Descartou mensagens da DLQ',
   'agent.view': 'Leu o conteúdo de um agente',
+  'agent.chats.view': 'Leu conversas de um agente',
 };
 
 const GROUPS = [

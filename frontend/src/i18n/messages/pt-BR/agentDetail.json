@@ -31,7 +31,8 @@
       "settings": "Configurações",
       "trainings": "Treinamentos",
       "intentions": "Intenções",
-      "triggers": "Gatilhos"
+      "triggers": "Gatilhos",
+      "chats": "Conversas"
     },
     "test": "Testar",
     "description": "{type} · criado em {date}",
