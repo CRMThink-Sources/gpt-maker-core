@@ -1,0 +1,167 @@
+# agent-engine-tools Specification
+
+# Spec Delta
+
+## Purpose
+
+Permite que o agente de motor interno aja durante a conversa: executar as intenções do agente (ações no Bitrix24 e chamadas à API do cliente) e consultar o CRM, sem depender do GPTMaker, com isolamento por tenant e proteção contra uso indevido das chamadas de saída.
+
+## Requirements
+
+### Requirement: Ferramentas oferecidas ao modelo
+O motor interno MUST oferecer ao modelo, a cada mensagem, uma ferramenta por intenção ativa do agente e, se o acesso ao CRM do agente estiver habilitado, as ferramentas de CRM `consultar_cliente`, `negocios_do_cliente` e `etapas_do_funil`. Cada ferramenta de intenção MUST descrever quando usar (o texto da intenção) e pedir os campos da intenção, com os obrigatórios marcados como tais. O motor MUST NOT oferecer intenção inativa, apagada ou de outro agente ou tenant, nem ferramentas de agenda. Um agente sem intenção ativa e sem CRM habilitado MUST conversar sem ferramentas.
+
+#### Scenario: Intenção ativa vira ferramenta
+- **WHEN** um agente de motor interno com uma intenção ativa que coleta nome e telefone recebe uma mensagem
+- **THEN** o modelo recebe essa intenção como ferramenta, com nome e telefone como campos e o texto de quando usar
+
+#### Scenario: Intenção desativada
+- **WHEN** a intenção foi desativada ou apagada
+- **THEN** o modelo não a recebe e nenhuma chamada a ela é executada
+
+#### Scenario: CRM habilitado
+- **WHEN** o acesso ao CRM do agente está habilitado
+- **THEN** o modelo recebe as três ferramentas de CRM
+
+#### Scenario: CRM desabilitado
+- **WHEN** o acesso ao CRM do agente está desabilitado
+- **THEN** o modelo não recebe ferramentas de CRM
+
+#### Scenario: Sem ferramentas
+- **WHEN** o agente não tem intenção ativa nem CRM habilitado
+- **THEN** a conversa segue como antes, sem ferramentas na chamada ao modelo
+
+### Requirement: Execução de intenção de ação no Bitrix24
+Quando o modelo chamar uma intenção de ação no Bitrix24, o motor MUST executar as ações da intenção em ordem, com os campos coletados, no portal do tenant do agente, e MUST devolver ao modelo um texto curto do que foi feito e do que falhou, sem detalhe técnico. A execução MUST ser registrada como no GPTMaker (status, campos, diálogo, resultado e duração). Uma chamada repetida com os mesmos campos no mesmo diálogo, em até cinco minutos e sem edição da intenção, MUST devolver o resultado anterior sem executar de novo. Numa conversa de teste, as ações MUST NOT ser executadas e o modelo MUST receber a informação de que foram simuladas. A transferência para humano MUST ser agendada para depois da entrega da resposta que o modelo está montando.
+
+#### Scenario: Ações executadas
+- **WHEN** o modelo chama uma intenção que cria um lead e uma tarefa
+- **THEN** as duas ações são executadas em ordem no portal, a execução é registrada como sucesso e o modelo recebe o resumo do que foi feito
+
+#### Scenario: Falha parcial
+- **WHEN** a primeira ação funciona e a segunda falha
+- **THEN** o modelo recebe que foi feito em parte e que a equipe vai verificar, a execução é registrada como falha e nenhum erro técnico chega ao modelo
+
+#### Scenario: Chamada repetida
+- **WHEN** o modelo chama a mesma intenção com os mesmos campos no mesmo diálogo dois minutos depois
+- **THEN** o resultado anterior é devolvido e as ações não rodam de novo
+
+#### Scenario: Conversa de teste
+- **WHEN** o modelo chama uma intenção durante a conversa de teste do app
+- **THEN** nada é executado no portal e o modelo recebe que as ações foram simuladas
+
+#### Scenario: Transferência para humano
+- **WHEN** a intenção chamada inclui transferir para um atendente
+- **THEN** a transferência é agendada para depois da resposta ao cliente e o modelo recebe a orientação de avisar que uma pessoa vai atender
+
+#### Scenario: Portal inativo
+- **WHEN** o tenant do agente não está ativo
+- **THEN** a ação não é executada e o modelo recebe que a equipe vai dar continuidade
+
+### Requirement: Execução de intenção de API do cliente
+Quando o modelo chamar uma intenção de API do cliente, o motor MUST chamar a URL configurada com o método, os cabeçalhos (decifrados só para a chamada), os parâmetros e o corpo da intenção, com os campos coletados, e MUST devolver ao modelo o corpo da resposta (modo API) ou as instruções da intenção (modo instruções). A chamada MUST ter tempo máximo e tamanho máximo de resposta; resposta maior que o máximo MUST ser truncada antes de chegar ao modelo. O motor MUST recusar destinos que resolvam para endereço privado, de loopback, de link-local ou de serviço de metadados, inclusive em redirecionamentos, e MUST limitar o número de redirecionamentos. Cabeçalhos, parâmetros, corpo enviado e corpo recebido MUST NOT aparecer em log, métrica ou mensagem de erro. Numa conversa de teste, a API do cliente MUST NOT ser chamada e o modelo MUST receber a informação de que foi simulada.
+
+#### Scenario: Resposta da API devolvida ao modelo
+- **WHEN** a intenção está no modo API e a API do cliente responde com um JSON
+- **THEN** o modelo recebe esse corpo para formular a resposta ao cliente
+
+#### Scenario: Modo instruções
+- **WHEN** a intenção está no modo instruções
+- **THEN** a API é chamada e o modelo recebe as instruções da intenção, não o corpo da resposta
+
+#### Scenario: Destino privado
+- **WHEN** a URL da intenção aponta para um endereço privado, loopback ou de metadados, ou resolve para um
+- **THEN** a chamada não é feita e o modelo recebe que a ação não está disponível agora
+
+#### Scenario: Redirecionamento para destino privado
+- **WHEN** a API do cliente responde com redirecionamento para um endereço privado
+- **THEN** o redirecionamento não é seguido e o modelo recebe que a ação não está disponível agora
+
+#### Scenario: Resposta grande
+- **WHEN** a API do cliente devolve um corpo maior que o máximo
+- **THEN** o modelo recebe apenas a parte inicial dentro do máximo
+
+#### Scenario: Tempo esgotado
+- **WHEN** a API do cliente não responde no tempo máximo
+- **THEN** o modelo recebe que a ação não está disponível agora e a conversa continua
+
+#### Scenario: Segredo fora do log
+- **WHEN** uma intenção com chave de API em cabeçalho é executada, com sucesso ou falha
+- **THEN** nenhum log, métrica ou mensagem de erro contém o cabeçalho nem o corpo
+
+#### Scenario: Conversa de teste
+- **WHEN** o modelo chama uma intenção de API durante a conversa de teste do app
+- **THEN** a API do cliente não é chamada e o modelo recebe que a chamada foi simulada
+
+### Requirement: Ferramentas de CRM no motor interno
+As ferramentas de CRM do motor interno MUST ser somente leitura e seguir a camada semântica, como no GPTMaker: `consultar_cliente` MUST identificar o cliente exclusivamente pelo vínculo do diálogo com o CRM e devolver os dados expostos, os negócios em andamento e a referência opaca do cliente; `negocios_do_cliente` MUST listar os negócios do cliente pela referência, com filtro de situação; `etapas_do_funil` MUST devolver os funis e as etapas. O cliente MUST NOT ser localizado por telefone, e-mail ou nome informados na conversa. As chamadas MUST respeitar o limite de chamadas por agente e o tempo máximo das ferramentas de CRM, e falha ou indisponibilidade do Bitrix24 MUST voltar ao modelo como texto orientando a responder sem os dados. Numa conversa de teste, o cliente é o simulado escolhido pelo testador, como no GPTMaker. O resultado das ferramentas de CRM MUST NOT ser gravado no histórico da conversa nem em log.
+
+#### Scenario: Cliente identificado pelo diálogo
+- **WHEN** o modelo chama `consultar_cliente` numa conversa da Linha Aberta vinculada a um contato
+- **THEN** recebe os dados expostos do contato, os negócios em andamento e a referência do cliente
+
+#### Scenario: Diálogo sem vínculo
+- **WHEN** o diálogo não está vinculado a nenhum cliente do CRM
+- **THEN** o modelo recebe que o cliente não foi identificado e não há busca por dado digitado
+
+#### Scenario: Negócios pela referência
+- **WHEN** o modelo chama `negocios_do_cliente` com a referência recebida e a situação "ganhos"
+- **THEN** recebe até 10 negócios ganhos do cliente
+
+#### Scenario: Referência de outro tenant
+- **WHEN** o modelo chama `negocios_do_cliente` com uma referência emitida para outro tenant
+- **THEN** o cliente é tratado como não identificado e nada é consultado
+
+#### Scenario: Limite de chamadas
+- **WHEN** o agente ultrapassa o limite de chamadas às ferramentas de CRM no minuto
+- **THEN** o modelo recebe que o limite foi atingido e que deve tentar de novo em um minuto
+
+#### Scenario: Bitrix24 indisponível
+- **WHEN** o Bitrix24 não responde dentro do tempo máximo
+- **THEN** o modelo recebe a orientação de responder sem os dados do CRM
+
+#### Scenario: Resultado fora do histórico
+- **WHEN** uma ferramenta de CRM devolve dados de um cliente
+- **THEN** o histórico da conversa guarda só a mensagem do cliente e a resposta final do agente
+
+### Requirement: Intenções e acesso ao CRM de agente de motor interno
+O administrador MUST poder criar, editar, ativar, desativar e apagar intenções de um agente de motor interno, e habilitar e desabilitar o acesso dele ao CRM, sem que isso dependa do GPTMaker. Habilitar o CRM num agente de motor interno MUST NOT gerar credencial nem criar intenção de sistema ou conexão MCP, e MUST ficar disponível imediatamente. A publicação de função do agente em agente de motor interno MUST continuar indisponível, com erro claro. Agente de outro tenant MUST responder como não encontrado.
+
+#### Scenario: Criar intenção
+- **WHEN** o administrador cria uma intenção de ação no Bitrix24 num agente de motor interno
+- **THEN** a intenção é salva, aparece na lista do agente e fica disponível ao modelo na próxima mensagem
+
+#### Scenario: Habilitar o CRM
+- **WHEN** o administrador habilita o CRM de um agente de motor interno
+- **THEN** o estado do acesso passa a habilitado sem credencial exibida, e as ferramentas de CRM ficam disponíveis ao modelo na próxima mensagem
+
+#### Scenario: Desabilitar o CRM
+- **WHEN** o administrador desabilita o CRM do agente
+- **THEN** as ferramentas de CRM deixam de ser oferecidas na mensagem seguinte
+
+#### Scenario: Publicação de função
+- **WHEN** o administrador tenta publicar uma função do agente num agente de motor interno
+- **THEN** a operação é recusada com um erro que explica que ainda não está disponível nesse motor
+
+#### Scenario: Agente de outro tenant
+- **WHEN** um administrador tenta criar uma intenção num agente de outro tenant
+- **THEN** o sistema responde que o agente não foi encontrado
+
+### Requirement: Falha de ferramenta e isolamento
+Falha de ferramenta MUST voltar ao modelo como texto amigável em português, nunca como erro técnico, pilha, URL, cabeçalho ou segredo, e MUST NOT derrubar a conversa. Ferramenta desconhecida ou argumentos inválidos pedidos pelo modelo MUST voltar ao modelo como erro de uso da ferramenta, sem executar nada. Toda ferramenta MUST operar só sobre dados do tenant e do agente da conversa; nenhum argumento do modelo pode apontar para outro tenant ou agente.
+
+#### Scenario: Falha amigável
+- **WHEN** uma ferramenta falha por erro interno
+- **THEN** o modelo recebe um texto em português orientando a pedir desculpas e dizer que a equipe vai verificar, e a conversa continua
+
+#### Scenario: Ferramenta inexistente
+- **WHEN** o modelo pede uma ferramenta que não foi oferecida
+- **THEN** nada é executado e o modelo recebe que a ferramenta não existe
+
+#### Scenario: Argumentos inválidos
+- **WHEN** o modelo chama uma intenção sem um campo obrigatório ou com valor de tipo errado
+- **THEN** a intenção não é executada e o modelo recebe quais campos precisa corrigir
+
+#### Scenario: Intenção de outro agente
+- **WHEN** o modelo cita o identificador de uma intenção de outro agente ou tenant
+- **THEN** nada é executado e o modelo recebe que a ferramenta não existe
