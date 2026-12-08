@@ -13,14 +13,14 @@ import { ChatsTab } from './chats-tab';
 import { ToolCallsTab } from './tool-calls-tab';
 import { UsageTab } from './usage-tab';
 
-const TABS = [
+const ALL_TABS = [
   { id: 'config', label: 'Configuração' },
   { id: 'content', label: 'Conteúdo treinado' },
   { id: 'usage', label: 'Uso e custo' },
   { id: 'tools', label: 'Chamadas de ferramenta' },
   { id: 'chats', label: 'Conversas' },
 ] as const;
-type TabId = (typeof TABS)[number]['id'];
+type TabId = (typeof ALL_TABS)[number]['id'];
 
 /**
  * Visão do agente de um portal (spec agent-admin-view): somente leitura. Abrir a página grava
@@ -61,6 +61,9 @@ export default function AdminAgentPage() {
     );
   }
   if (!agent) return <Loading />;
+
+  // Conversas só existem no motor interno; no GPTMaker ficam no próprio GPTMaker.
+  const TABS = ALL_TABS.filter((t) => t.id !== 'chats' || agent.engine === 'internal');
 
   /** Setas, Home e End movem a seleção entre as abas (padrão ARIA de tabs). */
   function onTabKey(event: KeyboardEvent, index: number) {

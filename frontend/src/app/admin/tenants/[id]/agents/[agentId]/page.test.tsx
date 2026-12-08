@@ -161,6 +161,19 @@ describe('visão do agente no backoffice', () => {
     expect(screen.queryByText(/indexação/)).toBeNull();
   });
 
+  it('a aba Conversas só aparece para agente do motor interno', async () => {
+    mockApi(view());
+    const { unmount } = render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    expect(screen.getByRole('tab', { name: 'Conversas' })).toBeTruthy();
+    unmount();
+
+    mockApi(view({ engine: 'gptmaker', gptmakerAgentId: 'gm-1' }));
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    expect(screen.queryByRole('tab', { name: 'Conversas' })).toBeNull();
+  });
+
   it('a aba de uso mostra totais, margem e a tabela por dia', async () => {
     mockApi(view());
     render(<AdminAgentPage />);

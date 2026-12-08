@@ -4,8 +4,9 @@ import type { ChatMessageView } from '@gptmaker/contracts';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChatThread } from '@/components/chat-thread';
 import { ResponseTraceModal } from '@/components/response-trace-modal';
-import { Alert, buttonClass, Loading } from '@/components/ui';
+import { Alert, Loading } from '@/components/ui';
 import { MESSAGES } from '@/i18n/config';
 import { useErrorMessage, useFormat, useLocale, useT } from '@/i18n';
 import { chatsClient, contactLabel, mergeById, portalChatsBase } from '@/lib/agent-chats';
@@ -76,19 +77,6 @@ export default function AgentChatPage() {
 
   return (
     <>
-      <div className="mb-6">
-        <Link
-          href={`/app/agents/${agent.id}/chats`}
-          className="text-sm text-zinc-500 hover:text-zinc-800"
-        >
-          ← {t('chat.back')}
-        </Link>
-        <h2 className="mt-1 text-lg font-semibold text-zinc-900">
-          {contactLabel(contactName, dialogId)}
-        </h2>
-        {contactName && <p className="text-xs text-zinc-500">{dialogId}</p>}
-      </div>
-
       {error && (
         <Alert tone="error" className="mb-6">
           {error}
@@ -98,53 +86,33 @@ export default function AgentChatPage() {
       {items === null ? (
         !error && <Loading label={t('page.loading')} />
       ) : (
-        <div className="space-y-3">
-          {cursor && (
-            <div className="text-center">
-              <button
-                type="button"
-                onClick={() => void older()}
-                disabled={loadingOlder}
-                className={buttonClass('secondary', 'sm')}
-              >
-                {loadingOlder ? t('page.loading') : t('chat.loadOlder')}
-              </button>
-            </div>
-          )}
-          {items.map((message) => {
-            const fromAgent = message.role === 'AGENT';
-            return (
-              <div
-                key={message.id}
-                className={`flex ${fromAgent ? 'justify-end' : 'justify-start'}`}
-              >
-                <div
-                  className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm ${
-                    fromAgent ? 'bg-brand-50 text-zinc-900' : 'bg-zinc-100 text-zinc-900'
-                  }`}
-                >
-                  <p className="text-xs font-medium text-zinc-500">
-                    {fromAgent ? t('chat.agent') : t('chat.customer')} ·{' '}
-                    {format.dateTime(new Date(message.createdAt), {
-                      dateStyle: 'short',
-                      timeStyle: 'short',
-                    })}
-                  </p>
-                  <p className="mt-1 whitespace-pre-wrap">{message.content}</p>
-                  {fromAgent && (
-                    <button
-                      type="button"
-                      onClick={() => viewer.open(message.id)}
-                      className="mt-2 text-xs font-medium text-brand-700 hover:underline"
-                    >
-                      {t('chat.viewTrace')}
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <ChatThread
+          header={
+            <Link
+              href={`/app/agents/${agent.id}/chats`}
+              aria-label={t('chat.back')}
+              className="text-zinc-500 hover:text-zinc-800"
+            >
+              ←
+            </Link>
+          }
+          title={contactLabel(contactName, dialogId)}
+          subtitle={contactName ? dialogId : null}
+          messages={items}
+          labels={{
+            agent: t('chat.agent'),
+            customer: t('chat.customer'),
+            viewTrace: t('chat.viewTrace'),
+            loadOlder: t('chat.loadOlder'),
+            loading: t('page.loading'),
+          }}
+          hasOlder={cursor !== null}
+          loadingOlder={loadingOlder}
+          onOlder={() => void older()}
+          onViewTrace={viewer.open}
+          formatTime={(iso) => format.dateTime(new Date(iso), { timeStyle: 'short' })}
+          formatDay={(iso) => format.dateTime(new Date(iso), { dateStyle: 'medium' })}
+        />
       )}
 
       {viewer.state && (

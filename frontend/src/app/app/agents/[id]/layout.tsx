@@ -74,11 +74,16 @@ export default function AgentLayout({ params, children }: LayoutProps<'/app/agen
       label: t('layout.tabs.triggers'),
       active: pathname.startsWith(`${base}/triggers`),
     },
-    {
-      href: `${base}/chats`,
-      label: t('layout.tabs.chats'),
-      active: pathname.startsWith(`${base}/chats`),
-    },
+    // Conversas só existem no motor interno; no GPTMaker ficam no próprio GPTMaker.
+    ...(agent!.engine === 'internal'
+      ? [
+          {
+            href: `${base}/chats`,
+            label: t('layout.tabs.chats'),
+            active: pathname.startsWith(`${base}/chats`),
+          },
+        ]
+      : []),
   ];
   const status = agentStatus(agent!, t);
   const canTest = session.canManage && agent!.status === 'ACTIVE';

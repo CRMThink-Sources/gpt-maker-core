@@ -1,5 +1,6 @@
 import type { ChatDialogView, ChatMessageView } from '@gptmaker/contracts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChatThread } from '@/components/chat-thread';
 import { ADMIN_TRACE_LABELS, ResponseTraceModal } from '@/components/response-trace-modal';
 import { Alert, buttonClass, Card, Loading } from '@/components/ui';
 import {
@@ -13,6 +14,8 @@ import { ApiRequestError } from '@/lib/platform-session';
 import { useTraceViewer } from '@/lib/use-trace-viewer';
 import { useAdmin } from '../../../../admin-provider';
 import { dateTime } from '../../../shared';
+
+const TZ = 'America/Sao_Paulo';
 
 /** Mensagem do backend quando é de negócio (inclui o 503 da auditoria); senão o texto padrão. */
 const messageOf = (error: unknown, fallback: string): string =>
@@ -198,67 +201,46 @@ function ChatView({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={onBack}
-        className="mb-2 text-sm text-zinc-500 hover:text-zinc-800"
-      >
-        ← Conversas
-      </button>
-      <h3 className="text-base font-semibold text-zinc-900">
-        {contactLabel(contactName, dialogId)}
-      </h3>
-      {contactName && <p className="mb-4 text-xs text-zinc-500">{dialogId}</p>}
       {error && (
-        <Alert tone="error" className="my-4">
+        <Alert tone="error" className="mb-4">
           {error}
         </Alert>
       )}
       {items === null ? (
         !error && <Loading />
       ) : (
-        <div className="mt-4 space-y-3">
-          {cursor && (
-            <div className="text-center">
-              <button
-                type="button"
-                onClick={() => void older()}
-                className={buttonClass('secondary', 'sm')}
-              >
-                Carregar mensagens anteriores
-              </button>
-            </div>
-          )}
-          {items.map((message) => {
-            const fromAgent = message.role === 'AGENT';
-            return (
-              <div
-                key={message.id}
-                className={`flex ${fromAgent ? 'justify-end' : 'justify-start'}`}
-              >
-                <div
-                  className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm ${
-                    fromAgent ? 'bg-brand-50' : 'bg-zinc-100'
-                  }`}
-                >
-                  <p className="text-xs font-medium text-zinc-500">
-                    {fromAgent ? 'Atendente' : 'Cliente'} · {dateTime(message.createdAt)}
-                  </p>
-                  <p className="mt-1 whitespace-pre-wrap text-zinc-900">{message.content}</p>
-                  {fromAgent && (
-                    <button
-                      type="button"
-                      onClick={() => viewer.open(message.id)}
-                      className="mt-2 text-xs font-medium text-brand-700 hover:underline"
-                    >
-                      Ver o que o atendente usou
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <ChatThread
+          header={
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Conversas"
+              className="text-zinc-500 hover:text-zinc-800"
+            >
+              ←
+            </button>
+          }
+          title={contactLabel(contactName, dialogId)}
+          subtitle={contactName ? dialogId : null}
+          messages={items}
+          labels={{
+            agent: 'Atendente',
+            customer: 'Cliente',
+            viewTrace: 'Ver o que o atendente usou',
+            loadOlder: 'Carregar mensagens anteriores',
+            loading: 'Carregando…',
+          }}
+          hasOlder={cursor !== null}
+          loadingOlder={false}
+          onOlder={() => void older()}
+          onViewTrace={viewer.open}
+          formatTime={(iso) =>
+            new Date(iso).toLocaleTimeString('pt-BR', { timeZone: TZ, timeStyle: 'short' })
+          }
+          formatDay={(iso) =>
+            new Date(iso).toLocaleDateString('pt-BR', { timeZone: TZ, dateStyle: 'medium' })
+          }
+        />
       )}
       {viewer.state && (
         <ResponseTraceModal
