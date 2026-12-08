@@ -338,6 +338,11 @@ export default function AgentFunctionPage() {
         </Alert>
       )}
       {config.needsRepublishReason && <Alert tone="warning">{config.needsRepublishReason}</Alert>}
+      {config.unsupported.length > 0 && (
+        <Alert tone="warning">
+          {t('unsupportedTransfer', { count: config.unsupported.length })}
+        </Alert>
+      )}
       {config.updateAvailable && (
         <Alert tone="warning">
           <p>

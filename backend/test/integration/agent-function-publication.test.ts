@@ -105,6 +105,45 @@ const sdrAnswers = (extra: FunctionAnswers = {}): FunctionAnswers => ({
   ...extra,
 });
 
+/** Função mínima com uma transferência ligada a uma escolha. */
+const TRANSFER_DRAFT = {
+  agentType: 'SUPPORT' as const,
+  settings: {},
+  profile: { jobName: '', jobDescription: '', jobSite: '' },
+  blocks: [],
+  crmAccess: false,
+  fields: [
+    {
+      kind: 'CHOICE' as const,
+      id: 'transf.orcamento',
+      label: 'Pedido de orçamento',
+      required: true,
+      options: [
+        { value: 'aqui', label: 'Atender aqui', snippet: 'Atenda o orçamento.' },
+        {
+          value: 'agente',
+          label: 'Passar para outro agente',
+          snippet: 'Orçamentos vão para outro agente.',
+          dependents: [
+            { kind: 'AGENT' as const, id: 'transf.agente', label: 'Agente', required: true },
+          ],
+        },
+      ],
+    },
+  ],
+  behavior: 'Você é {{agente.nome}}. {{transf.orcamento}}',
+  intentions: [],
+  transfers: [
+    {
+      key: 'orcamento',
+      when: { field: 'transf.orcamento', in: ['agente'] },
+      agent: '{{transf.agente}}',
+      instructions: 'Quando o cliente pedir orçamento.',
+      returnOnFinish: true,
+    },
+  ],
+};
+
 // Publicação da função do agente (spec agent-function-configuration; tarefas 5.1 a 5.5).
 describe('publicação da função do agente', () => {
   let postgres: StartedPostgreSqlContainer;
@@ -458,13 +497,13 @@ describe('publicação da função do agente', () => {
       expect(fake.count('agent.update')).toBe(0);
     });
 
-    it('agente de motor interno: a publicação falha com AGENT_WITHOUT_GPTMAKER e não cria nada', async () => {
+    it('agente do GPTMaker sem espelho: a publicação falha com AGENT_WITHOUT_GPTMAKER e não cria nada', async () => {
       const view = await functions.create(owner, {
         name: 'Ana',
         functionCode: 'SDR',
         answers: sdrAnswers(),
       });
-      // Sem espelho no GPTMaker: a publicação de função ainda não existe no motor interno.
+      // Modelo do GPTMaker sem espelho é estado inconsistente: falha antes de qualquer etapa.
       await db
         .update(schema.agent)
         .set({ gptmakerAgentId: null })
@@ -902,45 +941,6 @@ describe('publicação da função do agente', () => {
   });
 
   describe('transferência entre agentes (D17)', () => {
-    /** Função mínima com uma transferência ligada a uma escolha. */
-    const TRANSFER_DRAFT = {
-      agentType: 'SUPPORT' as const,
-      settings: {},
-      profile: { jobName: '', jobDescription: '', jobSite: '' },
-      blocks: [],
-      crmAccess: false,
-      fields: [
-        {
-          kind: 'CHOICE' as const,
-          id: 'transf.orcamento',
-          label: 'Pedido de orçamento',
-          required: true,
-          options: [
-            { value: 'aqui', label: 'Atender aqui', snippet: 'Atenda o orçamento.' },
-            {
-              value: 'agente',
-              label: 'Passar para outro agente',
-              snippet: 'Orçamentos vão para outro agente.',
-              dependents: [
-                { kind: 'AGENT' as const, id: 'transf.agente', label: 'Agente', required: true },
-              ],
-            },
-          ],
-        },
-      ],
-      behavior: 'Você é {{agente.nome}}. {{transf.orcamento}}',
-      intentions: [],
-      transfers: [
-        {
-          key: 'orcamento',
-          when: { field: 'transf.orcamento', in: ['agente'] },
-          agent: '{{transf.agente}}',
-          instructions: 'Quando o cliente pedir orçamento.',
-          returnOnFinish: true,
-        },
-      ],
-    };
-
     beforeAll(async () => {
       await catalog.createTemplate({
         code: 'TRANSF',
@@ -1072,6 +1072,246 @@ describe('publicação da função do agente', () => {
       );
       expect(error.code).toBe('FUNCTION_TRANSFER_AGENT_INVALID');
       expect(fake.transferRules.size).toBe(0);
+    });
+  });
+
+  describe('agente de motor interno (spec internal-engine)', () => {
+    let internalModelId: string;
+
+    beforeAll(async () => {
+      // Função própria: este bloco não depende do template criado em outro bloco.
+      await catalog.createTemplate({
+        code: 'TRANSF_INT',
+        name: 'Com transferência (motor interno)',
+        description: 'Teste da transferência no agente de motor interno.',
+        draft: TRANSFER_DRAFT,
+      });
+      await catalog.publishTemplate('TRANSF_INT', null);
+      const [internal] = await db
+        .insert(aiModel)
+        .values({
+          code: 'openai/interno-funcao',
+          displayName: 'Interno',
+          creditsPerResponse: 1,
+          provider: 'openrouter',
+          openrouterModelId: 'openai/interno-funcao',
+          pricePromptUsd: '0.0000004',
+          priceCompletionUsd: '0.0000016',
+          priceSnapshotAt: new Date(),
+        })
+        .returning();
+      internalModelId = internal!.id;
+    });
+
+    /** Cria pela função e passa o agente para o modelo interno, sem espelho, antes de publicar. */
+    async function internalAgent(functionCode = 'SDR', answers: FunctionAnswers = sdrAnswers()) {
+      const view = await functions.create(owner, { name: 'Ana', functionCode, answers });
+      await db
+        .update(agent)
+        .set({ modelId: internalModelId, gptmakerAgentId: null })
+        .where(eq(agent.id, view.id));
+      fake.calls = [];
+      return view;
+    }
+    const intentionRows = (agentId: string) =>
+      db.select().from(agentIntention).where(eq(agentIntention.agentId, agentId));
+
+    it('publica treinamentos e intenções no próprio sistema, sem chamar o GPTMaker', async () => {
+      const view = await internalAgent();
+
+      expect(await publisher.run(view.id)).toBe('DONE');
+
+      expect(await configOf(view.id)).toMatchObject({
+        publicationStatus: 'IDLE',
+        publicationError: null,
+      });
+      const trainings = await liveTrainings(view.id);
+      expect(trainings.length).toBeGreaterThan(0);
+      expect(trainings.every((row) => row.managed && row.gptmakerTrainingId === null)).toBe(true);
+      const intentions = await intentionRows(view.id);
+      expect(intentions.length).toBeGreaterThan(0);
+      expect(intentions.every((row) => row.gptmakerIntentionId === null)).toBe(true);
+      expect(fake.calls).toEqual([]);
+    });
+
+    it('republicar sem mudança não aplica nem duplica nada', async () => {
+      const view = await internalAgent();
+      expect(await publisher.run(view.id)).toBe('DONE');
+      const before = {
+        trainings: (await liveTrainings(view.id)).length,
+        intentions: (await intentionRows(view.id)).length,
+      };
+
+      expect(await functions.publish(owner.tenantId, view.id, {})).toEqual({ status: 'NOTHING' });
+
+      expect((await liveTrainings(view.id)).length).toBe(before.trainings);
+      expect((await intentionRows(view.id)).length).toBe(before.intentions);
+    });
+
+    it('item que sai da função é removido e o texto manual do cliente permanece', async () => {
+      const view = await internalAgent();
+      expect(await publisher.run(view.id)).toBe('DONE');
+      const manual = await trainingService.create(owner.tenantId, view.id, {
+        type: 'TEXT',
+        text: 'Texto manual do cliente',
+      });
+      const before = (await liveTrainings(view.id)).length;
+
+      const withoutA = sdrAnswers({
+        'base.produtos': [
+          { itemKey: ITEM_B, values: { nome: 'Plano Start', descricao: 'Para começar' } },
+        ],
+      });
+      await functions.publish(owner.tenantId, view.id, { answers: withoutA });
+      expect(await publisher.run(view.id)).toBe('DONE');
+
+      const live = await liveTrainings(view.id);
+      expect(live).toHaveLength(before - 1);
+      expect(live.some((row) => row.id === manual.id)).toBe(true);
+    });
+
+    it('retomada: treinamento criado antes de registrar o recurso é adotado, não duplicado', async () => {
+      const view = await internalAgent();
+      expect(await publisher.run(view.id)).toBe('DONE');
+      const before = (await liveTrainings(view.id)).length;
+      // Simula a queda entre criar o treinamento e gravar o recurso.
+      await db
+        .delete(agentManagedResource)
+        .where(
+          and(eq(agentManagedResource.agentId, view.id), eq(agentManagedResource.kind, 'TRAINING')),
+        );
+      const config = await configOf(view.id);
+      await db
+        .update(agentFunctionConfig)
+        .set({
+          publicationStatus: 'PENDING',
+          publicationTarget: {
+            versionId: config.versionId!,
+            answers: config.answers,
+            mode: config.mode,
+            additionalInstructions: null,
+            takenOverBehavior: null,
+          },
+        })
+        .where(eq(agentFunctionConfig.agentId, view.id));
+
+      expect(await publisher.run(view.id)).toBe('DONE');
+
+      expect(await liveTrainings(view.id)).toHaveLength(before);
+      const linked = (await resources(view.id)).filter((item) => item.kind === 'TRAINING');
+      expect(linked).toHaveLength(before);
+    });
+
+    it('transferência para outro agente é ignorada com aviso e a publicação conclui', async () => {
+      const target = await createAgent();
+      const view = await internalAgent('TRANSF_INT', {
+        'transf.orcamento': 'agente',
+        'transf.agente': target.id,
+      });
+
+      const preview = await functions.preview(owner.tenantId, view.id, {});
+      expect(preview.unsupported).toEqual([{ kind: 'TRANSFER', key: 'orcamento' }]);
+
+      expect(await publisher.run(view.id)).toBe('DONE');
+
+      expect(fake.transferRules.size).toBe(0);
+      expect(fake.count('transferRule.create')).toBe(0);
+      expect((await resources(view.id)).filter((item) => item.kind === 'TRANSFER_RULE')).toEqual(
+        [],
+      );
+      expect((await configOf(view.id)).publicationStatus).toBe('IDLE');
+      expect((await functions.view(owner.tenantId, view.id)).unsupported).toEqual([
+        { kind: 'TRANSFER', key: 'orcamento' },
+      ]);
+    });
+
+    it('sem site nem vídeo para remover ao sair do modo avançado', async () => {
+      const view = await internalAgent();
+      expect(await publisher.run(view.id)).toBe('DONE');
+
+      const preview = await functions.preview(owner.tenantId, view.id, { mode: 'SIMPLE' });
+
+      expect(preview.mediaToRemove).toEqual([]);
+    });
+
+    it('publicação que já tinha falhado por AGENT_WITHOUT_GPTMAKER conclui ao tentar de novo', async () => {
+      const view = await internalAgent();
+      // Estado deixado pela versão anterior: alvo gravado e falha por falta do espelho.
+      await db
+        .update(agentFunctionConfig)
+        .set({
+          publicationStatus: 'FAILED',
+          publicationError: 'AGENT_WITHOUT_GPTMAKER: Este agente usa o motor interno',
+        })
+        .where(eq(agentFunctionConfig.agentId, view.id));
+
+      await functions.retry(owner.tenantId, view.id);
+      expect(await publisher.run(view.id)).toBe('DONE');
+
+      expect(await configOf(view.id)).toMatchObject({
+        publicationStatus: 'IDLE',
+        publicationError: null,
+      });
+      expect((await liveTrainings(view.id)).length).toBeGreaterThan(0);
+    });
+
+    it('agente interno de outro tenant responde 404 na prévia, na publicação e na view', async () => {
+      const view = await internalAgent();
+      const code = randomBytes(3).toString('hex');
+      const [other] = await db
+        .insert(tenant)
+        .values({
+          installationId: code,
+          memberId: code,
+          domain: `${code}.b24.com`,
+          tenantCode: code,
+        })
+        .returning();
+
+      for (const call of [
+        () => functions.preview(other!.id, view.id, {}),
+        () => functions.publish(other!.id, view.id, {}),
+        () => functions.view(other!.id, view.id),
+      ]) {
+        expect((await rejection(call())).getStatus()).toBe(404);
+      }
+    });
+
+    it('destino de transferência de outro tenant é recusado também no agente interno', async () => {
+      const code = randomBytes(3).toString('hex');
+      const [other] = await db
+        .insert(tenant)
+        .values({
+          installationId: code,
+          memberId: code,
+          domain: `${code}.b24.com`,
+          tenantCode: code,
+        })
+        .returning();
+      const foreign = await functions.create(
+        { tenantId: other!.id },
+        { name: 'Alheio', functionCode: 'SDR', answers: sdrAnswers() },
+      );
+
+      const error = await rejection(
+        functions.create(owner, {
+          name: 'Bia',
+          functionCode: 'TRANSF_INT',
+          modelId: internalModelId,
+          answers: { 'transf.orcamento': 'agente', 'transf.agente': foreign.id },
+        }),
+      );
+
+      expect(error.code).toBe('FUNCTION_TRANSFER_AGENT_INVALID');
+    });
+
+    it('agente do GPTMaker não tem itens ignorados', async () => {
+      const view = await createAgent();
+
+      const preview = await functions.preview(owner.tenantId, view.id, {});
+
+      expect(preview.unsupported).toEqual([]);
+      expect((await functions.view(owner.tenantId, view.id)).unsupported).toEqual([]);
     });
   });
 

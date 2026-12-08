@@ -862,9 +862,9 @@ export class TrainingService {
     return model?.provider === 'openrouter';
   }
 
-  /** Só texto, e não o gerado pela função (que precisa do GPTMaker): site e vídeo ainda não. */
-  private assertInternalTextOnly(type: string, access: ManagedAccess): void {
-    if (type !== 'TEXT' || access.managed) {
+  /** Só texto (manual ou gerado pela função): site, vídeo e documento ainda não. */
+  private assertInternalTextOnly(type: string): void {
+    if (type !== 'TEXT') {
       throw new DomainError(
         'TRAINING_TYPE_UNAVAILABLE_ENGINE',
         'Este agente usa o motor interno: por enquanto só treinamentos de texto estão disponíveis nele',
@@ -878,7 +878,14 @@ export class TrainingService {
     input: CreateTrainingInput,
     access: ManagedAccess,
   ): Promise<TrainingView> {
-    this.assertInternalTextOnly(input.type, access);
+    this.assertInternalTextOnly(input.type);
+    if (access.managed && (input.tags?.length || input.expiresAt)) {
+      throw new DomainError(
+        'TRAINING_MANAGED_NO_SETTINGS',
+        'Treinamento gerado pela função não aceita tags nem expiração',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
     if (input.type !== 'TEXT') throw new Error('inalcançável');
     const image = input.imageId ? await this.usableImage(owner, input.imageId) : null;
     const row = await this.withAgentLock(owner.id, async () => {
@@ -891,6 +898,7 @@ export class TrainingService {
           type: 'TEXT',
           content: input.text,
           imageId: image?.id ?? null,
+          managed: access.managed === true,
           tags: input.tags ?? [],
           expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
           status: 'PROCESSING',
@@ -912,7 +920,7 @@ export class TrainingService {
       const row = await this.getRow(owner, id);
       assertAccess(row, access);
       assertNotExpired(row);
-      this.assertInternalTextOnly(row.type, access);
+      this.assertInternalTextOnly(row.type);
       const text = input.text ?? row.content ?? '';
       const nextImageId = input.imageId === undefined ? row.imageId : input.imageId;
       const imageChanged = nextImageId !== row.imageId;
@@ -969,7 +977,7 @@ export class TrainingService {
           HttpStatus.CONFLICT,
         );
       }
-      this.assertInternalTextOnly(found.type, {});
+      this.assertInternalTextOnly(found.type);
       const [updated] = await this.db
         .update(training)
         .set({ status: 'PROCESSING', error: null })

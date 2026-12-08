@@ -40,6 +40,7 @@ import { AgentRepository, AgentService, type AgentOwner } from '../agents';
 import { TenantService } from '../tenancy';
 import { TrainingService } from '../training';
 import { FunctionCatalog, type PublishedFunction } from './function-catalog.service';
+import { compiledForEngine, isInternalModel, unsupportedOf } from './function-engine';
 import { transferTargets } from './function-transfer-targets';
 import { mediaTrainings } from './function-training-policy';
 import {
@@ -109,13 +110,15 @@ export class AgentFunctionService {
       agentName: input.agentName,
       mode: 'SIMPLE',
     });
+    const internal = await isInternalModel(this.db, input.modelId);
     return {
       compiled,
-      plan: planPublication(compiled, null),
+      plan: planPublication(compiledForEngine(compiled, internal), null),
       issues,
       version: { from: null, to: fn.version },
       mediaToRemove: [],
       removedIntentions: {},
+      unsupported: unsupportedOf(compiled, internal),
     };
   }
 
@@ -135,7 +138,8 @@ export class AgentFunctionService {
       mode: 'SIMPLE',
     });
     await this.assertTrainingRoom(owner.tenantId, compiled.trainings.length);
-    await transferTargets(this.db, owner.tenantId, null, compiled, fn.content);
+    const internal = await isInternalModel(this.db, input.modelId);
+    await transferTargets(this.db, owner.tenantId, null, compiled, fn.content, internal);
 
     const view = await this.agents.create(owner, {
       name: input.name,
@@ -178,11 +182,28 @@ export class AgentFunctionService {
     locale: Locale = DEFAULT_LOCALE,
   ): Promise<AgentFunctionConfigView> {
     const config = await this.config(tenantId, agentId);
-    const [latest, current, tenant] = await Promise.all([
+    const [latest, current, tenant, owner] = await Promise.all([
       this.catalog.latestOfTemplate(config.templateId),
       config.versionId ? this.catalog.versionById(config.versionId) : Promise.resolve(null),
       this.tenants.findById(tenantId),
+      this.agentRows.getById(tenantId, agentId),
     ]);
+    // O que as respostas publicadas pedem e o motor interno não aplica (design D4).
+    const internal = await isInternalModel(this.db, owner.modelId);
+    const unsupported =
+      internal && current
+        ? unsupportedOf(
+            compileAgent({
+              content: current.content,
+              answers: config.answers,
+              agentName: owner.name,
+              mode: config.mode,
+              additionalInstructions: config.additionalInstructions,
+              takenOverBehavior: config.takenOverBehavior,
+            }),
+            true,
+          )
+        : [];
     return {
       function: {
         code: latest.code,
@@ -199,6 +220,7 @@ export class AgentFunctionService {
       takenOverBehavior: config.takenOverBehavior,
       publication: { status: config.publicationStatus, error: config.publicationError },
       needsRepublishReason: config.needsRepublishReason,
+      unsupported,
       canTakeOver: tenant?.isPartner === true || config.mode === 'TAKEN_OVER',
       form: localizeTemplateContent(latest.content, locale),
     };
@@ -248,6 +270,7 @@ export class AgentFunctionService {
       version: { from: prepared.fromVersion, to: prepared.latest.version },
       mediaToRemove: prepared.mediaToRemove,
       removedIntentions: await this.intentionNames(prepared.resources, prepared.plan),
+      unsupported: unsupportedOf(prepared.compiled, prepared.internal),
     };
   }
 
@@ -268,7 +291,14 @@ export class AgentFunctionService {
     if (prepared.issues.length) throw answersInvalid(prepared.issues);
     if (prepared.compiled.errors.length) throw compileFailed(prepared.compiled.errors);
     // Na hora, e mesmo sem outra mudança: destino removido depois da última publicação (D17).
-    await transferTargets(this.db, tenantId, agentId, prepared.compiled, prepared.latest.content);
+    await transferTargets(
+      this.db,
+      tenantId,
+      agentId,
+      prepared.compiled,
+      prepared.latest.content,
+      prepared.internal,
+    );
 
     const sameTarget =
       config.versionId === prepared.latest.versionId &&
@@ -389,17 +419,23 @@ export class AgentFunctionService {
     });
     const current = config.versionId ? await this.catalog.versionById(config.versionId) : null;
     // Site e vídeo são do modo avançado: saem ao sair dele, para o simples ou o controle assumido.
+    const internal = await isInternalModel(this.db, owner.modelId);
+    // No motor interno não há site nem vídeo para sair (design D3).
     const mediaToRemove =
-      mode !== 'ADVANCED'
+      mode !== 'ADVANCED' && !internal
         ? ((await mediaTrainings(this.db, agentId)) as FunctionPreview['mediaToRemove'])
         : [];
     return {
+      internal,
       mediaToRemove,
       resources,
       latest,
       compiled,
       issues,
-      plan: planPublication(compiled, state ?? emptyState(compiled)),
+      plan: planPublication(
+        compiledForEngine(compiled, internal),
+        state ?? emptyState(compiledForEngine(compiled, internal)),
+      ),
       target: target(latest, answers, mode, additional, takenOver),
       fromVersion: current?.version ?? null,
     };

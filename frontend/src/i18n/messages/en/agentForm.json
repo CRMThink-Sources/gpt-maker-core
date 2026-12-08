@@ -245,7 +245,7 @@
       "website_training": "Website training",
       "document_training": "Document training",
       "training_image": "Image of a training text (not sent to the customer)",
-      "knowledge_by_function": "Knowledge by function",
+      "function_transfer": "Transfer to other agents from a function",
       "audio_input": "Received audio (ignored)",
       "reminder": "Customer reminder",
       "message_grouping": "Message grouping"

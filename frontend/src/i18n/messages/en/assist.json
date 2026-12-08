@@ -41,6 +41,7 @@
     "badgeRemoved": "removed",
     "removedItems": "{count, plural, =1 {1 item} other {# items}}",
     "mediaRemoved": "{count} website or video training(s) from advanced mode are also removed.",
+    "unsupportedTransfer": "This function defines {count, plural, =1 {a transfer} other {# transfers}} to another agent, which the internal engine does not apply yet. Everything else is published as usual.",
     "actions": "Assistant actions",
     "actionNew": "new",
     "actionChanged": "changed",

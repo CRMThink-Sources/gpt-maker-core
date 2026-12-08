@@ -19,6 +19,8 @@ export const TRANSFER_TARGET_GONE_REASON =
  * Agente de destino de cada transferência compilada, no GPTMaker (design D17): do mesmo portal, não
  * removido e diferente do próprio agente (`agentId` nulo na criação). Recusa nomeando o campo. Vale
  * no pedido de criação e de publicação (resposta na hora) e de novo no worker, antes de aplicar.
+ * Com `internal`, a origem é de motor interno: a regra não é aplicada (design D2), então o destino
+ * só precisa existir, sem exigir espelho no GPTMaker.
  */
 export async function transferTargets(
   db: Database,
@@ -26,6 +28,7 @@ export async function transferTargets(
   agentId: string | null,
   compiled: Pick<CompiledAgent, 'transfers'>,
   content: Pick<FunctionTemplateContent, 'fields'>,
+  internal = false,
 ): Promise<Map<string, string>> {
   const labels = new Map(flattenFields(content.fields).map((field) => [field.id, field.label]));
   const targets = new Map<string, string>();
@@ -43,6 +46,7 @@ export async function transferTargets(
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     }
+    if (internal) continue;
     targets.set(transfer.key, requireGptmakerId(row).gptmakerAgentId);
   }
   return targets;

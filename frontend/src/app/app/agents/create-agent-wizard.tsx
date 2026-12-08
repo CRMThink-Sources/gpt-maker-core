@@ -190,7 +190,12 @@ export function CreateAgentWizard({
         setPreview(
           await api<FunctionPreview>('/app/agent-functions/preview', {
             method: 'POST',
-            body: JSON.stringify({ functionCode: chosen, agentName: values.name, answers }),
+            body: JSON.stringify({
+              functionCode: chosen,
+              agentName: values.name,
+              modelId: values.modelId || undefined,
+              answers,
+            }),
           }),
         );
         setStep(3);
