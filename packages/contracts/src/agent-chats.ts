@@ -95,3 +95,26 @@ export interface ResponseTraceView {
   knowledge: TraceKnowledgeView[];
   tools: TraceToolView[];
 }
+
+/**
+ * Prompt exatamente como foi enviado ao modelo naquela resposta (spec internal-engine, "Prompt
+ * enviado gravado no rastro da resposta"). Só o backoffice o recebe (design D5).
+ */
+export interface PromptSentView {
+  /** Prompt de sistema; cortado no limite do rastro quando `truncated`. */
+  system: string;
+  truncated: boolean;
+  /** Id do modelo no OpenRouter. */
+  model: string;
+  /** Limite de tokens de saída da primeira chamada. */
+  maxTokens: number;
+  /** Mensagens de histórico enviadas junto do prompt. */
+  historyMessages: number;
+  /** Nomes das ferramentas oferecidas ao modelo. */
+  tools: string[];
+}
+
+/** Rastro como o backoffice o lê: o do portal mais o prompt enviado (nulo se não foi gravado). */
+export interface AdminResponseTraceView extends ResponseTraceView {
+  prompt: PromptSentView | null;
+}

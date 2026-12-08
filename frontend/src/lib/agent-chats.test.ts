@@ -26,6 +26,14 @@ describe('chatsClient', () => {
     ]);
   });
 
+  it('adminTrace chama a rota do backoffice com o id da mensagem codificado', async () => {
+    const api = vi.fn().mockResolvedValue({});
+    await chatsClient(api, adminChatsBase('t1', 'a1')).adminTrace('chat1', 'm 1');
+    expect(api).toHaveBeenCalledWith(
+      '/admin/tenants/t1/agents/a1/chats/chat1/messages/m%201/trace',
+    );
+  });
+
   it('usa a base do backoffice com tenant e agente', () => {
     expect(adminChatsBase('t1', 'a1')).toBe('/admin/tenants/t1/agents/a1/chats');
   });

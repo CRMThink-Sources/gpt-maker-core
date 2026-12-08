@@ -4,6 +4,8 @@ import type {
   ChatDialogsQuery,
   ChatMessagePage,
   ChatMessagesQuery,
+  AdminResponseTraceView,
+  PromptSentView,
   ResponseTraceView,
 } from '@gptmaker/contracts';
 import { ENV } from '../../config/config.module';
@@ -12,6 +14,7 @@ import { DomainError } from '../../shared/http/api-exception.filter';
 import { isTestDialog } from '../agent-test';
 import {
   ResponseTraceRepository,
+  parsePromptBlob,
   parseTraceBlob,
   type StoredTraceKnowledge,
   type StoredTraceTool,
@@ -122,12 +125,37 @@ export class ChatsService {
     };
   }
 
+  /** Rastro como o portal o lê: nunca inclui o prompt enviado (design D5). */
   async trace(
     tenantId: string,
     agentId: string,
     dialogId: string,
     messageId: string,
   ): Promise<ResponseTraceView> {
+    return (await this.load(tenantId, agentId, dialogId, messageId, false)).view;
+  }
+
+  /**
+   * Rastro com o prompt enviado, só para o backoffice (que audita `agent.chats.view` antes de
+   * chamar). Prompt não gravado ou ilegível vira `null`.
+   */
+  async adminTrace(
+    tenantId: string,
+    agentId: string,
+    dialogId: string,
+    messageId: string,
+  ): Promise<AdminResponseTraceView> {
+    const { view, prompt } = await this.load(tenantId, agentId, dialogId, messageId, true);
+    return { ...view, prompt };
+  }
+
+  private async load(
+    tenantId: string,
+    agentId: string,
+    dialogId: string,
+    messageId: string,
+    withPrompt: boolean,
+  ): Promise<{ view: ResponseTraceView; prompt: PromptSentView | null }> {
     const { supported } = await this.access(tenantId, agentId);
     if (!supported || isTestDialog(dialogId)) throw chatNotFound();
     if (!UUID.test(messageId)) throw messageNotFound();
@@ -139,17 +167,22 @@ export class ChatsService {
     );
     if (!belongs) throw messageNotFound();
 
-    const stored = await this.traces.findByAssistantMessage(tenantId, agentId, messageId);
-    if (!stored) return noTrace(messageId);
+    const stored = await this.traces.findByAssistantMessage(tenantId, agentId, messageId, {
+      withPrompt,
+    });
+    if (!stored) return { view: noTrace(messageId), prompt: null };
 
     const knowledge = parseTraceBlob<StoredTraceKnowledge>(stored.knowledge);
     const trainings = await this.repository.trainings(tenantId, agentId, [
       ...new Set(knowledge.map((item) => item.trainingId)),
     ]);
-    return traceView(
-      messageId,
-      { knowledge, tools: parseTraceBlob<StoredTraceTool>(stored.tools) },
-      trainings,
-    );
+    return {
+      view: traceView(
+        messageId,
+        { knowledge, tools: parseTraceBlob<StoredTraceTool>(stored.tools) },
+        trainings,
+      ),
+      prompt: withPrompt && stored.prompt ? parsePromptBlob(stored.prompt) : null,
+    };
   }
 }

@@ -322,3 +322,88 @@ describe('rastro de uma resposta', () => {
     });
   });
 });
+
+describe('prompt enviado (só backoffice)', () => {
+  const messageId = randomUUID();
+  const promptBlob = JSON.stringify({
+    system: 'Você é Ana.',
+    truncated: false,
+    model: 'openai/modelo',
+    maxTokens: 500,
+    historyMessages: 2,
+    tools: ['registrar_duvida_cea7cc'],
+  });
+  const withPrompt = (prompt: string | null) => ({
+    findByAssistantMessage: vi.fn().mockResolvedValue({
+      assistantMessageId: messageId,
+      knowledge: '[]',
+      tools: '[]',
+      prompt,
+    }),
+  });
+
+  it('o backoffice recebe o prompt e a leitura o pede ao repositório', async () => {
+    const { service, traces } = build({ traces: withPrompt(promptBlob) });
+
+    const view = await service.adminTrace(TENANT, AGENT, 'chat1', messageId);
+
+    expect(view.prompt).toEqual({
+      system: 'Você é Ana.',
+      truncated: false,
+      model: 'openai/modelo',
+      maxTokens: 500,
+      historyMessages: 2,
+      tools: ['registrar_duvida_cea7cc'],
+    });
+    expect(traces.findByAssistantMessage).toHaveBeenCalledWith(TENANT, AGENT, messageId, {
+      withPrompt: true,
+    });
+  });
+
+  it('o portal não pede o prompt ao banco e a resposta não tem o campo', async () => {
+    const { service, traces } = build({ traces: withPrompt(promptBlob) });
+
+    const view = await service.trace(TENANT, AGENT, 'chat1', messageId);
+
+    expect(view).not.toHaveProperty('prompt');
+    expect(traces.findByAssistantMessage).toHaveBeenCalledWith(TENANT, AGENT, messageId, {
+      withPrompt: false,
+    });
+  });
+
+  it.each([null, 'lixo', '{"system":1}'])(
+    'prompt ausente ou ilegível (%j) vira nulo',
+    async (raw) => {
+      const { service } = build({ traces: withPrompt(raw) });
+
+      expect(await service.adminTrace(TENANT, AGENT, 'chat1', messageId)).toMatchObject({
+        recorded: true,
+        prompt: null,
+      });
+    },
+  );
+
+  it('sem rastro gravado: recorded falso e prompt nulo', async () => {
+    const { service } = build();
+
+    expect(await service.adminTrace(TENANT, AGENT, 'chat1', messageId)).toEqual({
+      messageId,
+      recorded: false,
+      knowledge: [],
+      tools: [],
+      prompt: null,
+    });
+  });
+
+  it('mensagem de outro agente ou tenant responde 404 e nada é lido', async () => {
+    const { service, traces } = build({
+      repository: { hasAssistantMessage: vi.fn().mockResolvedValue(false) },
+    });
+
+    await expect(service.adminTrace(TENANT, AGENT, 'chat1', messageId)).rejects.toMatchObject({
+      code: 'MESSAGE_NOT_FOUND',
+      status: 404,
+    });
+    expect(traces.findByAssistantMessage).not.toHaveBeenCalled();
+  });
+});

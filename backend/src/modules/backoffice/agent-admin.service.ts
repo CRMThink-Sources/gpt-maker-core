@@ -13,7 +13,7 @@ import {
   type ChatDialogsQuery,
   type ChatMessagePage,
   type ChatMessagesQuery,
-  type ResponseTraceView,
+  type AdminResponseTraceView,
 } from '@gptmaker/contracts';
 import { and, asc, eq, gte, isNull, lt, ne, sql } from 'drizzle-orm';
 import { ENV } from '../../config/config.module';
@@ -150,9 +150,9 @@ export class AgentAdminService {
     operatorId: string,
     dialogId: string,
     messageId: string,
-  ): Promise<ResponseTraceView> {
+  ): Promise<AdminResponseTraceView> {
     await this.auditChats(tenantId, agentId, operatorId, { dialogId, messageId });
-    return this.chats.trace(tenantId, agentId, dialogId, messageId);
+    return this.chats.adminTrace(tenantId, agentId, dialogId, messageId);
   }
 
   async view(tenantId: string, agentId: string, operatorId: string): Promise<AdminAgentView> {

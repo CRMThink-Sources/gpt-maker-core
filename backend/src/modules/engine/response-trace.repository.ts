@@ -13,12 +13,16 @@ export interface ResponseTraceEntry {
   /** JSON já truncado (ver `response-trace.ts`); a coluna o cifra. */
   knowledge: string;
   tools: string;
+  /** JSON do prompt enviado, já truncado; ausente quando o motor não o informou. */
+  prompt?: string;
 }
 
 export interface StoredResponseTrace {
   assistantMessageId: string;
   knowledge: string;
   tools: string;
+  /** Só vem quando a leitura pediu `withPrompt`; nulo se não foi gravado. */
+  prompt?: string | null;
 }
 
 /**
@@ -33,16 +37,22 @@ export class ResponseTraceRepository {
     await this.db.insert(engineResponseTrace).values(entry);
   }
 
+  /**
+   * O prompt enviado só é lido (e decifrado) com `withPrompt`: o portal nunca o pede, então a
+   * coluna nem sai do banco para ele (design D5).
+   */
   async findByAssistantMessage(
     tenantId: string,
     agentId: string,
     assistantMessageId: string,
+    options: { withPrompt?: boolean } = {},
   ): Promise<StoredResponseTrace | null> {
     const [row] = await this.db
       .select({
         assistantMessageId: engineResponseTrace.assistantMessageId,
         knowledge: engineResponseTrace.knowledge,
         tools: engineResponseTrace.tools,
+        ...(options.withPrompt && { prompt: engineResponseTrace.prompt }),
       })
       .from(engineResponseTrace)
       .where(

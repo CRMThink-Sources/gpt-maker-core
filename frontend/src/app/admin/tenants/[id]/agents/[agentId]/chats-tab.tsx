@@ -163,7 +163,7 @@ function ChatView({
   const [error, setError] = useState<string | null>(null);
 
   const loadTrace = useCallback(
-    (messageId: string) => client.trace(dialogId, messageId),
+    (messageId: string) => client.adminTrace(dialogId, messageId),
     [client, dialogId],
   );
   const failure = useCallback((e: unknown) => messageOf(e, ADMIN_TRACE_LABELS.loadFailed), []);
@@ -244,6 +244,7 @@ function ChatView({
       )}
       {viewer.state && (
         <ResponseTraceModal
+          showPrompt
           labels={ADMIN_TRACE_LABELS}
           state={viewer.state}
           onClose={viewer.close}

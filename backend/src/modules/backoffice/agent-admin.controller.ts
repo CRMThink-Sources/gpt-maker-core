@@ -3,7 +3,7 @@ import {
   type AdminAgentToolCalls,
   type ChatDialogPage,
   type ChatMessagePage,
-  type ResponseTraceView,
+  type AdminResponseTraceView,
   chatDialogsQuerySchema,
   chatMessagesQuerySchema,
   type AdminAgentUsage,
@@ -92,7 +92,7 @@ export class AgentAdminController {
     @Param('agentId', ParseUUIDPipe) agentId: string,
     @Param('dialogId') dialogId: string,
     @Param('messageId') messageId: string,
-  ): Promise<ResponseTraceView> {
+  ): Promise<AdminResponseTraceView> {
     return this.agents.chatTrace(tenantId, agentId, actor.id, dialogId, messageId);
   }
 }

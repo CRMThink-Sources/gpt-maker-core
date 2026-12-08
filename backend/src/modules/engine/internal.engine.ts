@@ -27,7 +27,7 @@ import type { ConversationEngine, EngineInput, EngineReply } from './engine.type
 import { ENGINE_TOOLBOX, noTools, type EngineToolbox, type ToolTrace } from './internal-extensions';
 import { applyReplySettings, buildSystemPrompt, type PromptAgent } from './internal-prompt';
 import { ResponseTraceRepository } from './response-trace.repository';
-import { buildTraceBlobs } from './response-trace';
+import { buildTraceBlobs, type PromptSent } from './response-trace';
 
 /** Contexto assumido quando o catálogo não informa o tamanho (comum a modelos baratos). */
 const DEFAULT_CONTEXT_TOKENS = 32_000;
@@ -175,7 +175,15 @@ export class InternalEngine implements ConversationEngine {
     if (input.source === 'channel') {
       const assistant = saved.find((m) => m.role === 'ASSISTANT');
       if (assistant) {
-        this.rememberTrace(input, assistant.id, found.sources ?? [], completion.toolTraces);
+        // O prompt como foi enviado (spec internal-engine, design D3): montado uma vez por resposta.
+        const sent: PromptSent = {
+          system,
+          model: model.openrouterModelId,
+          maxTokens: outputReserve,
+          historyMessages: past.length,
+          tools: tools.map((tool) => tool.function.name),
+        };
+        this.rememberTrace(input, assistant.id, found.sources ?? [], completion.toolTraces, sent);
       }
       this.rememberContact(input);
     }
@@ -201,6 +209,7 @@ export class InternalEngine implements ConversationEngine {
     assistantMessageId: string,
     sources: readonly KnowledgeSource[],
     tools: readonly ToolTrace[],
+    prompt: PromptSent,
   ): void {
     const traces = this.traces;
     if (!traces) return;
@@ -212,7 +221,7 @@ export class InternalEngine implements ConversationEngine {
           dialogKey: input.contextId,
           assistantMessageId,
           messageId: input.messageId,
-          ...buildTraceBlobs(sources, tools),
+          ...buildTraceBlobs(sources, tools, prompt),
         }),
       )
       .catch((error: unknown) => {
