@@ -14,7 +14,8 @@ export type ChatThreadLabels = {
 
 /**
  * Conversa no estilo do WhatsApp: o painel tem altura fixa e só a lista de mensagens rola, então
- * a página não estoura. Não usa unidade de viewport: no iframe do Bitrix o quadro é redimensionado
+ * a página não estoura (o rolador é `relative` para os `sr-only`, que são absolutos, não
+ * esticarem a página). Não usa unidade de viewport: no iframe do Bitrix o quadro é redimensionado
  * pelo conteúdo e `dvh` criaria um laço que estica a página. Balões do cliente à esquerda e do
  * agente à direita, hora dentro do balão e separador por dia. Abre no fim da conversa; ao carregar
  * mensagens antigas a posição de leitura é mantida.
@@ -79,7 +80,7 @@ export function ChatThread({
       </header>
       <div
         ref={scroller}
-        className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overflow-x-hidden bg-[#efeae2] px-4 py-4"
+        className="relative min-h-0 flex-1 space-y-1.5 overflow-y-auto overflow-x-hidden bg-[#efeae2] px-4 py-4"
       >
         {hasOlder && (
           <div className="pb-2 text-center">
