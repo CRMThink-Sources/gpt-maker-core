@@ -21,6 +21,14 @@ const input = {
   source: 'channel',
 } as EngineInput;
 
+type FieldFixture = {
+  name: string;
+  jsonName: string;
+  description: string;
+  type: 'STRING';
+  required: boolean;
+};
+
 const intention = (kind: 'BITRIX' | 'WEBHOOK', name: string) => ({
   id: randomUUID(),
   tenantId: TENANT,
@@ -28,7 +36,7 @@ const intention = (kind: 'BITRIX' | 'WEBHOOK', name: string) => ({
   kind,
   name,
   whenToUse: 'quando pedirem',
-  fields: [],
+  fields: [] as FieldFixture[],
   responseMode: 'API',
   instructions: null,
 });
@@ -478,6 +486,36 @@ describe('rastro da chamada (spec agent-response-trace)', () => {
       outcome: 'invalid',
       args: JSON.stringify('isto-nao-e-json'),
     });
+  });
+
+  it('duas chamadas juntas num campo: a ação não roda e o modelo recebe o que corrigir', async () => {
+    // Incidente do staging: a segunda chamada (transferir) veio escrita dentro do texto do campo,
+    // e só a primeira ferramenta rodava, com lixo no registro.
+    const found = {
+      ...intention('BITRIX', 'Registrar não qualificado'),
+      fields: [
+        {
+          name: 'pergunta_1',
+          jsonName: 'pergunta_1',
+          description: '',
+          type: 'STRING' as const,
+          required: false,
+        },
+      ],
+    };
+    const executeBitrix = vi.fn();
+
+    const ran = await toolbox([found], { runner: { executeBitrix } }).run(
+      call(intentionToolName(found), {
+        pergunta_1:
+          'Londrina</pergunta_1>\n</invoke>\n<invoke name="transferir_para_atendente_45812b">',
+      }),
+      input,
+    );
+
+    expect(executeBitrix).not.toHaveBeenCalled();
+    expect(ran.content).toContain('Chame cada ferramenta separadamente');
+    expect(ran.trace).toMatchObject({ kind: 'bitrix', outcome: 'invalid' });
   });
 
   it('ferramenta inexistente: origem desconhecida e sem o nome que o modelo escreveu', async () => {

@@ -79,6 +79,21 @@ export function parseIntentionArguments(
   }
   const given = parsed as Record<string, unknown>;
 
+  // Antes de tudo: com marcação de chamada no valor, o modelo juntou duas chamadas numa só e a
+  // execução seguiria com lixo (e sem a segunda ferramenta). Devolve ao modelo para refazer.
+  const leaked = intention.fields.filter((field) =>
+    hasToolMarkup(given[field.jsonName], intention.fields),
+  );
+  if (leaked.length) {
+    return {
+      ok: false,
+      message:
+        `${leaked.map((field) => field.jsonName).join(', ')} contém marcação de chamada de ` +
+        'ferramenta (tags como <invoke> ou <parameter>). Chame cada ferramenta separadamente, ' +
+        'com um objeto JSON em que cada campo tenha só o seu texto, e chame de novo.',
+    };
+  }
+
   const fields: Record<string, string> = {};
   const problems: string[] = [];
   for (const field of intention.fields) {
@@ -101,6 +116,23 @@ export function parseIntentionArguments(
     };
   }
   return { ok: true, fields };
+}
+
+/** Tags do formato de chamada de ferramenta que o modelo escreve no texto em vez de usar `tool_calls`. */
+const TOOL_MARKUP = /<\/?(?:antml:)?(?:invoke|parameter|function_calls|function_results)\b/i;
+
+/**
+ * O valor traz marcação de chamada de ferramenta: as tags do formato do modelo ou a tag de abertura
+ * ou fechamento de algum campo da própria intenção (`</nome>`). Texto comum com `<` (`a < b`,
+ * `<3`, e-mail entre sinais) não conta.
+ */
+function hasToolMarkup(value: unknown, fields: IntentionField[]): boolean {
+  if (typeof value !== 'string' || !value.includes('<')) return false;
+  if (TOOL_MARKUP.test(value)) return true;
+  return fields.some((field) => {
+    const name = field.jsonName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`</?${name}\\s*>`, 'i').test(value);
+  });
 }
 
 const EXPECTED: Record<IntentionFieldType, string> = {
