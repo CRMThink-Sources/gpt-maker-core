@@ -7,6 +7,7 @@ import { agentBot } from '../../shared/database/schema/index';
 import { EXCHANGES } from '../../shared/messaging/topology';
 import { REDIS } from '../../shared/redis/redis.module';
 import type { Tenant } from '../tenancy';
+import { DialogSession } from './dialog-session';
 import { HumanHandoff } from './human-handoff';
 import {
   dialogKey,
@@ -46,6 +47,7 @@ export class BotEventsService {
     @Inject(DB) private readonly db: Database,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly handoff: HumanHandoff,
+    private readonly session: DialogSession,
   ) {}
 
   async handle(tenant: Tenant, body: unknown, now = new Date()): Promise<BotEventOutcome> {
@@ -129,6 +131,13 @@ export class BotEventsService {
       .from(agentBot)
       .where(and(eq(agentBot.tenantId, tenant.id), eq(agentBot.botId, String(parsed.data.botId))));
     if (!bot) return 'unknown-bot';
+    // Reabertura no mesmo diálogo: o histórico do motor interno recomeça aqui (design D1). Falha
+    // na marcação não pode impedir o `stop-human` nem derrubar o evento: só vale o log.
+    await this.session
+      .start({ tenantId: tenant.id, agentId: bot.agentId, dialogId: parsed.data.dialogId })
+      .catch((error: unknown) =>
+        this.logger.warn({ err: error }, 'início da sessão do diálogo não gravado'),
+      );
     const outcome = await this.handoff.stop({
       tenantId: tenant.id,
       dialogId: parsed.data.dialogId,

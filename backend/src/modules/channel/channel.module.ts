@@ -15,6 +15,7 @@ import { ChatMedia } from './chat-media';
 import { ChatbotService } from './chatbot.service';
 import { ConversationService } from './conversation.service';
 import { HumanAttendance } from './human-attendance';
+import { DialogSession } from './dialog-session';
 import { HumanHandoff } from './human-handoff';
 import { InboundConsumer } from './inbound.consumer';
 import { InboundGate } from './inbound-gate';
@@ -41,6 +42,7 @@ import { TransferConsumer } from './transfer.consumer';
     DeliveryFailureHandler,
     HumanAttendance,
     HumanHandoff,
+    DialogSession,
     InboundGate,
     InboundConsumer,
     InboundRetry,

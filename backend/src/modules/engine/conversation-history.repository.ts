@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
-import { conversationMessage } from '../../shared/database/schema/index';
+import { conversationMessage, dialogState } from '../../shared/database/schema/index';
 
 export type HistoryRole = 'USER' | 'ASSISTANT' | 'TOOL';
 
@@ -48,12 +48,17 @@ export class ConversationHistoryRepository {
     );
   }
 
-  /** As `limit` mensagens mais recentes do diálogo, da mais nova para a mais antiga. */
+  /**
+   * As `limit` mensagens mais recentes do diálogo, da mais nova para a mais antiga. `since` limita
+   * à sessão atual (spec internal-engine, "Sessão do diálogo"); `roles` separa a conversa
+   * (USER/ASSISTANT) dos resultados de ferramenta (TOOL).
+   */
   async recent(
     tenantId: string,
     agentId: string,
     dialogKey: string,
     limit: number,
+    options: { since?: Date | null; roles?: HistoryRole[] } = {},
   ): Promise<StoredHistoryMessage[]> {
     const rows = await this.db
       .select()
@@ -63,6 +68,8 @@ export class ConversationHistoryRepository {
           eq(conversationMessage.tenantId, tenantId),
           eq(conversationMessage.agentId, agentId),
           eq(conversationMessage.dialogKey, dialogKey),
+          inArray(conversationMessage.role, options.roles ?? ['USER', 'ASSISTANT']),
+          options.since ? gte(conversationMessage.createdAt, options.since) : undefined,
         ),
       )
       .orderBy(desc(conversationMessage.createdAt), desc(conversationMessage.id))
@@ -76,6 +83,15 @@ export class ConversationHistoryRepository {
       outputTokens: row.outputTokens,
       createdAt: row.createdAt,
     }));
+  }
+
+  /** Início da sessão atual do diálogo; `null` quando nunca houve `JOINCHAT` (histórico inteiro). */
+  async sessionStart(tenantId: string, dialogId: string): Promise<Date | null> {
+    const [row] = await this.db
+      .select({ at: dialogState.sessionStartedAt })
+      .from(dialogState)
+      .where(and(eq(dialogState.tenantId, tenantId), eq(dialogState.dialogId, dialogId)));
+    return row?.at ?? null;
   }
 
   /** Apaga até `batch` mensagens anteriores ao corte; devolve quantas saíram. */

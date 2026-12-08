@@ -83,10 +83,9 @@ describe('EngineToolboxService.run: nunca lança', () => {
         throw new Error('connect ECONNREFUSED 10.0.0.1:5432 senha=segredo');
       },
     };
-    const reply = await toolbox([found], { [part]: boom }).run(
-      call(intentionToolName(found)),
-      input,
-    );
+    const reply = await toolbox([found], { [part]: boom })
+      .run(call(intentionToolName(found)), input)
+      .then((r) => r.content);
     expect(reply).toContain('Peça desculpas');
     expect(reply).not.toMatch(/ECONNREFUSED|10\.0\.0\.1|segredo/);
   });
@@ -98,7 +97,9 @@ describe('EngineToolboxService.run: nunca lança', () => {
           throw new Error('banco fora senha=segredo');
         },
       },
-    }).run(call('consultar_cliente'), input);
+    })
+      .run(call('consultar_cliente'), input)
+      .then((r) => r.content);
     expect(reply).toContain('Peça desculpas');
     expect(reply).not.toContain('segredo');
   });
@@ -111,7 +112,9 @@ describe('EngineToolboxService.run: nunca lança', () => {
           throw new ApiCallError('BLOCKED');
         },
       },
-    }).run(call(intentionToolName(found)), input);
+    })
+      .run(call(intentionToolName(found)), input)
+      .then((r) => r.content);
     expect(reply).toContain('não está disponível agora');
     expect(reply).not.toMatch(/BLOCKED|bloqueado/i);
   });
@@ -127,7 +130,9 @@ describe('EngineToolboxService.run: tempo esgotado (design D8)', () => {
           rejectLate = reject;
         }),
     };
-    const reply = await toolbox([found], { runner }).run(call(intentionToolName(found)), input);
+    const reply = await toolbox([found], { runner })
+      .run(call(intentionToolName(found)), input)
+      .then((r) => r.content);
     expect(reply).toContain('demorou demais');
     // Rejeição depois do tempo não pode virar erro não tratado do processo.
     const unhandled = vi.fn();
@@ -140,17 +145,18 @@ describe('EngineToolboxService.run: tempo esgotado (design D8)', () => {
 
   it('API do cliente que não responde: texto de indisponibilidade', async () => {
     const found = intention('WEBHOOK', 'Consultar pedido');
-    const reply = await toolbox([found], { api: { call: never } }).run(
-      call(intentionToolName(found)),
-      input,
-    );
+    const reply = await toolbox([found], { api: { call: never } })
+      .run(call(intentionToolName(found)), input)
+      .then((r) => r.content);
     expect(reply).toContain('não está disponível agora');
   });
 
   it('CRM que não responde: o modelo segue sem os dados', async () => {
     const reply = await toolbox([], {
       crm: { callerFor: never },
-    }).run(call('consultar_cliente'), input);
+    })
+      .run(call('consultar_cliente'), input)
+      .then((r) => r.content);
     expect(reply).toContain('sem eles');
   });
 });
@@ -162,11 +168,12 @@ describe('log de cada ferramenta executada', () => {
     const runner = {
       executeBitrix: async () => ({ ok: true, message: 'RETORNO-SECRETO', results: [] }),
     };
-    await toolbox([found], { runner }).run(
-      call(intentionToolName(found), { campo: 'DADO-DO-CLIENTE' }),
-      input,
-    );
-    await toolbox([]).run(call('texto_do_cliente_'.repeat(8)), input);
+    await toolbox([found], { runner })
+      .run(call(intentionToolName(found), { campo: 'DADO-DO-CLIENTE' }), input)
+      .then((r) => r.content);
+    await toolbox([])
+      .run(call('texto_do_cliente_'.repeat(8)), input)
+      .then((r) => r.content);
 
     const entries = log.mock.calls.filter(([, msg]) => msg === 'ferramenta executada');
     log.mockRestore();
@@ -209,10 +216,9 @@ describe('registro da chamada no banco', () => {
     const runner = {
       executeBitrix: async () => ({ ok: true, message: 'RETORNO-SECRETO', results: [] }),
     };
-    await toolbox([found], { runner, calls }).run(
-      call(intentionToolName(found), { campo: 'DADO-DO-CLIENTE' }),
-      input,
-    );
+    await toolbox([found], { runner, calls })
+      .run(call(intentionToolName(found), { campo: 'DADO-DO-CLIENTE' }), input)
+      .then((r) => r.content);
     await settle();
 
     expect(saved).toHaveLength(1);
@@ -231,7 +237,9 @@ describe('registro da chamada no banco', () => {
 
   it('ferramenta inexistente: origem desconhecida e sem o nome que o modelo escreveu', async () => {
     const { saved, calls } = recorder();
-    await toolbox([], { calls }).run(call('apagar_tudo_do_cliente_joao'), input);
+    await toolbox([], { calls })
+      .run(call('apagar_tudo_do_cliente_joao'), input)
+      .then((r) => r.content);
     await settle();
     expect(saved[0]).toMatchObject({ kind: 'unknown', toolName: null, outcome: 'not_found' });
     expect(JSON.stringify(saved)).not.toContain('joao');
@@ -240,10 +248,9 @@ describe('registro da chamada no banco', () => {
   it('falha e tempo esgotado também são registrados', async () => {
     const { saved, calls } = recorder();
     const found = intention('WEBHOOK', 'Consultar pedido');
-    await toolbox([found], { api: { call: never }, calls }).run(
-      call(intentionToolName(found)),
-      input,
-    );
+    await toolbox([found], { api: { call: never }, calls })
+      .run(call(intentionToolName(found)), input)
+      .then((r) => r.content);
     await toolbox([], {
       calls,
       crm: {
@@ -251,7 +258,9 @@ describe('registro da chamada no banco', () => {
           throw new Error('boom');
         },
       },
-    }).run(call('consultar_cliente'), input);
+    })
+      .run(call('consultar_cliente'), input)
+      .then((r) => r.content);
     await settle();
     expect(saved.map((e) => [e.kind, e.outcome])).toEqual([
       ['api', 'timeout'],
@@ -267,7 +276,9 @@ describe('registro da chamada no banco', () => {
         throw new Error('boom');
       },
     };
-    await toolbox([found], { runner, calls }).run(call(intentionToolName(found)), input);
+    await toolbox([found], { runner, calls })
+      .run(call(intentionToolName(found)), input)
+      .then((r) => r.content);
     await settle();
     expect(saved[0]).toMatchObject({
       kind: 'bitrix',
@@ -278,7 +289,9 @@ describe('registro da chamada no banco', () => {
 
   it('conversa de teste leva a origem de teste', async () => {
     const { saved, calls } = recorder();
-    await toolbox([], { calls }).run(call('x'), { ...input, source: 'test' });
+    await toolbox([], { calls })
+      .run(call('x'), { ...input, source: 'test' })
+      .then((r) => r.content);
     await settle();
     expect(saved[0]?.source).toBe('test');
   });
@@ -288,7 +301,9 @@ describe('registro da chamada no banco', () => {
     const calls = {
       record: () => Promise.reject(new Error('banco fora senha=segredo')),
     };
-    const reply = await toolbox([], { calls }).run(call('nao_existe'), input);
+    const reply = await toolbox([], { calls })
+      .run(call('nao_existe'), input)
+      .then((r) => r.content);
     await settle();
     const logged = warn.mock.calls.some(([, msg]) => msg === 'registro de ferramenta não gravado');
     warn.mockRestore();
@@ -303,7 +318,9 @@ describe('registro da chamada no banco', () => {
         throw new Error('sincrono');
       },
     };
-    const reply = await toolbox([], { calls }).run(call('nao_existe'), input);
+    const reply = await toolbox([], { calls })
+      .run(call('nao_existe'), input)
+      .then((r) => r.content);
     await settle();
     warn.mockRestore();
     expect(reply).toContain('não existe');
@@ -332,10 +349,9 @@ describe('métrica engine_tool_calls_total', () => {
     await box.run(call(intentionToolName(found)), input);
     await box.run(call(intentionToolName(found), 'nao-json'), input);
     await box.run(call('apagar_tudo'), input);
-    await toolbox([found], { runner: { executeBitrix: never } }).run(
-      call(intentionToolName(found)),
-      input,
-    );
+    await toolbox([found], { runner: { executeBitrix: never } })
+      .run(call(intentionToolName(found)), input)
+      .then((r) => r.content);
 
     expect(await sample('bitrix', 'ok')).toBe(before.ok + 1);
     // Argumento que não é objeto JSON válido não chama a ação.

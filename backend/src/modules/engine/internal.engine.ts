@@ -11,7 +11,11 @@ import {
   type ChatCompletion,
 } from '../models';
 import { KNOWLEDGE_PROVIDER, noKnowledge, type KnowledgeProvider } from '../knowledge';
-import { approxTokens, ConversationHistoryService } from './conversation-history.service';
+import {
+  approxTokens,
+  ConversationHistoryService,
+  toolRowContent,
+} from './conversation-history.service';
 import { EngineLimits } from './engine-limits';
 import { EngineError } from './engine.errors';
 import type { ConversationEngine, EngineInput, EngineReply } from './engine.types';
@@ -93,7 +97,13 @@ export class InternalEngine implements ConversationEngine {
       text,
     });
     const tools = await this.toolbox.definitions(input);
-    const system = buildSystemPrompt(promptAgent, now, found.snippets, tools.length > 0);
+    // Só a sessão atual do diálogo vale (spec internal-engine): o Bitrix reaproveita o diálogo ao
+    // reabrir a conversa. Sem marca (diálogo antigo ou teste do agente), o histórico inteiro.
+    const since = await this.sessionStart(input);
+    const known = tools.length
+      ? await this.history.loadToolResults(input.tenantId, input.agentId, input.contextId, since)
+      : [];
+    const system = buildSystemPrompt(promptAgent, now, found.snippets, tools.length > 0, known);
     const userText = text || IMAGE_MARKER;
 
     const outputReserve = this.env.ENGINE_MAX_OUTPUT_TOKENS;
@@ -102,7 +112,13 @@ export class InternalEngine implements ConversationEngine {
       outputReserve -
       approxTokens(system) -
       approxTokens(userText);
-    const past = await this.history.load(input.tenantId, input.agentId, input.contextId, budget);
+    const past = await this.history.load(
+      input.tenantId,
+      input.agentId,
+      input.contextId,
+      budget,
+      since,
+    );
 
     const messages: ChatMessage[] = [
       { role: 'system', content: system },
@@ -135,6 +151,12 @@ export class InternalEngine implements ConversationEngine {
 
     await this.history.append(input.tenantId, input.agentId, input.contextId, [
       { role: 'USER', content: userText, inputTokens: approxTokens(userText) },
+      // Só o que terminou bem, truncado e sem argumentos (design D4): o modelo vê o resultado nas
+      // próximas mensagens da sessão e não repete a consulta.
+      ...completion.toolResults.map((r) => ({
+        role: 'TOOL' as const,
+        content: toolRowContent(r.name, r.content),
+      })),
       {
         role: 'ASSISTANT',
         content: completion.content!.trim(),
@@ -163,7 +185,8 @@ export class InternalEngine implements ConversationEngine {
     user: { text: string; imageUrl?: string },
     tools: Parameters<OpenRouterChatClient['complete']>[0]['tools'],
     input: EngineInput,
-  ): Promise<ChatCompletion> {
+  ): Promise<ChatCompletion & { toolResults: { name: string; content: string }[] }> {
+    const toolResults: { name: string; content: string }[] = [];
     let withImage = user.imageUrl !== undefined;
     const userMessage = (): ChatMessage =>
       withImage
@@ -248,22 +271,29 @@ export class InternalEngine implements ConversationEngine {
           round--;
           continue;
         }
-        return { ...result, usage: total };
+        return { ...result, usage: total, toolResults };
       }
 
       messages.push({ role: 'assistant', content: result.content, tool_calls: result.toolCalls });
       for (const call of result.toolCalls) {
-        messages.push({
-          role: 'tool',
-          tool_call_id: call.id,
-          content: await this.toolbox.run(call, input),
-        });
+        const ran = await this.toolbox.run(call, input);
+        if (ran.reusable) toolResults.push({ name: call.function.name, content: ran.content });
+        messages.push({ role: 'tool', tool_call_id: call.id, content: ran.content });
       }
     }
     throw new EngineError(
       'NOT_READY',
       `o modelo excedeu ${this.env.ENGINE_MAX_TOOL_ROUNDS} ciclos de ferramenta sem responder`,
     );
+  }
+
+  /** `tenantId:dialogId` no canal; o teste do agente tem contexto próprio e nenhuma sessão. */
+  private sessionStart(input: EngineInput): Promise<Date | null> {
+    const prefix = `${input.tenantId}:`;
+    if (input.source !== 'channel' || !input.contextId.startsWith(prefix)) {
+      return Promise.resolve(null);
+    }
+    return this.history.sessionStart(input.tenantId, input.contextId.slice(prefix.length));
   }
 
   private async load(input: EngineInput) {

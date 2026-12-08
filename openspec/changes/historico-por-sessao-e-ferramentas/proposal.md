@@ -4,7 +4,7 @@ No staging, a Amanda BOT chamou `consultar_cliente` em todas as mensagens de uma
 
 ## What Changes
 
-- O motor interno passa a guardar o resultado das ferramentas executadas numa resposta (só as que terminaram bem, truncado, cifrado) e a devolvê-lo ao modelo nas mensagens seguintes da mesma sessão, num bloco delimitado do prompt de sistema, declarado como informação já obtida e não como instrução.
+- O motor interno passa a guardar o resultado das ferramentas de consulta ao CRM executadas numa resposta (só as que terminaram bem, truncado, cifrado) e a devolvê-lo ao modelo nas mensagens seguintes da mesma sessão, num bloco delimitado do prompt de sistema, declarado como informação já obtida e não como instrução.
 - O evento `ONIMBOTV2JOINCHAT` passa a marcar o início da sessão do diálogo (`dialog_state.session_started_at`). O histórico e os resultados de ferramenta enviados ao modelo são só os posteriores a esse instante; nada é apagado, a retenção de 90 dias continua.
 - A marcação é idempotente: entrega duplicada ou atrasada do evento não zera uma conversa em andamento.
 - Diálogo sem marca (anterior a esta change, ou teste do agente) mantém o comportamento atual.
@@ -17,7 +17,8 @@ No staging, a Amanda BOT chamou `consultar_cliente` em todas as mensagens de uma
 
 ### Modified Capabilities
 
-- `internal-engine`: o histórico enviado ao modelo passa a ser o da sessão atual do diálogo e inclui os resultados de ferramenta; o histórico guardado passa a conter esses resultados; novo requisito para o início de sessão.
+- `internal-engine`: o histórico enviado ao modelo passa a ser o da sessão atual do diálogo e inclui os resultados de ferramenta; o histórico guardado passa a conter esses resultados (e a spec passa a dizer que o conteúdo não aparece no backoffice, o que já valia no código); novo requisito para o início de sessão.
+- `agent-engine-tools`: a regra "resultado de CRM nunca vai ao histórico" vira "só cifrado, truncado e na sessão"; a proibição de log continua.
 
 ## Impact
 

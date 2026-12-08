@@ -168,6 +168,38 @@ describe('histórico das conversas do motor interno', () => {
       expect(left.map((m) => m.content)).toEqual(['recente']);
     });
 
+    it('apaga também o resultado de ferramenta (TOOL) vencido', async () => {
+      const { tenantId, agentId } = await newAgent();
+      await db.insert(conversationMessage).values([
+        {
+          tenantId,
+          agentId,
+          dialogKey: 'ret',
+          role: 'TOOL',
+          content: 'consultar_cliente' + String.fromCharCode(10) + '{"cliente":"velho"}',
+          createdAt: daysAgo(91),
+        },
+        {
+          tenantId,
+          agentId,
+          dialogKey: 'ret',
+          role: 'TOOL',
+          content: 'consultar_cliente' + String.fromCharCode(10) + '{"cliente":"novo"}',
+          createdAt: daysAgo(10),
+        },
+      ]);
+
+      await job.purge(now);
+
+      const left = await db
+        .select()
+        .from(conversationMessage)
+        .where(eq(conversationMessage.tenantId, tenantId));
+      expect(left.map((m) => m.content)).toEqual([
+        'consultar_cliente' + String.fromCharCode(10) + '{"cliente":"novo"}',
+      ]);
+    });
+
     it('lote grande é apagado em lotes e não deixa vencidas para trás', async () => {
       const { tenantId, agentId } = await newAgent();
       await db.insert(conversationMessage).values(

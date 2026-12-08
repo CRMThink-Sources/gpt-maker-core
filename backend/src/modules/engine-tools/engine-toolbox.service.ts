@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
 import { agent, agentIntention, tenant } from '../../shared/database/schema/index';
-import type { EngineInput, EngineToolbox } from '../engine';
+import type { EngineInput, EngineToolbox, ToolRunResult } from '../engine';
 import { isTestDialog } from '../agent-test';
 import { CrmToolsService, type ToolResult } from '../crm-tools';
 import { ApiCallError, ApiIntentionCaller, dialogFromChat, IntentionRunner } from '../intentions';
@@ -87,7 +87,7 @@ export class EngineToolboxService implements EngineToolbox {
     return lookup.status === 'disabled' ? tools : [...CRM_TOOL_DEFINITIONS, ...tools];
   }
 
-  async run(call: ChatToolCall, input: EngineInput): Promise<string> {
+  async run(call: ChatToolCall, input: EngineInput): Promise<ToolRunResult> {
     const started = Date.now();
     // Origem já resolvida quando a ferramenta existe: uma exceção depois disso não vira `unknown`.
     const resolved: { kind: ToolKind | null } = { kind: null };
@@ -123,7 +123,7 @@ export class EngineToolboxService implements EngineToolbox {
       'ferramenta executada',
     );
     this.persist(call, input, done, elapsedMs);
-    return done.text;
+    return { content: done.text, reusable: done.kind === 'crm' && done.outcome === 'ok' };
   }
 
   /**
@@ -219,7 +219,7 @@ export class EngineToolboxService implements EngineToolbox {
 
   /**
    * Ferramenta de CRM (design D6): o agente e o tenant vêm da conversa. Resultado devolvido ao
-   * modelo como JSON, o mesmo corpo do MCP; fica só nesta troca e nunca vai ao histórico (D9).
+   * modelo como JSON, o mesmo corpo do MCP; vai ao histórico da sessão, truncado e cifrado (spec internal-engine, "Histórico próprio das conversas").
    */
   private async runCrm(call: ChatToolCall, input: EngineInput): Promise<Done> {
     const name: CrmToolName = call.function.name as CrmToolName;
