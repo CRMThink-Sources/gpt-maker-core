@@ -115,6 +115,57 @@ describe('argumentos do modelo', () => {
     expect(parsed.ok && parsed.fields).not.toHaveProperty('intruso');
   });
 
+  describe('marcação de chamada de ferramenta dentro do valor', () => {
+    // Incidente do staging: o modelo juntou duas chamadas e a segunda (com as tags próprias do
+    // formato dele) foi parar dentro do texto de um campo. O JSON era válido, mas só a primeira
+    // ferramenta rodava e o registro saía com lixo.
+    const leaked =
+      'Hoje em média 2100</nome>\n<parameter name="quantidade">3</parameter>\n</invoke>\n' +
+      '<invoke name="transferir_para_atendente_45812b">\n<parameter name="motivo">fora da área';
+
+    it('recusa o valor e manda o modelo chamar cada ferramenta separadamente', () => {
+      const parsed = parseIntentionArguments(rows, JSON.stringify({ nome: leaked }));
+      expect(parsed).toEqual({
+        ok: false,
+        message: expect.stringContaining('Chame cada ferramenta separadamente'),
+      });
+      expect(!parsed.ok && parsed.message).toContain('nome');
+    });
+
+    it.each([
+      ['abertura de invoke', 'ok <invoke name="x">'],
+      ['fechamento de invoke', 'ok </invoke>'],
+      ['parameter', 'ok <parameter name="y">1</parameter>'],
+      ['function_calls', '<function_calls>ok'],
+      ['function_results', 'ok</function_results>'],
+      ['com prefixo de namespace', 'ok <' + 'antml' + ':invoke name="x">'],
+      ['tag com o nome de um campo da intenção', 'ok</nome>'],
+      ['maiúsculas', 'ok <INVOKE name="x">'],
+    ])('recusa %s', (_caso, value) => {
+      expect(parseIntentionArguments(rows, JSON.stringify({ nome: value }))).toMatchObject({
+        ok: false,
+      });
+    });
+
+    it('vale para campo opcional também', () => {
+      expect(
+        parseIntentionArguments(rows, JSON.stringify({ nome: 'Ana', site: leaked })),
+      ).toMatchObject({ ok: false, message: expect.stringContaining('site') });
+    });
+
+    it.each([
+      'Preço menor que R$ 100 (a < b)',
+      'Gostei <3',
+      'Ana <ana@exemplo.com>',
+      'Use <b>negrito</b> no texto',
+      'Falar sobre invocar o parâmetro',
+    ])('texto comum com sinal de menor não é recusado: %s', (value) => {
+      expect(parseIntentionArguments(rows, JSON.stringify({ nome: value }))).toMatchObject({
+        ok: true,
+      });
+    });
+  });
+
   it('campo obrigatório ausente ou vazio volta ao modelo dizendo qual corrigir', () => {
     for (const raw of ['{}', '', JSON.stringify({ nome: '   ' }), JSON.stringify({ nome: null })]) {
       expect(parseIntentionArguments(rows, raw)).toEqual({
