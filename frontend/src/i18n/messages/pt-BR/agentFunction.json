@@ -19,6 +19,7 @@
   "compareError": "Não foi possível comparar com a versão nova.",
   "modeChanged": "Modo alterado. Publique para aplicar no atendente.",
   "pending": "Publicação em andamento. Os treinamentos e as ações estão sendo aplicados no atendente.",
+  "unsupportedTransfer": "Esta função define {count, plural, =1 {uma transferência} other {# transferências}} para outro agente, que o motor interno ainda não aplica. O restante é publicado normalmente.",
   "lastFailed": "A última publicação não terminou: {error}",
   "retry": "Tentar de novo",
   "retrying": "Repetindo…",
