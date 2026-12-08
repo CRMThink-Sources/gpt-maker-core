@@ -1,6 +1,11 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import {
   type AdminAgentToolCalls,
+  type ChatDialogPage,
+  type ChatMessagePage,
+  type ResponseTraceView,
+  chatDialogsQuerySchema,
+  chatMessagesQuerySchema,
   type AdminAgentUsage,
   type AdminAgentView,
   adminAgentToolCallsQuerySchema,
@@ -12,6 +17,8 @@ import { AgentAdminService } from './agent-admin.service';
 import type { Operator } from './operator.service';
 
 class UsageQueryDto extends createZodDto(adminAgentUsageQuerySchema) {}
+class ChatDialogsQueryDto extends createZodDto(chatDialogsQuerySchema) {}
+class ChatMessagesQueryDto extends createZodDto(chatMessagesQuerySchema) {}
 class ToolCallsQueryDto extends createZodDto(adminAgentToolCallsQuerySchema) {}
 
 /**
@@ -51,5 +58,41 @@ export class AgentAdminController {
     @Query() query: ToolCallsQueryDto,
   ): Promise<AdminAgentToolCalls> {
     return this.agents.toolCalls(tenantId, agentId, query);
+  }
+
+  /** Conversas e rastro (spec agent-chats): cada leitura é auditada (`agent.chats.view`) antes de responder. */
+  @Get('chats')
+  @AdminAuth()
+  chats(
+    @CurrentOperator() actor: Operator,
+    @Param('id', ParseUUIDPipe) tenantId: string,
+    @Param('agentId', ParseUUIDPipe) agentId: string,
+    @Query() query: ChatDialogsQueryDto,
+  ): Promise<ChatDialogPage> {
+    return this.agents.chatDialogs(tenantId, agentId, actor.id, query);
+  }
+
+  @Get('chats/:dialogId/messages')
+  @AdminAuth()
+  chatMessages(
+    @CurrentOperator() actor: Operator,
+    @Param('id', ParseUUIDPipe) tenantId: string,
+    @Param('agentId', ParseUUIDPipe) agentId: string,
+    @Param('dialogId') dialogId: string,
+    @Query() query: ChatMessagesQueryDto,
+  ): Promise<ChatMessagePage> {
+    return this.agents.chatMessages(tenantId, agentId, actor.id, dialogId, query);
+  }
+
+  @Get('chats/:dialogId/messages/:messageId/trace')
+  @AdminAuth()
+  chatTrace(
+    @CurrentOperator() actor: Operator,
+    @Param('id', ParseUUIDPipe) tenantId: string,
+    @Param('agentId', ParseUUIDPipe) agentId: string,
+    @Param('dialogId') dialogId: string,
+    @Param('messageId') messageId: string,
+  ): Promise<ResponseTraceView> {
+    return this.agents.chatTrace(tenantId, agentId, actor.id, dialogId, messageId);
   }
 }

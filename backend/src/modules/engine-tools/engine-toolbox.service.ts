@@ -33,6 +33,8 @@ interface Done {
   text: string;
   kind: ToolKind;
   outcome: ToolOutcome;
+  /** Retorno estruturado das ações no Bitrix24, só para o rastro (nunca vai ao modelo). */
+  detail?: string;
 }
 
 /** Tipos de intenção que o motor já sabe executar (design D5 e D8 de `motor-intencoes-crm`). */
@@ -123,7 +125,19 @@ export class EngineToolboxService implements EngineToolbox {
       'ferramenta executada',
     );
     this.persist(call, input, done, elapsedMs);
-    return { content: done.text, reusable: done.kind === 'crm' && done.outcome === 'ok' };
+    return {
+      content: done.text,
+      reusable: done.kind === 'crm' && done.outcome === 'ok',
+      trace: {
+        kind: done.kind,
+        name: done.kind === 'unknown' ? null : call.function.name,
+        outcome: done.outcome,
+        durationMs: elapsedMs,
+        args: call.function.arguments,
+        output: done.text,
+        detail: done.detail ?? null,
+      },
+    };
   }
 
   /**
@@ -185,7 +199,12 @@ export class EngineToolboxService implements EngineToolbox {
         contact: { name: input.chatName ?? null, phone: null },
         payload: { fields: args.fields },
       });
-      return { text: reply.message, kind: 'bitrix', outcome: reply.ok ? 'ok' : 'failed' } as Done;
+      return {
+        text: reply.message,
+        kind: 'bitrix',
+        outcome: reply.ok ? 'ok' : 'failed',
+        detail: JSON.stringify(reply.results),
+      } as Done;
     });
   }
 

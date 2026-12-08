@@ -31,7 +31,8 @@
       "settings": "Settings",
       "trainings": "Trainings",
       "intentions": "Intents",
-      "triggers": "Triggers"
+      "triggers": "Triggers",
+      "chats": "Chats"
     },
     "test": "Test",
     "description": "{type} · created on {date}",

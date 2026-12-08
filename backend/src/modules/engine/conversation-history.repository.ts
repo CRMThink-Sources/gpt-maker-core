@@ -14,6 +14,12 @@ export interface HistoryMessage {
   outputTokens?: number | null;
 }
 
+/** Mensagem recém-gravada: o rastro da resposta se liga ao id da do assistente. */
+export interface AppendedMessage {
+  id: string;
+  role: HistoryRole;
+}
+
 export interface StoredHistoryMessage extends HistoryMessage {
   id: string;
   createdAt: Date;
@@ -29,23 +35,64 @@ export class ConversationHistoryRepository {
     agentId: string,
     dialogKey: string,
     messages: HistoryMessage[],
-  ): Promise<void> {
-    if (messages.length === 0) return;
+  ): Promise<AppendedMessage[]> {
+    if (messages.length === 0) return [];
     // Mesmo `created_at` quebraria a ordem dentro do par pergunta/resposta: espaça em 1 ms.
     const base = Date.now();
-    await this.db.insert(conversationMessage).values(
-      messages.map((m, index) => ({
-        tenantId,
-        agentId,
-        dialogKey,
-        role: m.role,
-        content: m.content,
-        toolCalls: m.toolCalls ?? null,
-        inputTokens: m.inputTokens ?? null,
-        outputTokens: m.outputTokens ?? null,
-        createdAt: new Date(base + index),
-      })),
-    );
+    return this.db
+      .insert(conversationMessage)
+      .values(
+        messages.map((m, index) => ({
+          tenantId,
+          agentId,
+          dialogKey,
+          role: m.role,
+          content: m.content,
+          toolCalls: m.toolCalls ?? null,
+          inputTokens: m.inputTokens ?? null,
+          outputTokens: m.outputTokens ?? null,
+          createdAt: new Date(base + index),
+        })),
+      )
+      .returning({ id: conversationMessage.id, role: conversationMessage.role });
+  }
+
+  /**
+   * Guarda o nome do contato do diálogo (spec agent-chats, design D9): só o nome, sem tocar nas
+   * demais colunas de `dialog_state`. A coluna cifra o valor.
+   */
+  async saveContactName(
+    tenantId: string,
+    agentId: string,
+    dialogId: string,
+    name: string,
+  ): Promise<void> {
+    await this.db
+      .insert(dialogState)
+      .values({ tenantId, agentId, dialogId, contactName: name })
+      .onConflictDoUpdate({
+        target: [dialogState.tenantId, dialogState.dialogId],
+        set: { contactName: name },
+      });
+  }
+
+  /**
+   * Apaga o nome dos diálogos que ficaram sem nenhuma mensagem (a retenção levou a última). O resto
+   * do `dialog_state` (humano ativo, sessão, chat do GPTMaker) não é tocado. Devolve quantos saíram.
+   */
+  async clearOrphanContactNames(): Promise<number> {
+    const result = await this.db.execute(sql`
+      update dialog_state ds
+      set contact_name = null
+      where ds.contact_name is not null
+        and not exists (
+          select 1 from conversation_message cm
+          where cm.tenant_id = ds.tenant_id
+            and cm.agent_id = ds.agent_id
+            and cm.dialog_key = ds.tenant_id::text || ':' || ds.dialog_id
+        )
+    `);
+    return result.rowCount ?? 0;
   }
 
   /**

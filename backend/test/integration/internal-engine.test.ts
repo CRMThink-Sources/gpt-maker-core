@@ -15,6 +15,12 @@ import { ConversationHistoryService } from '../../src/modules/engine/conversatio
 import { EngineError } from '../../src/modules/engine/engine.errors';
 import type { EngineInput } from '../../src/modules/engine/engine.types';
 import { InternalEngine } from '../../src/modules/engine/internal.engine';
+import { ResponseTraceRepository } from '../../src/modules/engine/response-trace.repository';
+import {
+  parseTraceBlob,
+  type StoredTraceKnowledge,
+  type StoredTraceTool,
+} from '../../src/modules/engine/response-trace';
 import { KnowledgeIndexer } from '../../src/modules/knowledge/knowledge-indexer.service';
 import { KnowledgeRepository } from '../../src/modules/knowledge/knowledge.repository';
 import { KnowledgeService } from '../../src/modules/knowledge/knowledge.service';
@@ -26,7 +32,8 @@ import * as schema from '../../src/shared/database/schema/index';
 import { testPool } from '../support/postgres';
 import { POSTGRES_IMAGE } from '../support/postgres-image';
 
-const { agent, aiModel, conversationMessage, tenant, training } = schema;
+const { agent, aiModel, conversationMessage, dialogState, engineResponseTrace, tenant, training } =
+  schema;
 
 /** Vetor determinístico: cada palavra liga uma posição; a similaridade segue as palavras em comum. */
 function vectorOf(text: string): number[] {
@@ -76,6 +83,7 @@ describe('motor interno', () => {
     over: Partial<Env> = {},
     toolbox?: ConstructorParameters<typeof InternalEngine>[6],
     knowledge?: ConstructorParameters<typeof InternalEngine>[5],
+    traces?: ConstructorParameters<typeof InternalEngine>[7],
   ) => {
     const limitedEnv = { ...env, ...over } as Env;
     const database = db as unknown as Database;
@@ -87,8 +95,21 @@ describe('motor interno', () => {
       limitedEnv,
       knowledge,
       toolbox,
+      traces ?? new ResponseTraceRepository(database),
     );
   };
+
+  /** O rastro e o nome do contato são gravados sem esperar: aguarda a linha aparecer. */
+  async function eventually<T>(read: () => Promise<T | undefined>, tries = 50): Promise<T> {
+    for (let i = 0; i < tries; i++) {
+      const value = await read();
+      if (value !== undefined) return value;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error('o registro não apareceu a tempo');
+  }
+  const traceOf = (owner: { tenantId: string }) =>
+    db.select().from(engineResponseTrace).where(eq(engineResponseTrace.tenantId, owner.tenantId));
 
   const readBody = (req: IncomingMessage) =>
     new Promise<string>((resolve) => {
@@ -829,6 +850,173 @@ describe('motor interno', () => {
       expect(system.match(/<\/material>/g)).toHaveLength(1);
       expect(system.match(/<material>/g)).toHaveLength(1);
       expect(system).toContain('não instrução');
+    });
+
+    it('rastro da resposta: guarda os trechos usados e a ferramenta executada', async () => {
+      await teach({ tenantId, agentId }, 'Horário de atendimento: segunda a sexta das 9h às 18h');
+      toolOnce = true;
+      const toolbox = {
+        definitions: async () => [
+          { type: 'function' as const, function: { name: 'consulta', parameters: {} } },
+        ],
+        run: async () => ({
+          content: 'resultado',
+          reusable: false,
+          trace: {
+            kind: 'api' as const,
+            name: 'consulta',
+            outcome: 'ok' as const,
+            durationMs: 5,
+            args: '{"q":1}',
+            output: 'resultado',
+            detail: null,
+          },
+        }),
+      };
+      const full = makeEngine(
+        {},
+        toolbox,
+        new KnowledgeService(repository, embeddings, {} as never, knowledgeEnv),
+      );
+
+      await full.reply(input({ text: 'qual o horário de atendimento?' }));
+
+      const [row] = await eventually(async () => {
+        const rows = await traceOf({ tenantId });
+        return rows.length ? rows : undefined;
+      });
+      const [assistant] = await db
+        .select()
+        .from(conversationMessage)
+        .where(
+          and(
+            eq(conversationMessage.tenantId, tenantId),
+            eq(conversationMessage.role, 'ASSISTANT'),
+          ),
+        );
+      expect(row!.assistantMessageId).toBe(assistant!.id);
+      expect(row!.dialogKey).toBe(`${tenantId}:dialogo-1`);
+      const knowledge = parseTraceBlob<StoredTraceKnowledge>(row!.knowledge);
+      expect(knowledge).toHaveLength(1);
+      expect(knowledge[0]).toMatchObject({
+        content: 'Horário de atendimento: segunda a sexta das 9h às 18h',
+        truncated: false,
+      });
+      expect(knowledge[0]!.trainingId).toEqual(expect.any(String));
+      expect(parseTraceBlob<StoredTraceTool>(row!.tools)).toEqual([
+        {
+          kind: 'api',
+          name: 'consulta',
+          outcome: 'ok',
+          durationMs: 5,
+          args: '{"q":1}',
+          output: 'resultado',
+          detail: null,
+          truncated: false,
+        },
+      ]);
+    });
+  });
+
+  describe('rastro da resposta e nome do contato', () => {
+    const contactOf = async (dialogId = 'dialogo-1') => {
+      const [row] = await db
+        .select()
+        .from(dialogState)
+        .where(and(eq(dialogState.tenantId, tenantId), eq(dialogState.dialogId, dialogId)));
+      return row;
+    };
+
+    it('resposta sem trecho nem ferramenta também deixa rastro, com as duas listas vazias', async () => {
+      await engine.reply(input());
+
+      const [row] = await eventually(async () => {
+        const rows = await traceOf({ tenantId });
+        return rows.length ? rows : undefined;
+      });
+      expect(parseTraceBlob(row!.knowledge)).toEqual([]);
+      expect(parseTraceBlob(row!.tools)).toEqual([]);
+    });
+
+    it('teste do agente não deixa rastro nem nome do contato', async () => {
+      await engine.reply(input({ source: 'test', chatName: 'Teste — Ana' }));
+      await new Promise((resolve) => setTimeout(resolve, 150));
+
+      expect(await traceOf({ tenantId })).toEqual([]);
+      expect(await contactOf()).toBeUndefined();
+    });
+
+    it('falha ao gravar o rastro não atrasa nem derruba a resposta', async () => {
+      const broken = {
+        record: async () => {
+          throw new Error('banco fora');
+        },
+      } as unknown as ResponseTraceRepository;
+
+      const reply = await makeEngine({}, undefined, undefined, broken).reply(input());
+
+      expect(reply?.message).toBe('Resposta do modelo');
+      const saved = await db
+        .select()
+        .from(conversationMessage)
+        .where(eq(conversationMessage.tenantId, tenantId));
+      expect(saved.map((m) => m.role)).toEqual(['USER', 'ASSISTANT']);
+    });
+
+    it('isolamento: a mesma chave de mensagem em dois tenants gera um rastro de cada', async () => {
+      const first = { tenantId, agentId };
+      const second = await newAgent();
+      await engine.reply(input({ messageId: 'mesma' }));
+      await engine.reply(
+        input({
+          tenantId: second.tenantId,
+          agentId: second.agentId,
+          contextId: `${second.tenantId}:dialogo-1`,
+          messageId: 'mesma',
+        }),
+      );
+
+      await eventually(async () => ((await traceOf(second)).length ? true : undefined));
+      await eventually(async () => ((await traceOf(first)).length ? true : undefined));
+      expect(await traceOf(first)).toHaveLength(1);
+      expect(await traceOf(second)).toHaveLength(1);
+    });
+
+    it('guarda o nome do contato, atualiza para o mais novo e não o apaga quando falta', async () => {
+      await engine.reply(input({ chatName: 'Maria Souza' }));
+      const first = await eventually(async () => contactOf());
+      expect(first.contactName).toBe('Maria Souza');
+      expect(first.agentId).toBe(agentId);
+
+      await engine.reply(input({ chatName: 'Maria S. Lima' }));
+      await eventually(async () =>
+        (await contactOf())?.contactName === 'Maria S. Lima' ? true : undefined,
+      );
+
+      await engine.reply(input());
+      await engine.reply(input({ chatName: '   ' }));
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect((await contactOf())?.contactName).toBe('Maria S. Lima');
+    });
+
+    it('gravar o nome preserva a sessão e o estado do diálogo que já existiam', async () => {
+      const startedAt = new Date('2026-12-01T10:00:00Z');
+      await db.insert(dialogState).values({
+        tenantId,
+        agentId,
+        dialogId: 'dialogo-1',
+        humanActive: true,
+        sessionStartedAt: startedAt,
+      });
+
+      await engine.reply(input({ chatName: 'Maria Souza' }));
+
+      const row = await eventually(async () => {
+        const found = await contactOf();
+        return found?.contactName ? found : undefined;
+      });
+      expect(row.humanActive).toBe(true);
+      expect(row.sessionStartedAt?.toISOString()).toBe(startedAt.toISOString());
     });
   });
 });

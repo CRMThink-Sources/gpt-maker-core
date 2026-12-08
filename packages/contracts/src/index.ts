@@ -1,6 +1,7 @@
 export * from './admin';
 export * from './admin-broadcasts';
 export * from './agent-channel';
+export * from './agent-chats';
 export * from './agent-conversations';
 export * from './agent-hallucination';
 export * from './agent-tests';

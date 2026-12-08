@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AgentFunctionsModule } from '../agent-functions';
 import { AgentsModule } from '../agents';
 import { BillingModule } from '../billing';
+import { ChatsModule } from '../chats';
 import { CrmToolsModule } from '../crm-tools';
 import { GptMakerModule } from '../gptmaker';
 import { ModelsModule } from '../models';
@@ -52,6 +53,7 @@ import { WorkspaceAdminService } from './workspace-admin.service';
     AgentFunctionsModule,
     AgentsModule,
     BillingModule,
+    ChatsModule,
     CrmToolsModule,
     GptMakerModule,
     ModelsModule,

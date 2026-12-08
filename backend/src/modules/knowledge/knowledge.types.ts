@@ -14,9 +14,20 @@ export interface KnowledgeUsage {
   costUsd: number;
 }
 
+/** De onde veio um trecho entregue ao modelo (spec agent-response-trace). */
+export interface KnowledgeSource {
+  trainingId: string;
+  /** Distância de cosseno até a pergunta: quanto menor, mais próximo. */
+  distance: number;
+  /** O mesmo texto que foi para o modelo. */
+  content: string;
+}
+
 export interface KnowledgeResult {
   /** Trechos relevantes, do mais próximo ao menos; vazio quando nada é relevante. */
   snippets: string[];
+  /** Origem de cada trecho, na mesma ordem de `snippets`; ausente quando não houve busca. */
+  sources?: KnowledgeSource[];
   /** Ausente quando a busca nem chegou a gerar o vetor (sem texto, sem chave, falha). */
   usage?: KnowledgeUsage;
 }

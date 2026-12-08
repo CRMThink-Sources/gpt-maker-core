@@ -1,0 +1,155 @@
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import type {
+  ChatDialogPage,
+  ChatDialogsQuery,
+  ChatMessagePage,
+  ChatMessagesQuery,
+  ResponseTraceView,
+} from '@gptmaker/contracts';
+import { ENV } from '../../config/config.module';
+import type { Env } from '../../config/env';
+import { DomainError } from '../../shared/http/api-exception.filter';
+import { isTestDialog } from '../agent-test';
+import {
+  ResponseTraceRepository,
+  parseTraceBlob,
+  type StoredTraceKnowledge,
+  type StoredTraceTool,
+} from '../engine';
+import { engineOf } from '../models';
+import { noTrace, traceView } from './chat-views';
+import { ChatsRepository } from './chats.repository';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const agentNotFound = () =>
+  new DomainError('AGENT_NOT_FOUND', 'Agente não encontrado.', HttpStatus.NOT_FOUND);
+const chatNotFound = () =>
+  new DomainError('CHAT_NOT_FOUND', 'Conversa não encontrada.', HttpStatus.NOT_FOUND);
+const messageNotFound = () =>
+  new DomainError('MESSAGE_NOT_FOUND', 'Mensagem não encontrada.', HttpStatus.NOT_FOUND);
+
+/**
+ * Conversas do agente de motor interno e o rastro de cada resposta (specs agent-chats e
+ * agent-response-trace). O mesmo serviço atende o portal (`AppAuth('manage')`) e o backoffice (que
+ * audita antes de chamar). Somente leitura. Tudo parte de `tenantId` e `agentId` já validados:
+ * nada que venha do cliente aponta para outro tenant (agente de outro tenant responde 404).
+ */
+@Injectable()
+export class ChatsService {
+  constructor(
+    private readonly repository: ChatsRepository,
+    private readonly traces: ResponseTraceRepository,
+    @Inject(ENV) private readonly env: Env,
+  ) {}
+
+  /**
+   * Confere o agente (404 se não for do tenant, não existir ou estiver removido) e diz se o motor
+   * dele guarda conversas aqui. O backoffice a usa antes de auditar.
+   */
+  async access(tenantId: string, agentId: string): Promise<{ supported: boolean }> {
+    if (!UUID.test(agentId)) throw agentNotFound();
+    const row = await this.repository.findAgent(tenantId, agentId);
+    if (!row) throw agentNotFound();
+    return {
+      supported: (row.provider ? engineOf({ provider: row.provider }) : 'gptmaker') === 'internal',
+    };
+  }
+
+  async listDialogs(
+    tenantId: string,
+    agentId: string,
+    query: ChatDialogsQuery,
+  ): Promise<ChatDialogPage> {
+    const retentionDays = this.env.ENGINE_HISTORY_RETENTION_DAYS;
+    const { supported } = await this.access(tenantId, agentId);
+    if (!supported) return { supported, retentionDays, items: [], nextCursor: null };
+
+    const page = await this.repository.listDialogs(tenantId, agentId, query.limit, query.cursor);
+    const names = await this.repository.contactNames(
+      tenantId,
+      page.items.map((dialog) => dialog.dialogId),
+    );
+    return {
+      supported,
+      retentionDays,
+      items: page.items.map((dialog) => ({
+        dialogId: dialog.dialogId,
+        contactName: names.get(dialog.dialogId) ?? null,
+        lastMessageAt: dialog.lastAt.toISOString(),
+        messageCount: dialog.messageCount,
+      })),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  async messages(
+    tenantId: string,
+    agentId: string,
+    dialogId: string,
+    query: ChatMessagesQuery,
+  ): Promise<ChatMessagePage> {
+    const { supported } = await this.access(tenantId, agentId);
+    if (!supported || isTestDialog(dialogId)) throw chatNotFound();
+
+    const page = await this.repository.messages(
+      tenantId,
+      agentId,
+      `${tenantId}:${dialogId}`,
+      query.limit,
+      query.cursor,
+    );
+    // Primeira página vazia: o diálogo não existe, é de outro tenant ou a retenção o levou.
+    if (page.items.length === 0 && !query.cursor) throw chatNotFound();
+
+    const assistantIds = page.items.filter((m) => m.role === 'ASSISTANT').map((m) => m.id);
+    const [withTrace, names] = await Promise.all([
+      this.traces.withTrace(tenantId, agentId, assistantIds),
+      this.repository.contactNames(tenantId, [dialogId]),
+    ]);
+    return {
+      dialogId,
+      contactName: names.get(dialogId) ?? null,
+      // A página vem da mais nova para a mais antiga; a tela lê em ordem cronológica.
+      items: [...page.items].reverse().map((message) => ({
+        id: message.id,
+        role: message.role === 'USER' ? 'CUSTOMER' : 'AGENT',
+        content: message.content,
+        createdAt: message.createdAt.toISOString(),
+        hasTrace: withTrace.has(message.id),
+      })),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  async trace(
+    tenantId: string,
+    agentId: string,
+    dialogId: string,
+    messageId: string,
+  ): Promise<ResponseTraceView> {
+    const { supported } = await this.access(tenantId, agentId);
+    if (!supported || isTestDialog(dialogId)) throw chatNotFound();
+    if (!UUID.test(messageId)) throw messageNotFound();
+    const belongs = await this.repository.hasAssistantMessage(
+      tenantId,
+      agentId,
+      `${tenantId}:${dialogId}`,
+      messageId,
+    );
+    if (!belongs) throw messageNotFound();
+
+    const stored = await this.traces.findByAssistantMessage(tenantId, agentId, messageId);
+    if (!stored) return noTrace(messageId);
+
+    const knowledge = parseTraceBlob<StoredTraceKnowledge>(stored.knowledge);
+    const trainings = await this.repository.trainings(tenantId, agentId, [
+      ...new Set(knowledge.map((item) => item.trainingId)),
+    ]);
+    return traceView(
+      messageId,
+      { knowledge, tools: parseTraceBlob<StoredTraceTool>(stored.tools) },
+      trainings,
+    );
+  }
+}

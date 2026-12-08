@@ -1,0 +1,77 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { and, eq, inArray } from 'drizzle-orm';
+import { DB, type Database } from '../../shared/database/database.module';
+import { engineResponseTrace } from '../../shared/database/schema/index';
+
+export interface ResponseTraceEntry {
+  tenantId: string;
+  agentId: string;
+  dialogKey: string;
+  assistantMessageId: string;
+  /** A mesma chave do evento de uso (`engine_usage`). */
+  messageId: string;
+  /** JSON já truncado (ver `response-trace.ts`); a coluna o cifra. */
+  knowledge: string;
+  tools: string;
+}
+
+export interface StoredResponseTrace {
+  assistantMessageId: string;
+  knowledge: string;
+  tools: string;
+}
+
+/**
+ * Acesso à tabela `engine_response_trace` (spec agent-response-trace). Toda leitura carrega o
+ * `tenantId` e o `agentId`; o conteúdo volta em claro (a coluna decifra) e nunca vai a log.
+ */
+@Injectable()
+export class ResponseTraceRepository {
+  constructor(@Inject(DB) private readonly db: Database) {}
+
+  async record(entry: ResponseTraceEntry): Promise<void> {
+    await this.db.insert(engineResponseTrace).values(entry);
+  }
+
+  async findByAssistantMessage(
+    tenantId: string,
+    agentId: string,
+    assistantMessageId: string,
+  ): Promise<StoredResponseTrace | null> {
+    const [row] = await this.db
+      .select({
+        assistantMessageId: engineResponseTrace.assistantMessageId,
+        knowledge: engineResponseTrace.knowledge,
+        tools: engineResponseTrace.tools,
+      })
+      .from(engineResponseTrace)
+      .where(
+        and(
+          eq(engineResponseTrace.tenantId, tenantId),
+          eq(engineResponseTrace.agentId, agentId),
+          eq(engineResponseTrace.assistantMessageId, assistantMessageId),
+        ),
+      );
+    return row ?? null;
+  }
+
+  /** Quais destas mensagens do assistente têm rastro gravado (sem decifrar nada). */
+  async withTrace(
+    tenantId: string,
+    agentId: string,
+    assistantMessageIds: string[],
+  ): Promise<Set<string>> {
+    if (assistantMessageIds.length === 0) return new Set();
+    const rows = await this.db
+      .select({ id: engineResponseTrace.assistantMessageId })
+      .from(engineResponseTrace)
+      .where(
+        and(
+          eq(engineResponseTrace.tenantId, tenantId),
+          eq(engineResponseTrace.agentId, agentId),
+          inArray(engineResponseTrace.assistantMessageId, assistantMessageIds),
+        ),
+      );
+    return new Set(rows.map((row) => row.id));
+  }
+}

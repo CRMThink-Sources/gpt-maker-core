@@ -10,7 +10,12 @@ import {
   type ChatMessage,
   type ChatCompletion,
 } from '../models';
-import { KNOWLEDGE_PROVIDER, noKnowledge, type KnowledgeProvider } from '../knowledge';
+import {
+  KNOWLEDGE_PROVIDER,
+  noKnowledge,
+  type KnowledgeProvider,
+  type KnowledgeSource,
+} from '../knowledge';
 import {
   approxTokens,
   ConversationHistoryService,
@@ -19,8 +24,10 @@ import {
 import { EngineLimits } from './engine-limits';
 import { EngineError } from './engine.errors';
 import type { ConversationEngine, EngineInput, EngineReply } from './engine.types';
-import { ENGINE_TOOLBOX, noTools, type EngineToolbox } from './internal-extensions';
+import { ENGINE_TOOLBOX, noTools, type EngineToolbox, type ToolTrace } from './internal-extensions';
 import { applyReplySettings, buildSystemPrompt, type PromptAgent } from './internal-prompt';
+import { ResponseTraceRepository } from './response-trace.repository';
+import { buildTraceBlobs } from './response-trace';
 
 /** Contexto assumido quando o catálogo não informa o tamanho (comum a modelos baratos). */
 const DEFAULT_CONTEXT_TOKENS = 32_000;
@@ -45,6 +52,7 @@ export class InternalEngine implements ConversationEngine {
     @Inject(KNOWLEDGE_PROVIDER)
     private readonly knowledge: KnowledgeProvider = noKnowledge,
     @Optional() @Inject(ENGINE_TOOLBOX) private readonly toolbox: EngineToolbox = noTools,
+    @Optional() private readonly traces?: ResponseTraceRepository,
   ) {}
 
   async reply(input: EngineInput, now = new Date()): Promise<EngineReply | null> {
@@ -149,7 +157,7 @@ export class InternalEngine implements ConversationEngine {
       throw new OpenRouterChatError('INVALID_RESPONSE', 'o modelo respondeu vazio');
     }
 
-    await this.history.append(input.tenantId, input.agentId, input.contextId, [
+    const saved = await this.history.append(input.tenantId, input.agentId, input.contextId, [
       { role: 'USER', content: userText, inputTokens: approxTokens(userText) },
       // Só o que terminou bem, truncado e sem argumentos (design D4): o modelo vê o resultado nas
       // próximas mensagens da sessão e não repete a consulta.
@@ -163,6 +171,14 @@ export class InternalEngine implements ConversationEngine {
         outputTokens: completion.usage.completionTokens,
       },
     ]);
+    // Só conversa real: o teste do agente não deixa rastro nem nome (spec agent-response-trace).
+    if (input.source === 'channel') {
+      const assistant = saved.find((m) => m.role === 'ASSISTANT');
+      if (assistant) {
+        this.rememberTrace(input, assistant.id, found.sources ?? [], completion.toolTraces);
+      }
+      this.rememberContact(input);
+    }
     return {
       message,
       usage: {
@@ -176,6 +192,57 @@ export class InternalEngine implements ConversationEngine {
   }
 
   /**
+   * Rastro da resposta para a janela de conversas (spec agent-response-trace, design D2): sem
+   * esperar e sem derrubar a resposta, como o registro de ferramenta. Falha vira só log técnico,
+   * sem o conteúdo, e não se repete em laço.
+   */
+  private rememberTrace(
+    input: EngineInput,
+    assistantMessageId: string,
+    sources: readonly KnowledgeSource[],
+    tools: readonly ToolTrace[],
+  ): void {
+    const traces = this.traces;
+    if (!traces) return;
+    Promise.resolve()
+      .then(() =>
+        traces.record({
+          tenantId: input.tenantId,
+          agentId: input.agentId,
+          dialogKey: input.contextId,
+          assistantMessageId,
+          messageId: input.messageId,
+          ...buildTraceBlobs(sources, tools),
+        }),
+      )
+      .catch((error: unknown) => {
+        this.logger.warn({ agentId: input.agentId, err: error }, 'rastro da resposta não gravado');
+      });
+  }
+
+  /**
+   * Nome do contato do diálogo (spec agent-chats, design D9): o mais recente vence e um nome
+   * ausente nunca apaga o já conhecido. Mesmo padrão do rastro: sem esperar, falha só em log.
+   */
+  private rememberContact(input: EngineInput): void {
+    const name = input.chatName?.trim().slice(0, 200);
+    const prefix = `${input.tenantId}:`;
+    if (!name || !input.contextId.startsWith(prefix)) return;
+    Promise.resolve()
+      .then(() =>
+        this.history.saveContactName(
+          input.tenantId,
+          input.agentId,
+          input.contextId.slice(prefix.length),
+          name,
+        ),
+      )
+      .catch((error: unknown) => {
+        this.logger.warn({ agentId: input.agentId, err: error }, 'nome do contato não gravado');
+      });
+  }
+
+  /**
    * Chama o chat e, se o modelo pedir ferramentas, executa e devolve o resultado, até o máximo de
    * ciclos. Imagem recusada pelo modelo (sem suporte a visão) refaz a chamada só com o texto.
    */
@@ -185,8 +252,14 @@ export class InternalEngine implements ConversationEngine {
     user: { text: string; imageUrl?: string },
     tools: Parameters<OpenRouterChatClient['complete']>[0]['tools'],
     input: EngineInput,
-  ): Promise<ChatCompletion & { toolResults: { name: string; content: string }[] }> {
+  ): Promise<
+    ChatCompletion & {
+      toolResults: { name: string; content: string }[];
+      toolTraces: ToolTrace[];
+    }
+  > {
     const toolResults: { name: string; content: string }[] = [];
+    const toolTraces: ToolTrace[] = [];
     let withImage = user.imageUrl !== undefined;
     const userMessage = (): ChatMessage =>
       withImage
@@ -271,13 +344,14 @@ export class InternalEngine implements ConversationEngine {
           round--;
           continue;
         }
-        return { ...result, usage: total, toolResults };
+        return { ...result, usage: total, toolResults, toolTraces };
       }
 
       messages.push({ role: 'assistant', content: result.content, tool_calls: result.toolCalls });
       for (const call of result.toolCalls) {
         const ran = await this.toolbox.run(call, input);
         if (ran.reusable) toolResults.push({ name: call.function.name, content: ran.content });
+        if (ran.trace) toolTraces.push(ran.trace);
         messages.push({ role: 'tool', tool_call_id: call.id, content: ran.content });
       }
     }

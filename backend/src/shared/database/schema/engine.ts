@@ -119,3 +119,35 @@ export const engineToolCall = pgTable(
     index('engine_tool_call_created_idx').on(t.createdAt),
   ],
 );
+
+/**
+ * Rastro de cada resposta que o motor interno entrega numa conversa real (spec
+ * agent-response-trace, design D1): os trechos de conhecimento enviados ao modelo e as ferramentas
+ * executadas, com argumentos e retorno. `knowledge` e `tools` são JSON cifrado e truncado (D3). A
+ * FK em cascata com a mensagem do assistente faz a retenção do histórico levar o rastro junto.
+ * `message_id` é a mesma chave do evento de uso (`engine_usage`).
+ */
+export const engineResponseTrace = pgTable(
+  'engine_response_trace',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenant.id),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agent.id),
+    dialogKey: text('dialog_key').notNull(),
+    assistantMessageId: uuid('assistant_message_id')
+      .notNull()
+      .references(() => conversationMessage.id, { onDelete: 'cascade' }),
+    messageId: text('message_id').notNull(),
+    knowledge: encryptedText('knowledge').notNull(),
+    tools: encryptedText('tools').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('engine_response_trace_message_uq').on(t.assistantMessageId),
+    index('engine_response_trace_dialog_idx').on(t.tenantId, t.agentId, t.dialogKey),
+  ],
+);

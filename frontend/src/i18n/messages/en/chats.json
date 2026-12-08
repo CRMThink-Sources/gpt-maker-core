@@ -1,0 +1,64 @@
+{
+  "page": {
+    "title": "Chats",
+    "description": "Real conversations the agent had with your customers. Open a reply to see what it looked up and ran.",
+    "retention": "Conversations are kept for {days} days; older ones are deleted.",
+    "unsupported": "This agent's conversations live in GPTMaker. Open GPTMaker's Chats menu to see them; this screen only shows agents on the internal engine.",
+    "loadFailed": "Could not load the conversations.",
+    "emptyTitle": "No conversations yet",
+    "emptyDescription": "Conversations show up here after customers talk to the agent.",
+    "messageCount": "{count, plural, one {# message} other {# messages}}",
+    "loadMore": "Load more",
+    "loading": "Loading…"
+  },
+  "chat": {
+    "back": "Chats",
+    "notFound": "Conversation not found. It may have been deleted by retention.",
+    "customer": "Customer",
+    "agent": "Agent",
+    "viewTrace": "See what the agent used",
+    "loadOlder": "Load earlier messages"
+  },
+  "trace": {
+    "title": "What the agent used in this reply",
+    "loading": "Loading…",
+    "loadFailed": "Could not load the details of this reply.",
+    "notRecorded": "The details of this reply were not recorded: it predates this feature or was already deleted by retention.",
+    "nothingUsed": "This reply used no trainings and ran no actions.",
+    "knowledgeTitle": "Trainings used",
+    "knowledgeEmpty": "No training was used.",
+    "proximity": "Proximity {value}",
+    "removedTraining": "Removed training",
+    "unknownTraining": "Unnamed training",
+    "toolsTitle": "Actions run",
+    "toolsEmpty": "No action was run.",
+    "unknownTool": "Nonexistent tool",
+    "duration": "{ms} ms",
+    "arguments": "Arguments",
+    "returned": "Result",
+    "details": "API response",
+    "truncated": "Content cut off: only the beginning was kept.",
+    "kinds": {
+      "bitrix": "Bitrix24",
+      "api": "Customer API",
+      "crm": "CRM",
+      "unknown": "Unknown"
+    },
+    "outcomes": {
+      "ok": "Success",
+      "invalid": "Invalid argument",
+      "not_found": "Not found",
+      "not_identified": "Customer not identified",
+      "simulated": "Simulated",
+      "unavailable": "Unavailable",
+      "rate_limited": "Usage limit",
+      "timeout": "Timed out",
+      "failed": "Failed"
+    }
+  },
+  "errors": {
+    "AGENT_NOT_FOUND": "Agent not found.",
+    "CHAT_NOT_FOUND": "Conversation not found.",
+    "MESSAGE_NOT_FOUND": "Reply not found."
+  }
+}

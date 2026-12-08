@@ -9,6 +9,7 @@ import { ConversationRetentionJob } from './conversation-retention.job';
 import { EngineLimits } from './engine-limits';
 import { GptMakerEngine } from './gptmaker.engine';
 import { InternalEngine } from './internal.engine';
+import { ResponseTraceRepository } from './response-trace.repository';
 
 /** Motores de conversa do agente: GPTMaker e interno (spec internal-engine). */
 @Module({
@@ -20,8 +21,9 @@ import { InternalEngine } from './internal.engine';
     ConversationHistoryRepository,
     ConversationHistoryService,
     ConversationRetentionJob,
+    ResponseTraceRepository,
     EngineLimits,
   ],
-  exports: [ConversationEngines],
+  exports: [ConversationEngines, ResponseTraceRepository],
 })
 export class EngineModule {}

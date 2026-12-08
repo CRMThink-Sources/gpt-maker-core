@@ -49,7 +49,15 @@ export class KnowledgeService implements KnowledgeProvider {
         limit: this.env.KNOWLEDGE_TOP_K,
         maxDistance: this.env.KNOWLEDGE_MAX_DISTANCE,
       });
-      return { snippets: found.map((chunk) => chunk.content), usage };
+      return {
+        snippets: found.map((chunk) => chunk.content),
+        sources: found.map(({ trainingId, distance, content }) => ({
+          trainingId,
+          distance,
+          content,
+        })),
+        usage,
+      };
     } catch (error) {
       knowledgeSearchFailuresTotal.inc();
       // Só a categoria: a pergunta do cliente nunca vai para o log.

@@ -568,6 +568,27 @@ O resultado das ferramentas que terminaram bem fica em `conversation_message` (p
 2000 caracteres, sem argumentos) e volta ao modelo num bloco do prompt de sistema, para ele não repetir a consulta.
 Para ver a marca de um diálogo: `select session_started_at from dialog_state where dialog_id = 'chat12600';`.
 
+### Conversas e rastro da resposta
+
+Cada resposta do motor interno numa **conversa real** (o chat de teste não grava) deixa uma linha em
+`engine_response_trace` (spec `agent-response-trace`): os trechos da base de conhecimento enviados ao modelo
+(treinamento, distância e texto) e as ferramentas executadas (origem, nome, argumentos, retorno, resultado e duração).
+`knowledge` e `tools` são JSON cifrado (`FieldCipher`) e truncado (2000 caracteres por argumento, retorno e detalhe;
+1000 por trecho); `truncated` marca o corte. Uma resposta sem trecho nem ferramenta também grava o rastro, com as duas
+listas vazias: **ausência de linha** significa resposta anterior ao recurso (não há histórico retroativo) ou já apagada.
+
+- **Retenção**: a linha tem FK em cascata com a mensagem do assistente, então sai junto com ela pelo job
+  `conversation-retention` (`ENGINE_HISTORY_RETENTION_DAYS`, 90). Não há job nem variável próprios.
+- **Nome do contato**: `dialog_state.contact_name` (cifrado) guarda o `chatName` do Bitrix da última resposta do canal e
+  alimenta a lista de conversas. A mesma rotina o anula quando o diálogo fica sem nenhuma mensagem; o resto do
+  `dialog_state` não é tocado. Diálogo antigo fica sem nome até o contato escrever de novo.
+- **Gravar é de melhor esforço**: não espera nem derruba a resposta. Se o banco falhar, o aviso é
+  `rastro da resposta não gravado` ou `nome do contato não gravado` no log (sem conteúdo) e a conversa segue.
+- **Limite aceito**: o retorno de uma API do cliente fica no rastro. O sistema nunca grava o token da intenção, os
+  cabeçalhos nem a URL, mas se a própria API ecoar um segredo no corpo, ele aparece (cifrado, truncado) no rastro.
+- Para conferir uma resposta sem tela: `select assistant_message_id, message_id, created_at from engine_response_trace
+where dialog_key = '<tenantId>:chat12600' order by created_at desc;` (o conteúdo é cifrado; a leitura é pela tela).
+
 ### Custo e margem
 
 - `engine_usage` guarda tokens e custo estimado (preço gravado do modelo × tokens) por resposta; o débito do cliente

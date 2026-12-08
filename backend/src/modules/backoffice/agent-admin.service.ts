@@ -9,6 +9,11 @@ import {
   type AdminAgentUsage,
   type AdminAgentUsageQuery,
   type AdminAgentView,
+  type ChatDialogPage,
+  type ChatDialogsQuery,
+  type ChatMessagePage,
+  type ChatMessagesQuery,
+  type ResponseTraceView,
 } from '@gptmaker/contracts';
 import { and, asc, eq, gte, isNull, lt, ne, sql } from 'drizzle-orm';
 import { ENV } from '../../config/config.module';
@@ -26,6 +31,7 @@ import {
   training,
 } from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
+import { ChatsService } from '../chats';
 import { ToolCallRepository } from '../engine-tools';
 import { engineOf, PricingSettingsService } from '../models';
 import { buildAgentUsage } from './agent-usage';
@@ -69,6 +75,7 @@ export class AgentAdminService {
     private readonly audit: AuditService,
     private readonly pricing: PricingSettingsService,
     private readonly toolCallRepository: ToolCallRepository,
+    private readonly chats: ChatsService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -81,6 +88,71 @@ export class AgentAdminService {
       .where(and(eq(agent.id, agentId), eq(agent.tenantId, tenantId), ne(agent.status, 'DELETED')));
     if (!row) throw notFound();
     return row;
+  }
+
+  /**
+   * Leitura de conversas: confere o agente (404) e grava `agent.chats.view` ANTES de ler o
+   * conteúdo; sem a auditoria nada é entregue (503). Só ids na auditoria, nunca nome nem texto.
+   */
+  private async auditChats(
+    tenantId: string,
+    agentId: string,
+    operatorId: string,
+    after: Record<string, string> | null,
+  ): Promise<void> {
+    await this.chats.access(tenantId, agentId);
+    try {
+      await this.audit.record({
+        actorId: operatorId,
+        action: 'agent.chats.view',
+        entityType: 'agent',
+        entityId: agentId,
+        tenantId,
+        after,
+      });
+    } catch (error) {
+      this.logger.error(
+        { err: error, agentId, operatorId },
+        'auditoria agent.chats.view não gravada',
+      );
+      throw new DomainError(
+        'AUDIT_UNAVAILABLE',
+        'Não foi possível registrar o acesso na auditoria; a conversa não foi exibida. Tente novamente.',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+  }
+
+  async chatDialogs(
+    tenantId: string,
+    agentId: string,
+    operatorId: string,
+    query: ChatDialogsQuery,
+  ): Promise<ChatDialogPage> {
+    await this.auditChats(tenantId, agentId, operatorId, null);
+    return this.chats.listDialogs(tenantId, agentId, query);
+  }
+
+  async chatMessages(
+    tenantId: string,
+    agentId: string,
+    operatorId: string,
+    dialogId: string,
+    query: ChatMessagesQuery,
+  ): Promise<ChatMessagePage> {
+    await this.auditChats(tenantId, agentId, operatorId, { dialogId });
+    return this.chats.messages(tenantId, agentId, dialogId, query);
+  }
+
+  async chatTrace(
+    tenantId: string,
+    agentId: string,
+    operatorId: string,
+    dialogId: string,
+    messageId: string,
+  ): Promise<ResponseTraceView> {
+    await this.auditChats(tenantId, agentId, operatorId, { dialogId, messageId });
+    return this.chats.trace(tenantId, agentId, dialogId, messageId);
   }
 
   async view(tenantId: string, agentId: string, operatorId: string): Promise<AdminAgentView> {
