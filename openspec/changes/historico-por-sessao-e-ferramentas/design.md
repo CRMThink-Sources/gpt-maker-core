@@ -49,4 +49,4 @@ O `InternalEngine` monta o prompt com o histórico de `conversation_message`, in
 
 ## Open Questions
 
-- O `JOINCHAT` traz algum instante do evento no payload que permita ordenar entregas fora de ordem melhor que a janela de 60 s? Conferir num evento real do staging antes de implementar a D2.
+- Resolvida: o payload do `ONIMBOTV2JOINCHAT` (documentação do Bitrix `imbot.v2`) traz só `bot`, `dialogId`, `chat`, `user` e `language`, sem horário do evento; o log do staging também não grava o payload. A ordenação por instante do evento não é possível, então a janela de 60 s da D2 fica como única proteção contra reentrega.
