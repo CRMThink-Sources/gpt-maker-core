@@ -556,6 +556,18 @@ atendente (se a transferência do agente está ligada) ou o agente cala no perí
 agente usa a ação escolhida na tela (pausa de 30 s a 1 h, parar no dia, transferir). Chaves no Redis:
 `engine:count:*`, `engine:block:<agente>`, `engine:notice:*` (expiram sozinhas).
 
+### Sessão do diálogo e histórico
+
+O Bitrix reaproveita o mesmo `dialogId` quando a conversa é fechada e reaberta. No evento `ONIMBOTV2JOINCHAT` o
+canal grava `dialog_state.session_started_at` (só avança se a marca for nula ou tiver mais de 60 s; repetição
+imediata do evento não muda nada). O motor interno envia ao modelo só as mensagens e os resultados de ferramenta
+**posteriores** a essa marca; nada é apagado, a retenção de 90 dias vale para tudo. Diálogo sem marca (anterior ao
+recurso) e a conversa de teste do agente usam o histórico inteiro.
+
+O resultado das ferramentas que terminaram bem fica em `conversation_message` (papel `TOOL`, cifrado, truncado em
+2000 caracteres, sem argumentos) e volta ao modelo num bloco do prompt de sistema, para ele não repetir a consulta.
+Para ver a marca de um diálogo: `select session_started_at from dialog_state where dialog_id = 'chat12600';`.
+
 ### Custo e margem
 
 - `engine_usage` guarda tokens e custo estimado (preço gravado do modelo × tokens) por resposta; o débito do cliente

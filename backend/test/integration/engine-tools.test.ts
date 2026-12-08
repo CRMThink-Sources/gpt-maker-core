@@ -278,10 +278,9 @@ describe('ferramentas de intenção do motor interno', () => {
 
   describe('run', () => {
     it('executa as ações com os campos e devolve o resumo ao modelo', async () => {
-      const reply = await toolbox.run(
-        call(intentionToolName(intentionA), { nome: 'Maria', pedido: 3 }),
-        input(),
-      );
+      const reply = await toolbox
+        .run(call(intentionToolName(intentionA), { nome: 'Maria', pedido: 3 }), input())
+        .then((r) => r.content);
 
       expect(reply).toBe('Feito: lead criado.');
       expect(calls).toHaveLength(1);
@@ -297,13 +296,15 @@ describe('ferramentas de intenção do motor interno', () => {
 
     it('a mesma chamada no mesmo diálogo não executa de novo', async () => {
       const args = { nome: 'Maria' };
-      await toolbox.run(call(intentionToolName(intentionA), args), input());
-      await toolbox.run(call(intentionToolName(intentionA), args), input());
+      await toolbox.run(call(intentionToolName(intentionA), args), input()).then((r) => r.content);
+      await toolbox.run(call(intentionToolName(intentionA), args), input()).then((r) => r.content);
       expect(calls).toHaveLength(1);
     });
 
     it('ferramenta que não existe: nada é executado', async () => {
-      expect(await toolbox.run(call('apagar_tudo', {}), input())).toContain('não existe');
+      expect(await toolbox.run(call('apagar_tudo', {}), input()).then((r) => r.content)).toContain(
+        'não existe',
+      );
       expect(calls).toEqual([]);
     });
 
@@ -312,7 +313,9 @@ describe('ferramentas de intenção do motor interno', () => {
       const foreign = await newIntention(tenantB, agentB);
       for (const intention of [other, foreign]) {
         expect(
-          await toolbox.run(call(intentionToolName(intention), { nome: 'X' }), input()),
+          await toolbox
+            .run(call(intentionToolName(intention), { nome: 'X' }), input())
+            .then((r) => r.content),
         ).toContain('não existe');
       }
       expect(calls).toEqual([]);
@@ -325,11 +328,17 @@ describe('ferramentas de intenção do motor interno', () => {
 
     it('argumentos inválidos voltam ao modelo e nada é executado', async () => {
       const name = intentionToolName(intentionA);
-      expect(await toolbox.run(call(name, { pedido: 3 }), input())).toContain('nome (obrigatório)');
-      expect(await toolbox.run(call(name, { nome: 'A', pedido: 'três' }), input())).toContain(
-        'pedido (deve ser número)',
+      expect(
+        await toolbox.run(call(name, { pedido: 3 }), input()).then((r) => r.content),
+      ).toContain('nome (obrigatório)');
+      expect(
+        await toolbox
+          .run(call(name, { nome: 'A', pedido: 'três' }), input())
+          .then((r) => r.content),
+      ).toContain('pedido (deve ser número)');
+      expect(await toolbox.run(call(name, 'não é json'), input()).then((r) => r.content)).toContain(
+        'JSON',
       );
-      expect(await toolbox.run(call(name, 'não é json'), input())).toContain('JSON');
       expect(calls).toEqual([]);
     });
 
@@ -339,22 +348,28 @@ describe('ferramentas de intenção do motor interno', () => {
         .update(agentIntention)
         .set({ active: false })
         .where(eq(agentIntention.id, intentionA.id));
-      expect(await toolbox.run(call(name, { nome: 'Maria' }), input())).toContain('não existe');
+      expect(
+        await toolbox.run(call(name, { nome: 'Maria' }), input()).then((r) => r.content),
+      ).toContain('não existe');
       expect(calls).toEqual([]);
     });
 
     it('conversa de teste: simulada, nada executado no portal', async () => {
-      const reply = await toolbox.run(
-        call(intentionToolName(intentionA), { nome: 'Maria' }),
-        input({ contextId: `${tenantA}:t-0a1b2c3d4e`, source: 'test' }),
-      );
+      const reply = await toolbox
+        .run(
+          call(intentionToolName(intentionA), { nome: 'Maria' }),
+          input({ contextId: `${tenantA}:t-0a1b2c3d4e`, source: 'test' }),
+        )
+        .then((r) => r.content);
       expect(reply).toContain('Conversa de teste');
       expect(calls).toEqual([]);
     });
 
     it('portal inativo: a ação não roda e o modelo recebe a orientação', async () => {
       await db.update(tenant).set({ status: 'SUSPENDED' }).where(eq(tenant.id, tenantA));
-      const reply = await toolbox.run(call(intentionToolName(intentionA), { nome: 'M' }), input());
+      const reply = await toolbox
+        .run(call(intentionToolName(intentionA), { nome: 'M' }), input())
+        .then((r) => r.content);
       expect(reply).toContain('equipe vai dar continuidade');
       expect(calls).toEqual([]);
     });
@@ -376,10 +391,9 @@ describe('ferramentas de intenção do motor interno', () => {
         const intention = await newApiIntention();
         apiReply.body = '{\n  "pedido": "123",\n  "situacao": "enviado"\n}';
 
-        const reply = await toolbox.run(
-          call(intentionToolName(intention), { nome: 'Maria' }),
-          input(),
-        );
+        const reply = await toolbox
+          .run(call(intentionToolName(intention), { nome: 'Maria' }), input())
+          .then((r) => r.content);
 
         expect(reply).toBe('{"pedido":"123","situacao":"enviado"}');
         expect(apiCalls).toHaveLength(1);
@@ -392,10 +406,9 @@ describe('ferramentas de intenção do motor interno', () => {
           responseMode: 'INSTRUCTIONS',
           instructions: 'Avise o cliente que o pedido foi recebido.',
         });
-        const reply = await toolbox.run(
-          call(intentionToolName(intention), { nome: 'Maria' }),
-          input(),
-        );
+        const reply = await toolbox
+          .run(call(intentionToolName(intention), { nome: 'Maria' }), input())
+          .then((r) => r.content);
         expect(reply).toBe('Avise o cliente que o pedido foi recebido.');
         expect(reply).not.toContain('enviado');
         expect(apiCalls).toHaveLength(1);
@@ -403,10 +416,12 @@ describe('ferramentas de intenção do motor interno', () => {
 
       it('conversa de teste: a API do cliente não é chamada', async () => {
         const intention = await newApiIntention();
-        const reply = await toolbox.run(
-          call(intentionToolName(intention), { nome: 'Maria' }),
-          input({ contextId: `${tenantA}:t-0a1b2c3d4e`, source: 'test' }),
-        );
+        const reply = await toolbox
+          .run(
+            call(intentionToolName(intention), { nome: 'Maria' }),
+            input({ contextId: `${tenantA}:t-0a1b2c3d4e`, source: 'test' }),
+          )
+          .then((r) => r.content);
         expect(reply).toContain('Conversa de teste');
         expect(apiCalls).toEqual([]);
       });
@@ -414,7 +429,9 @@ describe('ferramentas de intenção do motor interno', () => {
       it('portal inativo: a API do cliente não é chamada', async () => {
         const intention = await newApiIntention();
         await db.update(tenant).set({ status: 'SUSPENDED' }).where(eq(tenant.id, tenantA));
-        const reply = await toolbox.run(call(intentionToolName(intention), { nome: 'M' }), input());
+        const reply = await toolbox
+          .run(call(intentionToolName(intention), { nome: 'M' }), input())
+          .then((r) => r.content);
         expect(reply).toContain('equipe vai dar continuidade');
         expect(apiCalls).toEqual([]);
       });
@@ -425,7 +442,9 @@ describe('ferramentas de intenção do motor interno', () => {
       ])('%s: o modelo recebe só o texto amigável', async (_nome, response, url) => {
         if (response) apiReply = response;
         const intention = await newApiIntention(url ? { url } : {});
-        const reply = await toolbox.run(call(intentionToolName(intention), { nome: 'M' }), input());
+        const reply = await toolbox
+          .run(call(intentionToolName(intention), { nome: 'M' }), input())
+          .then((r) => r.content);
         expect(reply).toContain('A ação não está disponível agora');
         expect(reply).not.toMatch(/segredo|500|127\.0\.0\.2|interno/);
       });
@@ -433,7 +452,9 @@ describe('ferramentas de intenção do motor interno', () => {
       it('resposta enorme chega truncada ao modelo', async () => {
         const intention = await newApiIntention();
         apiReply.body = 'x'.repeat(200_000);
-        const reply = await toolbox.run(call(intentionToolName(intention), { nome: 'M' }), input());
+        const reply = await toolbox
+          .run(call(intentionToolName(intention), { nome: 'M' }), input())
+          .then((r) => r.content);
         expect(reply.length).toBeLessThan(70_000);
         expect(reply).toContain('resposta cortada');
       });
@@ -461,10 +482,9 @@ describe('ferramentas de intenção do motor interno', () => {
 
         let reply = '';
         const logs = await capturingLogs(async () => {
-          reply = await toolbox.run(
-            call(intentionToolName(intention), { nome: 'CLIENTE-PRIVADO-7b2c' }),
-            input(),
-          );
+          reply = await toolbox
+            .run(call(intentionToolName(intention), { nome: 'CLIENTE-PRIVADO-7b2c' }), input())
+            .then((r) => r.content);
         });
 
         const metrics = await metricsRegistry.metrics();
@@ -493,7 +513,9 @@ describe('ferramentas de intenção do motor interno', () => {
         new ToolCallRepository(db),
       );
 
-      const reply = await broken.run(call(intentionToolName(intentionA), { nome: 'M' }), input());
+      const reply = await broken
+        .run(call(intentionToolName(intentionA), { nome: 'M' }), input())
+        .then((r) => r.content);
 
       expect(reply).toContain('Peça desculpas ao cliente');
       expect(reply).not.toMatch(/ECONNREFUSED|10\.0\.0\.1|segredo/);
@@ -574,9 +596,9 @@ describe('ferramentas de intenção do motor interno', () => {
       async (status) => {
         await enableCrm(tenantA, agentA, status as 'CONNECTED');
         expect(await names()).toEqual([intentionToolName(intentionA)]);
-        expect(await crmToolbox.run(call('consultar_cliente', {}), input())).toContain(
-          'não existe',
-        );
+        expect(
+          await crmToolbox.run(call('consultar_cliente', {}), input()).then((r) => r.content),
+        ).toContain('não existe');
         expect(portal.calls).toEqual([]);
       },
     );
@@ -588,7 +610,9 @@ describe('ferramentas de intenção do motor interno', () => {
       expect(await names({ tenantId: tenantB, agentId: agentA })).toEqual([]);
       await db.update(agent).set({ status: 'INACTIVE' }).where(eq(agent.id, agentA));
       expect(await names()).toEqual([intentionToolName(intentionA)]);
-      expect(await crmToolbox.run(call('consultar_cliente', {}), input())).toContain('não existe');
+      expect(
+        await crmToolbox.run(call('consultar_cliente', {}), input()).then((r) => r.content),
+      ).toContain('não existe');
       expect(portal.calls).toEqual([]);
     });
 
@@ -610,12 +634,16 @@ describe('ferramentas de intenção do motor interno', () => {
 
       await access.update(tenantA, agentA, { enabled: false });
       expect(await names()).toEqual([intentionToolName(intentionA)]);
-      expect(await crmToolbox.run(call('consultar_cliente', {}), input())).toContain('não existe');
+      expect(
+        await crmToolbox.run(call('consultar_cliente', {}), input()).then((r) => r.content),
+      ).toContain('não existe');
     });
 
     it('consultar_cliente: devolve o cliente do diálogo, com a referência', async () => {
       await enableCrm(tenantA, agentA);
-      const reply = JSON.parse(await crmToolbox.run(call('consultar_cliente', {}), input()));
+      const reply = JSON.parse(
+        await crmToolbox.run(call('consultar_cliente', {}), input()).then((r) => r.content),
+      );
       expect(reply.cliente).toMatchObject({ tipo: 'contato', nome: 'Maria Souza' });
       expect(reply.negocios_em_andamento).toHaveLength(1);
       expect(crm.refs.verify(tenantA, reply.cliente.referencia)).toEqual({
@@ -626,25 +654,30 @@ describe('ferramentas de intenção do motor interno', () => {
 
     it('negocios_do_cliente e etapas_do_funil: usam a referência e o funil', async () => {
       await enableCrm(tenantA, agentA);
-      const { cliente } = JSON.parse(await crmToolbox.run(call('consultar_cliente', {}), input()));
+      const { cliente } = JSON.parse(
+        await crmToolbox.run(call('consultar_cliente', {}), input()).then((r) => r.content),
+      );
       const deals = JSON.parse(
-        await crmToolbox.run(
-          call('negocios_do_cliente', { cliente: cliente.referencia, situacao: 'em_andamento' }),
-          input(),
-        ),
+        await crmToolbox
+          .run(
+            call('negocios_do_cliente', { cliente: cliente.referencia, situacao: 'em_andamento' }),
+            input(),
+          )
+          .then((r) => r.content),
       );
       expect(deals.negocios).toEqual([expect.objectContaining({ titulo: 'Negócio 1' })]);
-      const stages = JSON.parse(await crmToolbox.run(call('etapas_do_funil', {}), input()));
+      const stages = JSON.parse(
+        await crmToolbox.run(call('etapas_do_funil', {}), input()).then((r) => r.content),
+      );
       expect(stages.funis).toContainEqual(expect.objectContaining({ funil: 'Vendas B2B' }));
     });
 
     it('referência de outro tenant: cliente não encontrado, sem consultar o CRM', async () => {
       await enableCrm(tenantA, agentA);
       const foreign = crm.refs.issue(tenantB, 'contact', 12);
-      const reply = await crmToolbox.run(
-        call('negocios_do_cliente', { cliente: foreign }),
-        input(),
-      );
+      const reply = await crmToolbox
+        .run(call('negocios_do_cliente', { cliente: foreign }), input())
+        .then((r) => r.content);
       expect(reply).toContain('Cliente não encontrado');
       expect(portal.count('crm.deal.list')).toBe(0);
     });
@@ -653,10 +686,12 @@ describe('ferramentas de intenção do motor interno', () => {
       await enableCrm(tenantA, agentA);
       simulatedClient = { type: 'contact', id: 12 };
       const reply = JSON.parse(
-        await crmToolbox.run(
-          call('consultar_cliente', {}),
-          input({ contextId: `${tenantA}:${TEST_DIALOG}`, source: 'test' }),
-        ),
+        await crmToolbox
+          .run(
+            call('consultar_cliente', {}),
+            input({ contextId: `${tenantA}:${TEST_DIALOG}`, source: 'test' }),
+          )
+          .then((r) => r.content),
       );
       expect(reply.cliente).toMatchObject({ nome: 'Maria Souza' });
       expect(portal.count('imopenlines.dialog.get')).toBe(0);
@@ -665,21 +700,27 @@ describe('ferramentas de intenção do motor interno', () => {
     it('diálogo sem vínculo no CRM: cliente não identificado', async () => {
       await enableCrm(tenantA, agentA);
       portal.dialogs['dialogo-1'] = 'LEAD|0|COMPANY|0|CONTACT|0|DEAL|0';
-      const reply = JSON.parse(await crmToolbox.run(call('consultar_cliente', {}), input()));
+      const reply = JSON.parse(
+        await crmToolbox.run(call('consultar_cliente', {}), input()).then((r) => r.content),
+      );
       expect(reply.cliente).toBeNull();
     });
 
     it('tenant fora do ar: nada é consultado e o modelo responde sem os dados', async () => {
       await enableCrm(tenantA, agentA);
       await db.update(tenant).set({ status: 'SUSPENDED' }).where(eq(tenant.id, tenantA));
-      const reply = await crmToolbox.run(call('consultar_cliente', {}), input());
+      const reply = await crmToolbox
+        .run(call('consultar_cliente', {}), input())
+        .then((r) => r.content);
       expect(reply).toContain('equipe vai verificar');
       expect(portal.calls).toEqual([]);
     });
 
     it('argumentos inválidos voltam ao modelo sem consultar o CRM', async () => {
       await enableCrm(tenantA, agentA);
-      expect(await crmToolbox.run(call('negocios_do_cliente', {}), input())).toContain('cliente');
+      expect(
+        await crmToolbox.run(call('negocios_do_cliente', {}), input()).then((r) => r.content),
+      ).toContain('cliente');
       expect(portal.calls).toEqual([]);
     });
 
@@ -689,7 +730,9 @@ describe('ferramentas de intenção do motor interno', () => {
         'imopenlines.dialog.get',
         new BitrixError('UNAVAILABLE', 'imopenlines.dialog.get', 'TIMEOUT', 'segredo interno'),
       );
-      const reply = await crmToolbox.run(call('consultar_cliente', {}), input());
+      const reply = await crmToolbox
+        .run(call('consultar_cliente', {}), input())
+        .then((r) => r.content);
       expect(reply).toContain('temporariamente indisponíveis');
       expect(reply).not.toMatch(/segredo|TIMEOUT|imopenlines/);
     });
@@ -701,14 +744,18 @@ describe('ferramentas de intenção do motor interno', () => {
       // Duas chamadas pelo caminho do MCP gastam a cota do agente.
       await crm.pipelineStages(caller);
       await crm.pipelineStages(caller);
-      expect(await crmToolbox.run(call('etapas_do_funil', {}), input())).toContain('funis');
-      expect(await crmToolbox.run(call('etapas_do_funil', {}), input())).toContain(
-        'Limite de consultas',
-      );
+      expect(
+        await crmToolbox.run(call('etapas_do_funil', {}), input()).then((r) => r.content),
+      ).toContain('funis');
+      expect(
+        await crmToolbox.run(call('etapas_do_funil', {}), input()).then((r) => r.content),
+      ).toContain('Limite de consultas');
       // Outro agente do mesmo tenant tem a própria cota.
       await enableCrm(tenantA, agentA2);
       expect(
-        await crmToolbox.run(call('etapas_do_funil', {}), input({ agentId: agentA2 })),
+        await crmToolbox
+          .run(call('etapas_do_funil', {}), input({ agentId: agentA2 }))
+          .then((r) => r.content),
       ).toContain('funis');
     });
 
@@ -789,7 +836,7 @@ describe('ferramentas de intenção do motor interno', () => {
         );
       };
 
-      it('o resultado do CRM chega ao modelo, mas fica fora do histórico e do log', async () => {
+      it('o resultado do CRM chega ao modelo e fica no histórico cifrado, mas fora do log', async () => {
         requests = [];
         await db.update(agent).set({ modelId: engineModelId }).where(eq(agent.id, agentA));
         portal.dialogs['dialogo-1'] = 'LEAD|0|COMPANY|0|CONTACT|12|DEAL|1';
@@ -808,24 +855,24 @@ describe('ferramentas de intenção do motor interno', () => {
         // O modelo recebeu o resultado da ferramenta (dados do cliente) no segundo ciclo...
         const tool = requests[1]!.messages.find((m) => m.role === 'tool');
         expect(String(tool?.content)).toContain('Maria Souza');
-        // ... mas o histórico guarda só a mensagem do cliente e a resposta final...
+        // ... o histórico guarda a conversa e o resultado da ferramenta (cifrado, spec
+        // internal-engine "Histórico próprio")...
         const stored = await db
           .select()
           .from(conversationMessage)
           .where(eq(conversationMessage.tenantId, tenantA));
-        expect(stored.map((row) => [row.role, row.content])).toEqual([
-          ['USER', 'Oi'],
-          ['ASSISTANT', 'Oi! Como posso ajudar?'],
-        ]);
+        expect(stored.map((row) => row.role)).toEqual(['USER', 'TOOL', 'ASSISTANT']);
+        expect(stored[1]!.content.startsWith('consultar_cliente\n')).toBe(true);
         // ... e nada do que o CRM devolveu foi para o log.
         expect(logs).not.toMatch(/Maria|Souza|Negócio 1/);
 
-        // Na mensagem seguinte o modelo não recebe o resultado antigo.
+        // Na mensagem seguinte o modelo recebe o resultado no prompt (não como mensagem de
+        // ferramenta) e não precisa consultar de novo.
         requests = [];
         script = [{ content: 'Claro.' }];
         await engine.reply(input({ text: 'e agora?' }));
         expect(requests[0]!.messages.map((m) => m.role)).not.toContain('tool');
-        expect(JSON.stringify(requests[0]!.messages)).not.toContain('Souza');
+        expect(String(requests[0]!.messages[0]!.content)).toContain('Maria Souza');
       });
 
       describe('ponta a ponta: intenções e CRM juntos', () => {
@@ -898,9 +945,14 @@ describe('ferramentas de intenção do motor interno', () => {
           expect(String(results[0]!.content)).toBe('Feito: lead criado.');
           expect(String(results[1]!.content)).toContain('situacao');
           expect(String(results[2]!.content)).toContain('Maria Souza');
-          // Uso somado dos dois ciclos, e histórico só com a conversa.
+          // Uso somado dos dois ciclos; só a consulta ao CRM entra no histórico (ação no Bitrix24 e
+          // API do cliente, não).
           expect(reply?.usage).toMatchObject({ promptTokens: 20, completionTokens: 4 });
-          expect((await history(tenantA)).map((row) => row.role)).toEqual(['USER', 'ASSISTANT']);
+          expect((await history(tenantA)).map((row) => row.role)).toEqual([
+            'USER',
+            'TOOL',
+            'ASSISTANT',
+          ]);
         });
 
         it('ciclos esgotados: falha permanente, sem histórico, sem resposta e sem uso', async () => {

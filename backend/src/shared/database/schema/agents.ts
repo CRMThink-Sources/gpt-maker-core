@@ -313,6 +313,11 @@ export const dialogState = pgTable(
     humanActive: boolean('human_active').notNull().default(false),
     humanStartedAt: timestamptz('human_started_at'),
     lastMessageAt: timestamptz('last_message_at'),
+    /**
+     * Início da sessão atual do diálogo, marcado no `ONIMBOTV2JOINCHAT`. O motor interno só lê o
+     * histórico a partir daqui (spec internal-engine, design D1); nulo = histórico inteiro.
+     */
+    sessionStartedAt: timestamptz('session_started_at'),
     updatedAt: updatedAt(),
   },
   (t) => [

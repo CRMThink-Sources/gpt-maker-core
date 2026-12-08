@@ -1,0 +1,1 @@
+ALTER TABLE "dialog_state" ADD COLUMN "session_started_at" timestamp with time zone;

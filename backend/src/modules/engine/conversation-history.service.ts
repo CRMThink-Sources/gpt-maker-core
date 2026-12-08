@@ -8,6 +8,20 @@ import {
 /** Mensagens lidas do banco antes do corte por orçamento: teto de custo da consulta. */
 const MAX_LOADED = 200;
 
+/** Resultado de ferramenta guardado é truncado a isto (design D4). */
+export const TOOL_RESULT_MAX_CHARS = 2000;
+
+/** Resultado de ferramenta da sessão: o mais recente de cada ferramenta (design D6). */
+export interface SessionToolResult {
+  name: string;
+  content: string;
+}
+
+/** Linha `TOOL`: `<nome da ferramenta>\n<resultado>`; o nome nunca tem quebra de linha. */
+export function toolRowContent(name: string, result: string): string {
+  return `${name.replace(/\s+/g, ' ')}\n${result.slice(0, TOOL_RESULT_MAX_CHARS)}`;
+}
+
 /** Contagem aproximada por caracteres (design D6): sem dependência de tokenizador. */
 export function approxTokens(text: string): number {
   return Math.ceil(text.length / 4) + 4;
@@ -30,8 +44,11 @@ export class ConversationHistoryService {
     agentId: string,
     dialogKey: string,
     tokenBudget: number,
+    since: Date | null = null,
   ): Promise<StoredHistoryMessage[]> {
-    const newestFirst = await this.repository.recent(tenantId, agentId, dialogKey, MAX_LOADED);
+    const newestFirst = await this.repository.recent(tenantId, agentId, dialogKey, MAX_LOADED, {
+      since,
+    });
     const kept: StoredHistoryMessage[] = [];
     let used = 0;
     for (const message of newestFirst) {
@@ -43,6 +60,34 @@ export class ConversationHistoryService {
     kept.reverse();
     const firstUser = kept.findIndex((m) => m.role === 'USER');
     return firstUser === -1 ? [] : kept.slice(firstUser);
+  }
+
+  /** Início da sessão atual do diálogo (`null` = sem marca, histórico inteiro). */
+  sessionStart(tenantId: string, dialogId: string): Promise<Date | null> {
+    return this.repository.sessionStart(tenantId, dialogId);
+  }
+
+  /** Resultados de ferramenta da sessão, só o mais recente por ferramenta, do mais novo ao mais antigo. */
+  async loadToolResults(
+    tenantId: string,
+    agentId: string,
+    dialogKey: string,
+    since: Date | null = null,
+  ): Promise<SessionToolResult[]> {
+    const rows = await this.repository.recent(tenantId, agentId, dialogKey, MAX_LOADED, {
+      since,
+      roles: ['TOOL'],
+    });
+    const seen = new Set<string>();
+    const results: SessionToolResult[] = [];
+    for (const row of rows) {
+      const split = row.content.indexOf('\n');
+      const name = split === -1 ? row.content : row.content.slice(0, split);
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      results.push({ name, content: split === -1 ? '' : row.content.slice(split + 1) });
+    }
+    return results;
   }
 
   append(
