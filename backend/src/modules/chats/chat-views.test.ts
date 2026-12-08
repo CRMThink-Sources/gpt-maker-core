@@ -71,7 +71,7 @@ describe('montagem do rastro', () => {
   it('resolve o nome do treinamento e marca como removido o que já não existe', () => {
     const view = traceView(
       'm-1',
-      { knowledge, tools },
+      { knowledge, tools, lookup: null },
       new Map([['t-1', label({ content: 'Horário de atendimento' })]]),
     );
 
@@ -93,15 +93,29 @@ describe('montagem do rastro', () => {
   });
 
   it('mantém as ferramentas como foram gravadas, na ordem', () => {
-    const view = traceView('m-1', { knowledge: [], tools }, new Map());
+    const view = traceView('m-1', { knowledge: [], tools, lookup: null }, new Map());
 
     expect(view.tools).toEqual(tools);
   });
 
   it('rastro vazio gravado é diferente de rastro ausente', () => {
-    const empty = traceView('m-1', { knowledge: [], tools: [] }, new Map());
+    const empty = traceView('m-1', { knowledge: [], tools: [], lookup: null }, new Map());
 
     expect(empty).toMatchObject({ recorded: true, knowledge: [], tools: [] });
-    expect(noTrace('m-2')).toEqual({ messageId: 'm-2', recorded: false, knowledge: [], tools: [] });
+    expect(noTrace('m-2')).toEqual({
+      messageId: 'm-2',
+      recorded: false,
+      knowledge: [],
+      tools: [],
+      lookup: null,
+    });
+  });
+
+  it('leva o resultado da busca para a tela, com o motivo de vazio', () => {
+    const lookup = { limit: 0.6, nearest: 0.68, empty: 'ABOVE_LIMIT' as const };
+
+    expect(traceView('m-1', { knowledge: [], tools: [], lookup }, new Map()).lookup).toEqual(
+      lookup,
+    );
   });
 });

@@ -1,6 +1,7 @@
 import {
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -8,6 +9,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { KnowledgeLookupView } from '@gptmaker/contracts';
 import { createdAt, encryptedText } from '../columns';
 import { agent } from './agents';
 import { aiModel } from './models';
@@ -149,6 +151,11 @@ export const engineResponseTrace = pgTable(
      * das ferramentas; spec internal-engine). Nulo nas respostas anteriores ao recurso.
      */
     prompt: encryptedText('prompt'),
+    /**
+     * Resultado da busca de conhecimento (limite, menor distância e motivo de vazio). Só números e
+     * o motivo, nunca texto de cliente ou de treinamento, por isso sem cifra. Nulo antes do recurso.
+     */
+    knowledgeLookup: jsonb('knowledge_lookup').$type<KnowledgeLookupView>(),
     createdAt: createdAt(),
   },
   (t) => [

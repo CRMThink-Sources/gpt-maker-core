@@ -4,6 +4,7 @@ export { KnowledgeService } from './knowledge.service';
 export {
   KNOWLEDGE_PROVIDER,
   noKnowledge,
+  type KnowledgeLookup,
   type KnowledgeProvider,
   type KnowledgeQuery,
   type KnowledgeResult,

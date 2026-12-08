@@ -3,6 +3,7 @@ import type { ToolTrace } from './internal-extensions';
 import {
   TRACE_LIMITS,
   buildTraceBlobs,
+  parseLookup,
   parsePromptBlob,
   parseTraceBlob,
   storedKnowledge,
@@ -179,5 +180,31 @@ describe('prompt enviado no rastro', () => {
     JSON.stringify({ ...storedPrompt(sent()), tools: 'não é lista' }),
   ])('valor ilegível ou fora do formato (%j) vira nulo', (raw) => {
     expect(parsePromptBlob(raw)).toBeNull();
+  });
+});
+
+describe('resultado da busca no rastro', () => {
+  it.each([
+    [{ limit: 0.6, nearest: 0.2, empty: null }],
+    [{ limit: 0.6, nearest: 0.68, empty: 'ABOVE_LIMIT' }],
+    [{ limit: 0.6, nearest: null, empty: 'NONE_INDEXED' }],
+    [{ limit: 0.6, nearest: null, empty: 'FAILED' }],
+    [{ limit: 0.6, nearest: null, empty: 'NO_TEXT' }],
+  ])('lê o que foi gravado (%j)', (raw) => {
+    expect(parseLookup(raw)).toEqual(raw);
+  });
+
+  it.each([
+    null,
+    undefined,
+    'texto',
+    [],
+    {},
+    { limit: '0.6', nearest: null, empty: null },
+    { limit: 0.6, nearest: 'x', empty: null },
+    { limit: 0.6, nearest: null, empty: 'OUTRO' },
+    { limit: 0.6, nearest: null },
+  ])('ausente ou fora do formato (%j) vira nulo', (raw) => {
+    expect(parseLookup(raw)).toBeNull();
   });
 });

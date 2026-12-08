@@ -13,6 +13,7 @@ import {
 import {
   KNOWLEDGE_PROVIDER,
   noKnowledge,
+  type KnowledgeLookup,
   type KnowledgeProvider,
   type KnowledgeSource,
 } from '../knowledge';
@@ -27,6 +28,7 @@ import type { ConversationEngine, EngineInput, EngineReply } from './engine.type
 import { ENGINE_TOOLBOX, noTools, type EngineToolbox, type ToolTrace } from './internal-extensions';
 import { applyReplySettings, buildSystemPrompt, type PromptAgent } from './internal-prompt';
 import { ResponseTraceRepository } from './response-trace.repository';
+import { buildKnowledgeQuery } from './knowledge-query';
 import { buildTraceBlobs, type PromptSent } from './response-trace';
 
 /** Contexto assumido quando o catálogo não informa o tamanho (comum a modelos baratos). */
@@ -97,17 +99,30 @@ export class InternalEngine implements ConversationEngine {
         : null;
     }
 
-    // A busca nunca derruba a resposta (falha vira resposta sem trechos). Só o texto do cliente
-    // vira pergunta: imagem sem legenda não tem o que buscar.
-    const found = await this.knowledge.search({
-      tenantId: input.tenantId,
-      agentId: input.agentId,
-      text,
-    });
-    const tools = await this.toolbox.definitions(input);
     // Só a sessão atual do diálogo vale (spec internal-engine): o Bitrix reaproveita o diálogo ao
     // reabrir a conversa. Sem marca (diálogo antigo ou teste do agente), o histórico inteiro.
     const since = await this.sessionStart(input);
+    // A busca nunca derruba a resposta (falha vira resposta sem trechos). Só o texto do cliente
+    // vira pergunta: imagem sem legenda não tem o que buscar. Mensagem curta leva a última pergunta
+    // do agente como contexto (design D1); a falha em lê-la apenas a dispensa.
+    const lastAgent = text
+      ? await this.history
+          .lastAssistantMessage(input.tenantId, input.agentId, input.contextId, since)
+          .catch((error: unknown) => {
+            // Só a categoria: a conversa nunca vai para o log.
+            this.logger.warn(
+              { agentId: input.agentId, err: error instanceof Error ? error.name : 'UNKNOWN' },
+              'última mensagem do agente não lida; a busca segue sem contexto',
+            );
+            return null;
+          })
+      : null;
+    const found = await this.knowledge.search({
+      tenantId: input.tenantId,
+      agentId: input.agentId,
+      text: buildKnowledgeQuery(text, lastAgent),
+    });
+    const tools = await this.toolbox.definitions(input);
     const known = tools.length
       ? await this.history.loadToolResults(input.tenantId, input.agentId, input.contextId, since)
       : [];
@@ -183,7 +198,14 @@ export class InternalEngine implements ConversationEngine {
           historyMessages: past.length,
           tools: tools.map((tool) => tool.function.name),
         };
-        this.rememberTrace(input, assistant.id, found.sources ?? [], completion.toolTraces, sent);
+        this.rememberTrace(
+          input,
+          assistant.id,
+          found.sources ?? [],
+          completion.toolTraces,
+          sent,
+          found.lookup ?? null,
+        );
       }
       this.rememberContact(input);
     }
@@ -210,6 +232,7 @@ export class InternalEngine implements ConversationEngine {
     sources: readonly KnowledgeSource[],
     tools: readonly ToolTrace[],
     prompt: PromptSent,
+    lookup: KnowledgeLookup | null,
   ): void {
     const traces = this.traces;
     if (!traces) return;
@@ -222,6 +245,7 @@ export class InternalEngine implements ConversationEngine {
           assistantMessageId,
           messageId: input.messageId,
           ...buildTraceBlobs(sources, tools, prompt),
+          knowledgeLookup: lookup,
         }),
       )
       .catch((error: unknown) => {

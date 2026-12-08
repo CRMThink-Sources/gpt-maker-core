@@ -115,6 +115,34 @@ describe('histórico das conversas do motor interno', () => {
     expect(await service.load(a.tenantId, b.agentId, 'mesmo-dialogo', 10_000)).toEqual([]);
   });
 
+  it('última mensagem do agente: a mais recente da sessão, isolada por tenant e agente', async () => {
+    const a = await newAgent();
+    const b = await newAgent();
+    await service.append(a.tenantId, a.agentId, 'd1', turn(1));
+    const marco = new Date();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await service.append(a.tenantId, a.agentId, 'd1', turn(2));
+    await service.append(b.tenantId, b.agentId, 'd1', turn(9));
+
+    expect(await service.lastAssistantMessage(a.tenantId, a.agentId, 'd1')).toBe('resposta 2');
+    // Só a sessão atual: com a marca depois da primeira, a anterior não entra.
+    expect(await service.lastAssistantMessage(a.tenantId, a.agentId, 'd1', marco)).toBe(
+      'resposta 2',
+    );
+    expect(
+      await service.lastAssistantMessage(
+        a.tenantId,
+        a.agentId,
+        'd1',
+        new Date(Date.now() + 60_000),
+      ),
+    ).toBeNull();
+    // O de outro tenant com o mesmo diálogo nunca aparece, nem com o agente trocado.
+    expect(await service.lastAssistantMessage(b.tenantId, b.agentId, 'd1')).toBe('resposta 9');
+    expect(await service.lastAssistantMessage(a.tenantId, b.agentId, 'd1')).toBeNull();
+    expect(await service.lastAssistantMessage(a.tenantId, a.agentId, 'outro')).toBeNull();
+  });
+
   it('o conteúdo fica cifrado no banco', async () => {
     const { tenantId, agentId } = await newAgent();
     await service.append(tenantId, agentId, 'seg', [

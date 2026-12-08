@@ -1,4 +1,10 @@
-import type { AdminToolCallKind, AdminToolCallOutcome, PromptSentView } from '@gptmaker/contracts';
+import {
+  KNOWLEDGE_EMPTY_REASONS,
+  type AdminToolCallKind,
+  type AdminToolCallOutcome,
+  type KnowledgeLookupView,
+  type PromptSentView,
+} from '@gptmaker/contracts';
 import type { KnowledgeSource } from '../knowledge';
 import type { ToolTrace } from './internal-extensions';
 
@@ -152,4 +158,23 @@ export function parseTraceBlob<T>(raw: string): T[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * Lê o resultado da busca gravado em `knowledge_lookup`. Ausente (resposta anterior ao recurso) ou
+ * fora do formato vira `null`: a tela só omite o motivo (design D5).
+ */
+export function parseLookup(raw: unknown): KnowledgeLookupView | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Partial<KnowledgeLookupView>;
+  if (typeof value.limit !== 'number') return null;
+  if (value.nearest !== null && typeof value.nearest !== 'number') return null;
+  if (value.empty !== null && !KNOWLEDGE_EMPTY_REASONS.some((reason) => reason === value.empty)) {
+    return null;
+  }
+  return {
+    limit: value.limit,
+    nearest: value.nearest as number | null,
+    empty: value.empty as KnowledgeLookupView['empty'],
+  };
 }

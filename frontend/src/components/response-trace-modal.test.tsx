@@ -10,7 +10,7 @@ const open = (state: TraceState, onClose = vi.fn()) =>
 
 const ready = (over: Partial<ResponseTraceView>): TraceState => ({
   status: 'ready',
-  trace: { messageId: 'm1', recorded: true, knowledge: [], tools: [], ...over },
+  trace: { messageId: 'm1', recorded: true, knowledge: [], tools: [], lookup: null, ...over },
 });
 
 describe('ResponseTraceModal', () => {
@@ -126,6 +126,7 @@ describe('ResponseTraceModal', () => {
         recorded: true,
         knowledge: [],
         tools: [],
+        lookup: null,
         prompt,
         ...over,
       } as AdminResponseTraceView,
@@ -180,6 +181,173 @@ describe('ResponseTraceModal', () => {
     it('rastro do portal (sem o campo prompt) não mostra o bloco', () => {
       open(ready({ tools: [] }));
       expect(screen.queryByText('Prompt enviado')).toBeNull();
+    });
+  });
+
+  describe('resumo e motivo da busca vazia', () => {
+    it('mostra as contagens de treinamentos e de ações', () => {
+      open(
+        ready({
+          knowledge: [
+            {
+              trainingId: 't1',
+              trainingName: 'Horário',
+              removed: false,
+              distance: 0.1,
+              content: 'x',
+              truncated: false,
+            },
+          ],
+          tools: [
+            {
+              kind: 'api',
+              name: 'a',
+              outcome: 'ok',
+              durationMs: 1,
+              args: '{}',
+              output: 'ok',
+              detail: null,
+              truncated: false,
+            },
+            {
+              kind: 'api',
+              name: 'b',
+              outcome: 'ok',
+              durationMs: 1,
+              args: '{}',
+              output: 'ok',
+              detail: null,
+              truncated: false,
+            },
+          ],
+        }),
+      );
+      const summary = screen.getByRole('region', { name: 'Resumo' });
+      expect(within(summary).getByText('1')).toBeTruthy();
+      expect(within(summary).getByText('2')).toBeTruthy();
+    });
+
+    it.each([
+      [{ limit: 0.6, nearest: 0.68, empty: 'ABOVE_LIMIT' }, /próximo o bastante.*32%.*40%/],
+      [{ limit: 0.6, nearest: null, empty: 'NONE_INDEXED' }, /ainda não tem treinamento indexado/],
+      [{ limit: 0.6, nearest: null, empty: 'FAILED' }, /A busca nos treinamentos falhou/],
+      [{ limit: 0.6, nearest: null, empty: 'NO_TEXT' }, /Não havia texto/],
+    ] as const)('explica o motivo (%j)', (lookup, text) => {
+      open(ready({ lookup: { ...lookup } }));
+      const summary = screen.getByRole('region', { name: 'Resumo' });
+      expect(within(summary).getByText(text)).toBeTruthy();
+    });
+
+    it('com treinamento usado não mostra motivo de vazio', () => {
+      open(
+        ready({
+          knowledge: [
+            {
+              trainingId: 't1',
+              trainingName: 'Horário',
+              removed: false,
+              distance: 0.1,
+              content: 'x',
+              truncated: false,
+            },
+          ],
+          lookup: { limit: 0.6, nearest: 0.1, empty: null },
+        }),
+      );
+      expect(screen.queryByText(/próximo o bastante/)).toBeNull();
+    });
+
+    it('resposta anterior ao recurso (sem lookup) abre sem motivo e sem erro', () => {
+      open(ready({ lookup: null }));
+      expect(screen.queryByText(/não tem treinamento indexado/)).toBeNull();
+      expect(
+        screen.getByText('Esta resposta não usou treinamentos nem executou ações.'),
+      ).toBeTruthy();
+    });
+  });
+
+  describe('copiar blocos', () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const withTool = () =>
+      ready({
+        tools: [
+          {
+            kind: 'api',
+            name: 'consultar',
+            outcome: 'ok',
+            durationMs: 1,
+            args: '{"a":1}',
+            output: 'retorno bruto',
+            detail: null,
+            truncated: false,
+          },
+        ],
+      });
+    const stubClipboard = (clipboard: unknown) => vi.stubGlobal('navigator', { clipboard });
+
+    it('copia o texto do bloco, com o nome do bloco no botão, e confirma', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      stubClipboard({ writeText });
+      open(withTool());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Copiar: Retorno' }));
+
+      expect(writeText).toHaveBeenCalledWith('retorno bruto');
+      expect(await screen.findByText('Copiado', { selector: 'button' })).toBeTruthy();
+    });
+
+    it('área de transferência negada não quebra a janela nem confirma', async () => {
+      stubClipboard({ writeText: vi.fn().mockRejectedValue(new Error('negado')) });
+      open(withTool());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Copiar: Argumentos' }));
+
+      expect(await screen.findByText('consultar')).toBeTruthy();
+      expect(screen.queryByText('Copiado')).toBeNull();
+    });
+
+    it('sem navigator.clipboard (iframe sem contexto seguro) o clique não quebra', async () => {
+      stubClipboard(undefined);
+      open(withTool());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Copiar: Retorno' }));
+
+      expect(await screen.findByText('consultar')).toBeTruthy();
+      expect(screen.queryByText('Copiado')).toBeNull();
+    });
+
+    it('copia também o prompt de sistema no backoffice', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      stubClipboard({ writeText });
+      render(
+        <ResponseTraceModal
+          labels={ADMIN_TRACE_LABELS}
+          state={{
+            status: 'ready',
+            trace: {
+              messageId: 'm1',
+              recorded: true,
+              knowledge: [],
+              tools: [],
+              lookup: null,
+              prompt: {
+                system: 'Você é Ana.',
+                truncated: false,
+                model: 'm',
+                maxTokens: 1,
+                historyMessages: 0,
+                tools: [],
+              },
+            },
+          }}
+          onClose={vi.fn()}
+          showPrompt
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Copiar: Prompt de sistema' }));
+
+      expect(writeText).toHaveBeenCalledWith('Você é Ana.');
     });
   });
 });

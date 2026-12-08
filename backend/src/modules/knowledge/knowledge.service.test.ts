@@ -46,6 +46,41 @@ describe('busca de conhecimento do motor interno', () => {
       { trainingId: 't-2', distance: 0.31, content: 'Entrega em 3 dias' },
     ]);
     expect(result.sources!.map((s) => s.content)).toEqual(result.snippets);
+    expect(result.lookup).toEqual({ limit: 0.5, nearest: 0.12, empty: null });
+  });
+
+  it('o limite de distância é aplicado pelo serviço, sem pedir o filtro ao banco', async () => {
+    const service = build({
+      chunks: [
+        { trainingId: 't-1', content: 'perto', distance: 0.4 },
+        { trainingId: 't-2', content: 'longe', distance: 0.7 },
+      ],
+    });
+
+    const result = await service.search({ tenantId: 'x', agentId: 'y', text: 'pergunta' });
+
+    expect(result.snippets).toEqual(['perto']);
+    expect(result.sources!.map((s) => s.trainingId)).toEqual(['t-1']);
+    expect(result.lookup).toEqual({ limit: 0.5, nearest: 0.4, empty: null });
+  });
+
+  it('nada dentro do limite: motivo ABOVE_LIMIT com a menor distância encontrada', async () => {
+    const service = build({ chunks: [{ trainingId: 't-1', content: 'x', distance: 0.68 }] });
+
+    const result = await service.search({ tenantId: 'x', agentId: 'y', text: 'pergunta' });
+
+    expect(result.snippets).toEqual([]);
+    expect(result.lookup).toEqual({ limit: 0.5, nearest: 0.68, empty: 'ABOVE_LIMIT' });
+  });
+
+  it('agente sem trecho indexado e válido: motivo NONE_INDEXED', async () => {
+    const result = await build({ chunks: [] }).search({
+      tenantId: 'x',
+      agentId: 'y',
+      text: 'pergunta',
+    });
+
+    expect(result.lookup).toEqual({ limit: 0.5, nearest: null, empty: 'NONE_INDEXED' });
   });
 
   it('mantém o custo do embedding medido junto dos trechos', async () => {
@@ -65,11 +100,15 @@ describe('busca de conhecimento do motor interno', () => {
     expect(result.snippets).toEqual([]);
     expect(result.sources).toBeUndefined();
     expect(result.usage).toEqual({ tokens: 12, costUsd: 12 * 0.000001 });
+    expect(result.lookup).toEqual({ limit: 0.5, nearest: null, empty: 'FAILED' });
   });
 
   it('pergunta vazia não busca nem gera origem', async () => {
     const result = await build({}).search({ tenantId: 'x', agentId: 'y', text: '   ' });
 
-    expect(result).toEqual({ snippets: [] });
+    expect(result).toEqual({
+      snippets: [],
+      lookup: { limit: 0.5, nearest: null, empty: 'NO_TEXT' },
+    });
   });
 });

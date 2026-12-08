@@ -26,8 +26,8 @@ export function Modal({
   /** Rodapé fixo (ex.: botões); sem ele, o modal não mostra a faixa do rodapé. */
   footer?: ReactNode;
   onRequestClose: () => void;
-  /** `md`: formulários (padrão); `lg`: largo e com altura fixa (ex.: chat). */
-  size?: 'md' | 'lg';
+  /** `md`: formulários (padrão); `wide`: largura de leitura, altura pelo conteúdo (ex.: rastro); `lg`: largo e com altura fixa (ex.: chat). */
+  size?: 'md' | 'wide' | 'lg';
   /** Classes do corpo; troque para o conteúdo controlar a própria rolagem (ex.: chat). */
   bodyClassName?: string;
   children: ReactNode;
@@ -63,7 +63,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby="modal-title"
         className={`relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ${
-          size === 'lg' ? 'h-[85vh] max-w-5xl' : 'max-w-2xl'
+          size === 'lg' ? 'h-[85vh] max-w-5xl' : size === 'wide' ? 'max-w-4xl' : 'max-w-2xl'
         }`}
       >
         <div className="border-b border-zinc-200 px-6 pt-5 pb-4">

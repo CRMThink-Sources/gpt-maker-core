@@ -256,6 +256,7 @@ describe('rastro de uma resposta', () => {
       recorded: false,
       knowledge: [],
       tools: [],
+      lookup: null,
     });
   });
 
@@ -269,7 +270,22 @@ describe('rastro de uma resposta', () => {
       recorded: true,
       knowledge: [],
       tools: [],
+      lookup: null,
     });
+  });
+
+  it('o resultado da busca gravado chega à tela; valor inválido vira nulo', async () => {
+    const lookup = { limit: 0.6, nearest: 0.68, empty: 'ABOVE_LIMIT' };
+    const read = (knowledgeLookup: unknown) =>
+      build({
+        traces: {
+          findByAssistantMessage: vi.fn().mockResolvedValue({ ...stored([], []), knowledgeLookup }),
+        },
+      }).service.trace(TENANT, AGENT, 'chat1', messageId);
+
+    expect((await read(lookup)).lookup).toEqual(lookup);
+    expect((await read({ limit: 'x' })).lookup).toBeNull();
+    expect((await read(null)).lookup).toBeNull();
   });
 
   it('resolve os nomes dos treinamentos uma vez por treinamento e marca o apagado', async () => {
@@ -391,6 +407,7 @@ describe('prompt enviado (só backoffice)', () => {
       recorded: false,
       knowledge: [],
       tools: [],
+      lookup: null,
       prompt: null,
     });
   });

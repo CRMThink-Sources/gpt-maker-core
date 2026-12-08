@@ -84,6 +84,24 @@ export interface TraceToolView {
   truncated: boolean;
 }
 
+/** Por que a busca de conhecimento não trouxe trecho (spec internal-engine); sem texto de ninguém. */
+export const KNOWLEDGE_EMPTY_REASONS = [
+  'ABOVE_LIMIT',
+  'NONE_INDEXED',
+  'FAILED',
+  'NO_TEXT',
+] as const;
+
+/** Resultado da busca de conhecimento daquela resposta. */
+export interface KnowledgeLookupView {
+  /** Distância máxima aceita na época (cosseno). */
+  limit: number;
+  /** Menor distância encontrada, mesmo acima do limite; nulo sem trecho válido. */
+  nearest: number | null;
+  /** Motivo de nenhum trecho ter sido usado; nulo quando algum foi. */
+  empty: (typeof KNOWLEDGE_EMPTY_REASONS)[number] | null;
+}
+
 export interface ResponseTraceView {
   /** Id da mensagem do agente a que o rastro pertence. */
   messageId: string;
@@ -94,6 +112,8 @@ export interface ResponseTraceView {
   recorded: boolean;
   knowledge: TraceKnowledgeView[];
   tools: TraceToolView[];
+  /** Resultado da busca; nulo em resposta anterior ao recurso. */
+  lookup: KnowledgeLookupView | null;
 }
 
 /**
