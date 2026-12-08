@@ -3,8 +3,10 @@ import type { ToolTrace } from './internal-extensions';
 import {
   TRACE_LIMITS,
   buildTraceBlobs,
+  parsePromptBlob,
   parseTraceBlob,
   storedKnowledge,
+  storedPrompt,
   storedTools,
   type StoredTraceKnowledge,
   type StoredTraceTool,
@@ -116,5 +118,66 @@ describe('forma gravada', () => {
 
   it.each(['', 'não é json', '{"a":1}', 'null'])('valor ilegível (%j) vira lista vazia', (raw) => {
     expect(parseTraceBlob(raw)).toEqual([]);
+  });
+});
+
+const sent = (over: Partial<Parameters<typeof storedPrompt>[0]> = {}) => ({
+  system: 'Você é Ana, atendente de vendas.',
+  model: 'anthropic/claude-haiku-5.5',
+  maxTokens: 1024,
+  historyMessages: 4,
+  tools: ['registrar_duvida_cea7cc', 'transferir_para_atendente_45812b'],
+  ...over,
+});
+
+describe('prompt enviado no rastro', () => {
+  it('guarda o prompt como foi enviado, com modelo, limite, histórico e nomes das ferramentas', () => {
+    expect(storedPrompt(sent())).toEqual({
+      system: 'Você é Ana, atendente de vendas.',
+      truncated: false,
+      model: 'anthropic/claude-haiku-5.5',
+      maxTokens: 1024,
+      historyMessages: 4,
+      tools: ['registrar_duvida_cea7cc', 'transferir_para_atendente_45812b'],
+    });
+  });
+
+  it('corta o prompt no limite e avisa que foi cortado', () => {
+    const saved = storedPrompt(sent({ system: 'x'.repeat(TRACE_LIMITS.prompt + 10) }));
+
+    expect(saved.system).toHaveLength(TRACE_LIMITS.prompt);
+    expect(saved.truncated).toBe(true);
+  });
+
+  it('não deixa meio emoji no fim do prompt cortado', () => {
+    const saved = storedPrompt(sent({ system: 'a'.repeat(TRACE_LIMITS.prompt - 1) + '😀' }));
+
+    expect(saved.system).toBe('a'.repeat(TRACE_LIMITS.prompt - 1));
+    expect(() => JSON.parse(JSON.stringify(saved))).not.toThrow();
+    expect(saved.truncated).toBe(true);
+  });
+
+  it('o rastro leva o blob do prompt só quando ele existe', () => {
+    expect(buildTraceBlobs([], [])).not.toHaveProperty('prompt');
+
+    const blobs = buildTraceBlobs([], [], sent());
+
+    expect(parsePromptBlob(blobs.prompt!)).toMatchObject({
+      system: 'Você é Ana, atendente de vendas.',
+      model: 'anthropic/claude-haiku-5.5',
+      historyMessages: 4,
+    });
+  });
+
+  it.each([
+    '',
+    'não é json',
+    'null',
+    '[]',
+    '{"system":1}',
+    '{"system":"ok"}',
+    JSON.stringify({ ...storedPrompt(sent()), tools: 'não é lista' }),
+  ])('valor ilegível ou fora do formato (%j) vira nulo', (raw) => {
+    expect(parsePromptBlob(raw)).toBeNull();
   });
 });

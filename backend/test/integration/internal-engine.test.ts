@@ -17,6 +17,7 @@ import type { EngineInput } from '../../src/modules/engine/engine.types';
 import { InternalEngine } from '../../src/modules/engine/internal.engine';
 import { ResponseTraceRepository } from '../../src/modules/engine/response-trace.repository';
 import {
+  parsePromptBlob,
   parseTraceBlob,
   type StoredTraceKnowledge,
   type StoredTraceTool,
@@ -936,6 +937,26 @@ describe('motor interno', () => {
       });
       expect(parseTraceBlob(row!.knowledge)).toEqual([]);
       expect(parseTraceBlob(row!.tools)).toEqual([]);
+    });
+
+    it('grava o prompt exatamente como foi enviado ao modelo', async () => {
+      sent = [];
+      await engine.reply(input());
+
+      const [row] = await eventually(async () => {
+        const rows = await traceOf({ tenantId });
+        return rows.length ? rows : undefined;
+      });
+      const prompt = parsePromptBlob(row!.prompt!);
+      const request = sent[0]!;
+      expect(prompt).toMatchObject({
+        system: request.messages[0]!.content,
+        truncated: false,
+        model: request.model,
+        maxTokens: env.ENGINE_MAX_OUTPUT_TOKENS,
+        historyMessages: 0,
+        tools: [],
+      });
     });
 
     it('teste do agente não deixa rastro nem nome do contato', async () => {

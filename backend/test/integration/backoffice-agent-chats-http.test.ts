@@ -224,17 +224,27 @@ describe('backoffice: conversas do agente e rastro (auditadas)', () => {
         ...base,
         assistantMessageId: answer!.id,
         messageId: `m-${randomUUID()}`,
-        ...buildTraceBlobs([], [
+        ...buildTraceBlobs(
+          [],
+          [
+            {
+              kind: 'api',
+              name: 'consultar',
+              outcome: 'ok',
+              durationMs: 5,
+              args: '{"a":1}',
+              output: 'retorno bruto',
+              detail: null,
+            },
+          ] as never,
           {
-            kind: 'api',
-            name: 'consultar',
-            outcome: 'ok',
-            durationMs: 5,
-            args: '{"a":1}',
-            output: 'retorno bruto',
-            detail: null,
+            system: 'prompt sigiloso do comportamento',
+            model: 'openai/modelo',
+            maxTokens: 500,
+            historyMessages: 1,
+            tools: ['consultar'],
           },
-        ] as never),
+        ),
       });
     }
     return answer!;
@@ -269,6 +279,14 @@ describe('backoffice: conversas do agente e rastro (auditadas)', () => {
       expect(JSON.stringify(messages.body)).toContain('resposta sigilosa');
       const trace = await get(`${base}/chat1/messages/${answer.id}/trace`).expect(200);
       expect(JSON.stringify(trace.body)).toContain('retorno bruto');
+      expect(trace.body.prompt).toEqual({
+        system: 'prompt sigiloso do comportamento',
+        truncated: false,
+        model: 'openai/modelo',
+        maxTokens: 500,
+        historyMessages: 1,
+        tools: ['consultar'],
+      });
 
       const rows = await viewAudits(a.id);
       expect(rows).toHaveLength(3);
@@ -282,6 +300,7 @@ describe('backoffice: conversas do agente e rastro (auditadas)', () => {
         const text = JSON.stringify(row);
         expect(text).not.toContain('segredo do cliente');
         expect(text).not.toContain('retorno bruto');
+        expect(text).not.toContain('prompt sigiloso');
       }
       expect(rows.map((r) => r.after).filter(Boolean)).toEqual(
         expect.arrayContaining([

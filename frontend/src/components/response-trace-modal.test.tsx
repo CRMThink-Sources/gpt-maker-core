@@ -1,4 +1,4 @@
-import type { ResponseTraceView } from '@gptmaker/contracts';
+import type { AdminResponseTraceView, ResponseTraceView } from '@gptmaker/contracts';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ADMIN_TRACE_LABELS, ResponseTraceModal, type TraceState } from './response-trace-modal';
@@ -108,5 +108,78 @@ describe('ResponseTraceModal', () => {
     open(ready({}), onClose);
     fireEvent.click(screen.getByRole('button', { name: /fechar|close/i }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  describe('prompt enviado (só backoffice)', () => {
+    const prompt = {
+      system: 'Você é Ana, atendente.',
+      truncated: false,
+      model: 'openai/modelo',
+      maxTokens: 500,
+      historyMessages: 3,
+      tools: ['registrar_duvida_cea7cc'],
+    };
+    const adminReady = (over: Record<string, unknown>): TraceState => ({
+      status: 'ready',
+      trace: {
+        messageId: 'm1',
+        recorded: true,
+        knowledge: [],
+        tools: [],
+        prompt,
+        ...over,
+      } as AdminResponseTraceView,
+    });
+    const openAdmin = (state: TraceState) =>
+      render(
+        <ResponseTraceModal
+          labels={ADMIN_TRACE_LABELS}
+          state={state}
+          onClose={vi.fn()}
+          showPrompt
+        />,
+      );
+    const details = () => document.querySelector('details') as HTMLDetailsElement;
+
+    it('mostra o bloco recolhido e, ao abrir, o prompt com modelo, limite, histórico e ferramentas', () => {
+      openAdmin(adminReady({}));
+
+      expect(screen.getByText('Prompt enviado')).toBeTruthy();
+      expect(details().open).toBe(false);
+      fireEvent.click(screen.getByText('Prompt enviado'));
+      expect(details().open).toBe(true);
+      expect(screen.getByText('Você é Ana, atendente.')).toBeTruthy();
+      expect(screen.getByText('openai/modelo')).toBeTruthy();
+      expect(screen.getByText('500')).toBeTruthy();
+      expect(screen.getByText('registrar_duvida_cea7cc')).toBeTruthy();
+    });
+
+    it('mostra o bloco mesmo quando a resposta não usou treinamento nem ação', () => {
+      openAdmin(adminReady({}));
+      expect(screen.getByText('Prompt enviado')).toBeTruthy();
+      expect(screen.queryByText(/não usou treinamentos/)).toBeNull();
+    });
+
+    it('avisa quando o prompt foi cortado', () => {
+      openAdmin(adminReady({ prompt: { ...prompt, truncated: true } }));
+      expect(screen.getByText(/Conteúdo cortado/)).toBeTruthy();
+    });
+
+    it('sem prompt gravado, explica em vez de mostrar vazio', () => {
+      openAdmin(adminReady({ prompt: null }));
+      expect(screen.getByText(/O prompt desta resposta não foi gravado/)).toBeTruthy();
+      expect(screen.queryByText('Prompt de sistema')).toBeNull();
+    });
+
+    it('sem showPrompt (portal) não mostra o bloco nem se o campo vier na resposta', () => {
+      open(adminReady({}));
+      expect(screen.queryByText('Prompt enviado')).toBeNull();
+      expect(screen.queryByText('Você é Ana, atendente.')).toBeNull();
+    });
+
+    it('rastro do portal (sem o campo prompt) não mostra o bloco', () => {
+      open(ready({ tools: [] }));
+      expect(screen.queryByText('Prompt enviado')).toBeNull();
+    });
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import type { ResponseTraceView } from '@gptmaker/contracts';
+import type { AdminResponseTraceView, ResponseTraceView } from '@gptmaker/contracts';
 import { useCallback, useRef, useState } from 'react';
 import type { TraceState } from '@/components/response-trace-modal';
 
@@ -9,7 +9,7 @@ import type { TraceState } from '@/components/response-trace-modal';
  * chegam depois de fechar ou de abrir outra resposta são descartadas.
  */
 export function useTraceViewer(
-  load: (messageId: string) => Promise<ResponseTraceView>,
+  load: (messageId: string) => Promise<ResponseTraceView | AdminResponseTraceView>,
   failure: (error: unknown) => string,
 ) {
   const [state, setState] = useState<TraceState | null>(null);

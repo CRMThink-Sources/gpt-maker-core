@@ -1,4 +1,4 @@
-import type { AdminToolCallKind, AdminToolCallOutcome } from '@gptmaker/contracts';
+import type { AdminToolCallKind, AdminToolCallOutcome, PromptSentView } from '@gptmaker/contracts';
 import type { KnowledgeSource } from '../knowledge';
 import type { ToolTrace } from './internal-extensions';
 
@@ -7,7 +7,14 @@ import type { ToolTrace } from './internal-extensions';
  * seu limite e o item leva `truncated`: o rastro serve para entender a resposta, não para
  * reproduzir o retorno inteiro da API do cliente.
  */
-export const TRACE_LIMITS = { args: 2000, output: 2000, detail: 2000, snippet: 1000 } as const;
+export const TRACE_LIMITS = {
+  args: 2000,
+  output: 2000,
+  detail: 2000,
+  snippet: 1000,
+  /** Prompt de sistema: bem acima do comportamento da função (3000) mais o resto do prompt. */
+  prompt: 16_000,
+} as const;
 
 /** Trecho de conhecimento como fica gravado (cifrado, dentro de `engine_response_trace.knowledge`). */
 export interface StoredTraceKnowledge {
@@ -27,6 +34,16 @@ export interface StoredTraceTool {
   output: string;
   detail: string | null;
   truncated: boolean;
+}
+
+/** O que o motor enviou ao modelo, antes de truncar (spec internal-engine, design D2). */
+export interface PromptSent {
+  system: string;
+  model: string;
+  maxTokens: number;
+  historyMessages: number;
+  /** Só os nomes das ferramentas oferecidas; as definições vêm das intenções. */
+  tools: string[];
 }
 
 interface Clipped {
@@ -73,15 +90,58 @@ export function storedTools(traces: readonly ToolTrace[]): StoredTraceTool[] {
   });
 }
 
-/** Os dois JSON que a tabela guarda; sempre uma lista, mesmo vazia (ausência de rastro ≠ rastro vazio). */
+/** Prompt como fica gravado (cifrado, em `engine_response_trace.prompt`), truncado no limite. */
+export function storedPrompt(prompt: PromptSent): PromptSentView {
+  const system = clip(prompt.system, TRACE_LIMITS.prompt);
+  return {
+    system: system.text,
+    truncated: system.cut,
+    model: prompt.model,
+    maxTokens: prompt.maxTokens,
+    historyMessages: prompt.historyMessages,
+    tools: [...prompt.tools],
+  };
+}
+
+/**
+ * Os JSON que a tabela guarda. Trechos e ferramentas são sempre uma lista, mesmo vazia (ausência de
+ * rastro ≠ rastro vazio); o prompt só vem quando o motor o informou.
+ */
 export function buildTraceBlobs(
   sources: readonly KnowledgeSource[],
   tools: readonly ToolTrace[],
-): { knowledge: string; tools: string } {
+  prompt?: PromptSent,
+): { knowledge: string; tools: string; prompt?: string } {
   return {
     knowledge: JSON.stringify(storedKnowledge(sources)),
     tools: JSON.stringify(storedTools(tools)),
+    ...(prompt && { prompt: JSON.stringify(storedPrompt(prompt)) }),
   };
+}
+
+/**
+ * Lê o prompt gravado. Valor ausente, ilegível ou fora do formato vira `null`: a tela explica que
+ * não há prompt em vez de quebrar (design D4).
+ */
+export function parsePromptBlob(raw: string): PromptSentView | null {
+  try {
+    const value = JSON.parse(raw) as Partial<PromptSentView> | null;
+    if (
+      !value ||
+      typeof value.system !== 'string' ||
+      typeof value.truncated !== 'boolean' ||
+      typeof value.model !== 'string' ||
+      typeof value.maxTokens !== 'number' ||
+      typeof value.historyMessages !== 'number' ||
+      !Array.isArray(value.tools) ||
+      !value.tools.every((name) => typeof name === 'string')
+    ) {
+      return null;
+    }
+    return value as PromptSentView;
+  } catch {
+    return null;
+  }
 }
 
 /** Lê o que `buildTraceBlobs` gravou; um valor ilegível vira lista vazia em vez de derrubar a tela. */

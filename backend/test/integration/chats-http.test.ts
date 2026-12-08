@@ -177,7 +177,13 @@ describe('portal: conversas do agente e rastro da resposta (rotas HTTP)', () => 
         ...base,
         assistantMessageId: answer!.id,
         messageId: `m-${unique()}`,
-        ...buildTraceBlobs(withTrace.knowledge as never, withTrace.tools as never),
+        ...buildTraceBlobs(withTrace.knowledge as never, withTrace.tools as never, {
+          system: 'prompt sigiloso do comportamento',
+          model: 'openai/modelo',
+          maxTokens: 500,
+          historyMessages: 1,
+          tools: ['consultar'],
+        }),
       });
     }
     return answer!;
@@ -372,6 +378,9 @@ describe('portal: conversas do agente e rastro da resposta (rotas HTTP)', () => 
       const res = await get(portal, `/chat1/messages/${answer.id}/trace`).expect(200);
 
       expect(res.body).toMatchObject({ messageId: answer.id, recorded: true });
+      // O prompt enviado é só do backoffice (spec agent-admin-view, design D5).
+      expect(res.body).not.toHaveProperty('prompt');
+      expect(JSON.stringify(res.body)).not.toContain('prompt sigiloso');
       expect(res.body.knowledge).toEqual([
         {
           trainingId: text!.id,

@@ -144,6 +144,11 @@ export const engineResponseTrace = pgTable(
     messageId: text('message_id').notNull(),
     knowledge: encryptedText('knowledge').notNull(),
     tools: encryptedText('tools').notNull(),
+    /**
+     * Prompt enviado ao modelo (JSON cifrado: sistema, modelo, limite de saída, histórico e nomes
+     * das ferramentas; spec internal-engine). Nulo nas respostas anteriores ao recurso.
+     */
+    prompt: encryptedText('prompt'),
     createdAt: createdAt(),
   },
   (t) => [

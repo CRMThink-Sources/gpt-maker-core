@@ -1,4 +1,5 @@
 import type {
+  AdminResponseTraceView,
   ChatDialogPage,
   ChatMessagePage,
   ResponseTraceView,
@@ -22,6 +23,11 @@ export function chatsClient(api: Api, base: string) {
       api<ChatMessagePage>(`${dialog(dialogId)}/messages${page(cursor)}`),
     trace: (dialogId: string, messageId: string) =>
       api<ResponseTraceView>(`${dialog(dialogId)}/messages/${encodeURIComponent(messageId)}/trace`),
+    /** Só no backoffice: o rastro traz também o prompt enviado (a rota do portal nunca o devolve). */
+    adminTrace: (dialogId: string, messageId: string) =>
+      api<AdminResponseTraceView>(
+        `${dialog(dialogId)}/messages/${encodeURIComponent(messageId)}/trace`,
+      ),
   };
 }
 

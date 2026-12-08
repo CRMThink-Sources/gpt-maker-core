@@ -1,6 +1,6 @@
 'use client';
 
-import type { ResponseTraceView, TraceToolView } from '@gptmaker/contracts';
+import type { AdminResponseTraceView, ResponseTraceView, TraceToolView } from '@gptmaker/contracts';
 import { Modal } from '@/components/modal';
 import { Alert, Badge, Loading, type Tone } from '@/components/ui';
 import { MESSAGES } from '@/i18n/config';
@@ -15,7 +15,7 @@ export const ADMIN_TRACE_LABELS: TraceLabels = MESSAGES['pt-BR'].chats.trace;
 export type TraceState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; trace: ResponseTraceView };
+  | { status: 'ready'; trace: ResponseTraceView | AdminResponseTraceView };
 
 const fill = (template: string, values: Record<string, string | number>) =>
   template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
@@ -53,27 +53,86 @@ export function ResponseTraceModal({
   labels,
   state,
   onClose,
+  showPrompt = false,
 }: {
   labels: TraceLabels;
   state: TraceState;
   onClose: () => void;
+  /** Só o backoffice liga: o portal nunca mostra o prompt, mesmo que o campo viesse na resposta. */
+  showPrompt?: boolean;
 }) {
   return (
     <Modal title={labels.title} onRequestClose={onClose}>
       {state.status === 'loading' && <Loading label={labels.loading} />}
       {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}
-      {state.status === 'ready' && <TraceBody labels={labels} trace={state.trace} />}
+      {state.status === 'ready' && (
+        <TraceBody labels={labels} trace={state.trace} showPrompt={showPrompt} />
+      )}
     </Modal>
   );
 }
 
-function TraceBody({ labels, trace }: { labels: TraceLabels; trace: ResponseTraceView }) {
+/**
+ * Prompt enviado ao modelo (spec agent-admin-view): só aparece no backoffice, cujo rastro traz o
+ * campo `prompt`; a resposta do portal não o tem e este bloco nem é desenhado. Recolhido por padrão.
+ */
+function PromptSection({
+  labels,
+  prompt,
+}: {
+  labels: TraceLabels;
+  prompt: AdminResponseTraceView['prompt'];
+}) {
+  return (
+    <section aria-label={labels.promptTitle}>
+      <details className="rounded-xl border border-zinc-200 p-4">
+        <summary className="cursor-pointer text-sm font-semibold text-zinc-900">
+          {labels.promptTitle}
+        </summary>
+        {prompt ? (
+          <div className="mt-3">
+            <p className="text-xs text-zinc-500">{labels.promptHint}</p>
+            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+              <dt className="text-zinc-500">{labels.promptModel}</dt>
+              <dd className="text-zinc-800">{prompt.model}</dd>
+              <dt className="text-zinc-500">{labels.promptMaxTokens}</dt>
+              <dd className="text-zinc-800">{prompt.maxTokens}</dd>
+              <dt className="text-zinc-500">{labels.promptHistory}</dt>
+              <dd className="text-zinc-800">{prompt.historyMessages}</dd>
+              <dt className="text-zinc-500">{labels.promptTools}</dt>
+              <dd className="break-words text-zinc-800">
+                {prompt.tools.length ? prompt.tools.join(', ') : labels.promptToolsEmpty}
+              </dd>
+            </dl>
+            <Block label={labels.promptSystem} text={prompt.system} />
+            {prompt.truncated && <p className="mt-2 text-xs text-zinc-500">{labels.truncated}</p>}
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-zinc-600">{labels.promptMissing}</p>
+        )}
+      </details>
+    </section>
+  );
+}
+
+function TraceBody({
+  labels,
+  trace,
+  showPrompt,
+}: {
+  labels: TraceLabels;
+  trace: ResponseTraceView | AdminResponseTraceView;
+  showPrompt: boolean;
+}) {
   if (!trace.recorded) return <Alert tone="warning">{labels.notRecorded}</Alert>;
-  if (trace.knowledge.length === 0 && trace.tools.length === 0) {
+  const prompt = showPrompt && 'prompt' in trace ? trace.prompt : undefined;
+  const hasPromptSlot = prompt !== undefined;
+  if (trace.knowledge.length === 0 && trace.tools.length === 0 && !hasPromptSlot) {
     return <p className="text-sm text-zinc-600">{labels.nothingUsed}</p>;
   }
   return (
     <div className="space-y-6">
+      {hasPromptSlot && <PromptSection labels={labels} prompt={prompt} />}
       <section aria-label={labels.knowledgeTitle}>
         <h3 className="text-sm font-semibold text-zinc-900">{labels.knowledgeTitle}</h3>
         {trace.knowledge.length === 0 ? (
