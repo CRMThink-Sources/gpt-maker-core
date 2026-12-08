@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, inArray } from 'drizzle-orm';
+import type { KnowledgeLookup } from '../knowledge';
 import { DB, type Database } from '../../shared/database/database.module';
 import { engineResponseTrace } from '../../shared/database/schema/index';
 
@@ -15,6 +16,8 @@ export interface ResponseTraceEntry {
   tools: string;
   /** JSON do prompt enviado, já truncado; ausente quando o motor não o informou. */
   prompt?: string;
+  /** Resultado da busca de conhecimento (só números e o motivo; sem cifra). */
+  knowledgeLookup?: KnowledgeLookup | null;
 }
 
 export interface StoredResponseTrace {
@@ -23,6 +26,8 @@ export interface StoredResponseTrace {
   tools: string;
   /** Só vem quando a leitura pediu `withPrompt`; nulo se não foi gravado. */
   prompt?: string | null;
+  /** JSON como veio do banco; quem lê valida com `parseLookup`. */
+  knowledgeLookup: unknown;
 }
 
 /**
@@ -52,6 +57,7 @@ export class ResponseTraceRepository {
         assistantMessageId: engineResponseTrace.assistantMessageId,
         knowledge: engineResponseTrace.knowledge,
         tools: engineResponseTrace.tools,
+        knowledgeLookup: engineResponseTrace.knowledgeLookup,
         ...(options.withPrompt && { prompt: engineResponseTrace.prompt }),
       })
       .from(engineResponseTrace)

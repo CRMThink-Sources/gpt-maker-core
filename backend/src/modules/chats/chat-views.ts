@@ -1,4 +1,4 @@
-import type { ResponseTraceView } from '@gptmaker/contracts';
+import type { KnowledgeLookupView, ResponseTraceView } from '@gptmaker/contracts';
 import type { StoredTraceKnowledge, StoredTraceTool } from '../engine';
 import type { TrainingLabel } from './chats.repository';
 
@@ -25,7 +25,11 @@ export function trainingName(label: TrainingLabel): string {
 /** Rastro gravado + nomes resolvidos na leitura; treinamento que sumiu fica `removed`. */
 export function traceView(
   messageId: string,
-  stored: { knowledge: StoredTraceKnowledge[]; tools: StoredTraceTool[] },
+  stored: {
+    knowledge: StoredTraceKnowledge[];
+    tools: StoredTraceTool[];
+    lookup: KnowledgeLookupView | null;
+  },
   trainings: ReadonlyMap<string, TrainingLabel>,
 ): ResponseTraceView {
   return {
@@ -43,6 +47,7 @@ export function traceView(
       };
     }),
     tools: stored.tools.map((tool) => ({ ...tool })),
+    lookup: stored.lookup,
   };
 }
 
@@ -52,4 +57,5 @@ export const noTrace = (messageId: string): ResponseTraceView => ({
   recorded: false,
   knowledge: [],
   tools: [],
+  lookup: null,
 });

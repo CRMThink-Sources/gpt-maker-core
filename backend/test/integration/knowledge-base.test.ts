@@ -404,6 +404,29 @@ describe('base de conhecimento: indexação e busca', () => {
       expect(found).toEqual([]);
     });
 
+    it('sem maxDistance devolve o mais próximo mesmo longe, sempre só do tenant e agente e dentro da validade', async () => {
+      const mine = await newAgent();
+      const other = await newAgent();
+      const near = await newTraining(mine, 'Valor inicial sistema solar');
+      const theirs = await newTraining(other, 'Valor inicial sistema solar');
+      const old = await newTraining(mine, 'Valor inicial sistema solar expirado', {
+        expiresAt: new Date(Date.now() + HOUR),
+      });
+      for (const t of [near, theirs, old]) await indexer.index(t.tenantId, t.id);
+
+      const found = await repository.search({
+        tenantId: mine.tenantId,
+        agentId: mine.agentId,
+        embedding: vectorOf('nada em comum aqui'),
+        limit: 4,
+        now: new Date(Date.now() + 2 * HOUR),
+      });
+
+      // Só o do próprio agente e ainda válido, mesmo muito longe do que foi perguntado.
+      expect(found.map((chunk) => chunk.trainingId)).toEqual([near.id]);
+      expect(found[0]!.distance).toBeGreaterThan(0.6);
+    });
+
     it('apagar o treinamento tira o trecho da busca', async () => {
       const owner = await newAgent();
       const t = await newTraining(owner, 'Texto para apagar');

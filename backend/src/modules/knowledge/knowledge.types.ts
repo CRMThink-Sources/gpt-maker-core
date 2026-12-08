@@ -23,6 +23,16 @@ export interface KnowledgeSource {
   content: string;
 }
 
+/** Como terminou a busca (spec internal-engine): só números e o motivo, nunca texto. */
+export interface KnowledgeLookup {
+  /** Distância máxima aceita. */
+  limit: number;
+  /** Menor distância encontrada, mesmo acima do limite; nulo sem trecho válido. */
+  nearest: number | null;
+  /** Por que nenhum trecho foi usado; nulo quando algum foi. */
+  empty: 'ABOVE_LIMIT' | 'NONE_INDEXED' | 'FAILED' | 'NO_TEXT' | null;
+}
+
 export interface KnowledgeResult {
   /** Trechos relevantes, do mais próximo ao menos; vazio quando nada é relevante. */
   snippets: string[];
@@ -30,6 +40,8 @@ export interface KnowledgeResult {
   sources?: KnowledgeSource[];
   /** Ausente quando a busca nem chegou a gerar o vetor (sem texto, sem chave, falha). */
   usage?: KnowledgeUsage;
+  /** Ausente só em quem não busca (`noKnowledge`). */
+  lookup?: KnowledgeLookup;
 }
 
 export interface KnowledgeProvider {

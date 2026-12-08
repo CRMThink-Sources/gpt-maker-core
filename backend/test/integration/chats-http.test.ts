@@ -437,8 +437,20 @@ describe('portal: conversas do agente e rastro da resposta (rotas HTTP)', () => 
       const a = await get(portal, `/chat1/messages/${old.id}/trace`).expect(200);
       const b = await get(portal, `/chat1/messages/${empty.id}/trace`).expect(200);
 
-      expect(a.body).toEqual({ messageId: old.id, recorded: false, knowledge: [], tools: [] });
-      expect(b.body).toEqual({ messageId: empty.id, recorded: true, knowledge: [], tools: [] });
+      expect(a.body).toEqual({
+        messageId: old.id,
+        recorded: false,
+        knowledge: [],
+        tools: [],
+        lookup: null,
+      });
+      expect(b.body).toEqual({
+        messageId: empty.id,
+        recorded: true,
+        knowledge: [],
+        tools: [],
+        lookup: null,
+      });
     });
 
     it('mensagem de outro tenant, de outro diálogo ou do cliente responde 404', async () => {

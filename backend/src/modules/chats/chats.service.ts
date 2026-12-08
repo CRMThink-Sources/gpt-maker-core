@@ -14,6 +14,7 @@ import { DomainError } from '../../shared/http/api-exception.filter';
 import { isTestDialog } from '../agent-test';
 import {
   ResponseTraceRepository,
+  parseLookup,
   parsePromptBlob,
   parseTraceBlob,
   type StoredTraceKnowledge,
@@ -179,7 +180,11 @@ export class ChatsService {
     return {
       view: traceView(
         messageId,
-        { knowledge, tools: parseTraceBlob<StoredTraceTool>(stored.tools) },
+        {
+          knowledge,
+          tools: parseTraceBlob<StoredTraceTool>(stored.tools),
+          lookup: parseLookup(stored.knowledgeLookup),
+        },
         trainings,
       ),
       prompt: withPrompt && stored.prompt ? parsePromptBlob(stored.prompt) : null,

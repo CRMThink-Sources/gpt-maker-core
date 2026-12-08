@@ -68,6 +68,20 @@ export class ConversationHistoryService {
     return this.repository.sessionStart(tenantId, dialogId);
   }
 
+  /** Última mensagem do agente na sessão atual (contexto da busca de conhecimento); `null` se não há. */
+  async lastAssistantMessage(
+    tenantId: string,
+    agentId: string,
+    dialogKey: string,
+    since: Date | null = null,
+  ): Promise<string | null> {
+    const [row] = await this.repository.recent(tenantId, agentId, dialogKey, 1, {
+      since,
+      roles: ['ASSISTANT'],
+    });
+    return row?.content ?? null;
+  }
+
   /** Resultados de ferramenta da sessão, só o mais recente por ferramenta, do mais novo ao mais antigo. */
   async loadToolResults(
     tenantId: string,

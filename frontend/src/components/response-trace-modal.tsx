@@ -1,8 +1,9 @@
 'use client';
 
 import type { AdminResponseTraceView, ResponseTraceView, TraceToolView } from '@gptmaker/contracts';
+import { useEffect, useRef, useState } from 'react';
 import { Modal } from '@/components/modal';
-import { Alert, Badge, Loading, type Tone } from '@/components/ui';
+import { Alert, Badge, Loading, buttonClass, type Tone } from '@/components/ui';
 import { MESSAGES } from '@/i18n/config';
 import { knowledgeLabelKind, prettyJson, proximityPercent } from '@/lib/agent-chats';
 
@@ -32,15 +33,101 @@ const OUTCOME_TONE: Record<TraceToolView['outcome'], Tone> = {
   failed: 'red',
 };
 
-/** Bloco de texto preservando quebras e com rolagem própria (retornos podem ser longos). */
-function Block({ label, text }: { label: string; text: string }) {
+/**
+ * Copia o texto do bloco. `navigator.clipboard` some fora de contexto seguro (ex.: iframe do Bitrix)
+ * e pode ser negado: nos dois casos só não confirma, nada quebra. O nome acessível leva o do bloco.
+ */
+function CopyButton({ text, name, labels }: { text: string; name: string; labels: TraceLabels }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      return;
+    }
+    setCopied(true);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), 1500);
+  };
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void copy()}
+        aria-label={`${labels.copy}: ${name}`}
+        className={buttonClass('ghost', 'sm')}
+      >
+        {copied ? labels.copied : labels.copy}
+      </button>
+      <span role="status" className="sr-only">
+        {copied ? labels.copied : ''}
+      </span>
+    </>
+  );
+}
+
+/** Bloco de texto preservando quebras, com rolagem própria (retornos podem ser longos) e cópia. */
+function Block({ label, text, labels }: { label: string; text: string; labels: TraceLabels }) {
   return (
     <div className="mt-3">
-      <p className="text-xs font-medium text-zinc-500">{label}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium text-zinc-500">{label}</p>
+        <CopyButton text={text} name={label} labels={labels} />
+      </div>
       <pre className="mt-1 max-h-60 overflow-auto rounded-lg bg-zinc-50 p-3 text-xs break-words whitespace-pre-wrap text-zinc-800">
         {text}
       </pre>
     </div>
+  );
+}
+
+/** Resumo do topo: contagens e, sem treinamento usado, o motivo da busca vazia (spec internal-engine). */
+function Summary({
+  labels,
+  trace,
+  showNothingUsed,
+}: {
+  labels: TraceLabels;
+  trace: ResponseTraceView | AdminResponseTraceView;
+  showNothingUsed: boolean;
+}) {
+  const lookup = trace.lookup;
+  const reason =
+    trace.knowledge.length > 0 || !lookup?.empty
+      ? null
+      : {
+          ABOVE_LIMIT: fill(labels.lookupAboveLimit, {
+            nearest: lookup.nearest === null ? 0 : proximityPercent(lookup.nearest),
+            limit: proximityPercent(lookup.limit),
+          }),
+          NONE_INDEXED: labels.lookupNoneIndexed,
+          FAILED: labels.lookupFailed,
+          NO_TEXT: labels.lookupNoText,
+        }[lookup.empty];
+  return (
+    <section aria-label={labels.summaryTitle} className="rounded-xl bg-zinc-50 p-4">
+      <dl className="grid grid-cols-2 gap-4">
+        <div>
+          <dt className="text-xs font-medium text-zinc-500">{labels.knowledgeTitle}</dt>
+          <dd className="text-2xl font-semibold text-zinc-900">{trace.knowledge.length}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-medium text-zinc-500">{labels.toolsTitle}</dt>
+          <dd className="text-2xl font-semibold text-zinc-900">{trace.tools.length}</dd>
+        </div>
+      </dl>
+      {reason && <p className="mt-3 text-sm text-zinc-700">{reason}</p>}
+      {showNothingUsed && trace.knowledge.length === 0 && trace.tools.length === 0 && !reason && (
+        <p className="mt-3 text-sm text-zinc-600">{labels.nothingUsed}</p>
+      )}
+    </section>
   );
 }
 
@@ -62,7 +149,7 @@ export function ResponseTraceModal({
   showPrompt?: boolean;
 }) {
   return (
-    <Modal title={labels.title} onRequestClose={onClose}>
+    <Modal title={labels.title} onRequestClose={onClose} size="wide">
       {state.status === 'loading' && <Loading label={labels.loading} />}
       {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}
       {state.status === 'ready' && (
@@ -104,7 +191,7 @@ function PromptSection({
                 {prompt.tools.length ? prompt.tools.join(', ') : labels.promptToolsEmpty}
               </dd>
             </dl>
-            <Block label={labels.promptSystem} text={prompt.system} />
+            <Block label={labels.promptSystem} text={prompt.system} labels={labels} />
             {prompt.truncated && <p className="mt-2 text-xs text-zinc-500">{labels.truncated}</p>}
           </div>
         ) : (
@@ -127,11 +214,9 @@ function TraceBody({
   if (!trace.recorded) return <Alert tone="warning">{labels.notRecorded}</Alert>;
   const prompt = showPrompt && 'prompt' in trace ? trace.prompt : undefined;
   const hasPromptSlot = prompt !== undefined;
-  if (trace.knowledge.length === 0 && trace.tools.length === 0 && !hasPromptSlot) {
-    return <p className="text-sm text-zinc-600">{labels.nothingUsed}</p>;
-  }
   return (
     <div className="space-y-6">
+      <Summary labels={labels} trace={trace} showNothingUsed={!hasPromptSlot} />
       {hasPromptSlot && <PromptSection labels={labels} prompt={prompt} />}
       <section aria-label={labels.knowledgeTitle}>
         <h3 className="text-sm font-semibold text-zinc-900">{labels.knowledgeTitle}</h3>
@@ -187,9 +272,11 @@ function TraceBody({
                     {fill(labels.duration, { ms: tool.durationMs })}
                   </span>
                 </div>
-                <Block label={labels.arguments} text={prettyJson(tool.args)} />
-                <Block label={labels.returned} text={tool.output} />
-                {tool.detail && <Block label={labels.details} text={prettyJson(tool.detail)} />}
+                <Block label={labels.arguments} text={prettyJson(tool.args)} labels={labels} />
+                <Block label={labels.returned} text={tool.output} labels={labels} />
+                {tool.detail && (
+                  <Block label={labels.details} text={prettyJson(tool.detail)} labels={labels} />
+                )}
                 {tool.truncated && <p className="mt-2 text-xs text-zinc-500">{labels.truncated}</p>}
               </li>
             ))}

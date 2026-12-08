@@ -20,6 +20,7 @@ export { ConversationHistoryService, approxTokens } from './conversation-history
 export { ConversationRetentionJob } from './conversation-retention.job';
 export { ResponseTraceRepository, type StoredResponseTrace } from './response-trace.repository';
 export {
+  parseLookup,
   parsePromptBlob,
   parseTraceBlob,
   type StoredTraceKnowledge,

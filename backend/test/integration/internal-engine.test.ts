@@ -787,6 +787,77 @@ describe('motor interno', () => {
       expect(reply?.usage?.embeddingCostUsd).toBeCloseTo(0.0000001, 12);
     });
 
+    describe('consulta com contexto e resultado da busca', () => {
+      const question = 'Quer saber o valor inicial do sistema solar?';
+
+      it('mensagem curta acha o trecho com a pergunta do agente e o rastro registra o resultado', async () => {
+        ({ tenantId, agentId } = await newAgent());
+        await teach({ tenantId, agentId }, 'Valor inicial sistema solar a partir de quinze mil');
+        await db.insert(conversationMessage).values({
+          tenantId,
+          agentId,
+          dialogKey: `${tenantId}:dialogo-1`,
+          role: 'ASSISTANT',
+          content: question,
+        });
+
+        await withKnowledge.reply(input({ text: 'quero sim' }));
+
+        expect(systemOf()).toContain('quinze mil');
+        const [row] = await eventually(async () => {
+          const rows = await traceOf({ tenantId });
+          return rows.length ? rows : undefined;
+        });
+        expect(row!.knowledgeLookup).toMatchObject({ limit: 0.6, empty: null });
+        expect((row!.knowledgeLookup as { nearest: number }).nearest).toBeLessThan(0.6);
+      });
+
+      it('sem a pergunta do agente a mesma mensagem curta não acha e o motivo é ABOVE_LIMIT', async () => {
+        ({ tenantId, agentId } = await newAgent());
+        await teach({ tenantId, agentId }, 'Valor inicial sistema solar a partir de quinze mil');
+
+        await withKnowledge.reply(input({ text: 'quero sim' }));
+
+        expect(systemOf()).not.toContain('quinze mil');
+        const [row] = await eventually(async () => {
+          const rows = await traceOf({ tenantId });
+          return rows.length ? rows : undefined;
+        });
+        expect(row!.knowledgeLookup).toMatchObject({ limit: 0.6, empty: 'ABOVE_LIMIT' });
+        expect((row!.knowledgeLookup as { nearest: number }).nearest).toBeGreaterThan(0.6);
+      });
+
+      it('agente sem treinamento indexado: motivo NONE_INDEXED', async () => {
+        ({ tenantId, agentId } = await newAgent());
+
+        await withKnowledge.reply(input({ text: 'quero sim' }));
+
+        const [row] = await eventually(async () => {
+          const rows = await traceOf({ tenantId });
+          return rows.length ? rows : undefined;
+        });
+        expect(row!.knowledgeLookup).toEqual({ limit: 0.6, nearest: null, empty: 'NONE_INDEXED' });
+      });
+
+      it('pergunta do agente de outro tenant, no mesmo diálogo, nunca entra na consulta', async () => {
+        const other = await newAgent();
+        ({ tenantId, agentId } = await newAgent());
+        await teach({ tenantId, agentId }, 'Valor inicial sistema solar a partir de quinze mil');
+        // Mesma chave de diálogo que o agente alvo consulta; só tenant e agente diferem.
+        await db.insert(conversationMessage).values({
+          tenantId: other.tenantId,
+          agentId: other.agentId,
+          dialogKey: `${tenantId}:dialogo-1`,
+          role: 'ASSISTANT',
+          content: question,
+        });
+
+        await withKnowledge.reply(input({ text: 'quero sim' }));
+
+        expect(systemOf()).not.toContain('quinze mil');
+      });
+    });
+
     it('nada relevante: sem material e com a instrução de quando o agente não souber', async () => {
       ({ tenantId, agentId } = await newAgent({
         settings: { onLackKnowLedge: 'Transfira o cliente para um atendente.' },
