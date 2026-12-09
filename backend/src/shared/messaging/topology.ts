@@ -68,11 +68,22 @@ export function channelRetryName(delayMs: number): string {
   return `channel.retry.${delayMs}ms`;
 }
 
+/**
+ * Exchange e fila de espera do lote de mensagens do cliente (spec inbound-message-batching). Mesmo
+ * molde das retentativas: sem consumidor, TTL = janela e, vencido, o aviso volta a
+ * `channel.inbound` com a routing key do diálogo (mesma partição). O atraso está no nome.
+ */
+export function channelDebounceName(delayMs: number): string {
+  return `channel.debounce.${delayMs}ms`;
+}
+
 /** Cabeçalhos das mensagens de `channel.inbound`. */
 export const CHANNEL_HEADERS = {
   /** Tentativas já feitas (ausente na primeira entrega). */
   attempt: 'x-attempt',
   lastError: 'x-last-error',
+  /** Aviso de fechamento do lote: JSON `{ seq, attempt }` (ver `inbound-batch.ts`). */
+  batch: 'x-batch',
 } as const;
 
 /**

@@ -4,6 +4,7 @@ import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import {
   AMQP_CHANNELS,
+  channelDebounceName,
   channelInboundQueue,
   channelRetryName,
   EXCHANGES,
@@ -35,9 +36,31 @@ function channelTopology(env: Env) {
     exchange: channelRetryName(delayMs),
     routingKey: '',
   }));
+  // Espera do lote de mensagens seguidas (só com a junção ligada); sem DLX com routing key, o
+  // aviso volta com a do diálogo.
+  const debounce =
+    env.CHANNEL_DEBOUNCE_MS > 0
+      ? {
+          exchange: { name: channelDebounceName(env.CHANNEL_DEBOUNCE_MS), type: 'fanout' },
+          queue: {
+            name: channelDebounceName(env.CHANNEL_DEBOUNCE_MS),
+            createQueueIfNotExists: true,
+            options: {
+              durable: true,
+              arguments: {
+                'x-message-ttl': env.CHANNEL_DEBOUNCE_MS,
+                'x-dead-letter-exchange': EXCHANGES.channelInbound,
+              },
+            },
+            exchange: channelDebounceName(env.CHANNEL_DEBOUNCE_MS),
+            routingKey: '',
+          },
+        }
+      : null;
   return {
     exchanges: [
       { name: EXCHANGES.channelInbound, type: 'x-consistent-hash' },
+      ...(debounce ? [debounce.exchange] : []),
       { name: EXCHANGES.channelDeadLetter, type: 'fanout' },
       ...env.CHANNEL_RETRY_DELAYS_MS.map((delayMs) => ({
         name: channelRetryName(delayMs),
@@ -47,6 +70,7 @@ function channelTopology(env: Env) {
     queues: [
       ...partitions,
       ...retries,
+      ...(debounce ? [debounce.queue] : []),
       {
         name: QUEUES.channelDeadLetter,
         createQueueIfNotExists: true,

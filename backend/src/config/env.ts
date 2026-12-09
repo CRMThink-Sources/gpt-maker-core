@@ -212,6 +212,14 @@ export const envSchema = z
           .filter((item) => Number.isInteger(item) && item > 0),
       )
       .pipe(z.array(z.number()).min(1).max(10)),
+    /**
+     * Janela de junção das mensagens seguidas do cliente no mesmo diálogo (spec
+     * inbound-message-batching): o lote só segue ao agente depois desse tempo sem mensagem nova.
+     * `0` desliga e mantém uma resposta por mensagem.
+     */
+    CHANNEL_DEBOUNCE_MS: z.coerce.number().int().min(0).max(30_000).default(3000),
+    /** Teto do lote desde a primeira mensagem (com tolerância de uma janela). */
+    CHANNEL_DEBOUNCE_MAX_MS: z.coerce.number().int().positive().max(120_000).default(10_000),
 
     /** Chamadas por segundo por portal Bitrix24 (limite do plano ~2 req/s, design D13). */
     BITRIX_RATE_LIMIT_PER_SECOND: z.coerce.number().int().positive().default(2),
@@ -261,6 +269,13 @@ export const envSchema = z
     ),
   })
   .superRefine((env, ctx) => {
+    if (env.CHANNEL_DEBOUNCE_MAX_MS < env.CHANNEL_DEBOUNCE_MS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CHANNEL_DEBOUNCE_MAX_MS'],
+        message: 'não pode ser menor que CHANNEL_DEBOUNCE_MS',
+      });
+    }
     // Motor ligado sem chave: toda resposta falharia com erro permanente e iria para a DLQ.
     if (env.INTERNAL_ENGINE_ENABLED && !env.OPENROUTER_API_KEY) {
       ctx.addIssue({

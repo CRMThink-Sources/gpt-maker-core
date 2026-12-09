@@ -30,6 +30,17 @@ describe('loadEnv', () => {
     expect(env).toMatchObject({ APP_ROLE: 'worker', PORT: 8080, LOG_PRETTY: true });
   });
 
+  it('junção de mensagens: padrões, desligar e teto menor que a janela', () => {
+    expect(loadEnv(base)).toMatchObject({
+      CHANNEL_DEBOUNCE_MS: 3000,
+      CHANNEL_DEBOUNCE_MAX_MS: 10_000,
+    });
+    expect(loadEnv({ ...base, CHANNEL_DEBOUNCE_MS: '0' }).CHANNEL_DEBOUNCE_MS).toBe(0);
+    expect(() =>
+      loadEnv({ ...base, CHANNEL_DEBOUNCE_MS: '8000', CHANNEL_DEBOUNCE_MAX_MS: '5000' }),
+    ).toThrow(/CHANNEL_DEBOUNCE_MAX_MS/);
+  });
+
   it('ferramentas do CRM desligadas por padrão', () => {
     expect(loadEnv(base)).toMatchObject({
       CRM_TOOLS_ENABLED: false,
