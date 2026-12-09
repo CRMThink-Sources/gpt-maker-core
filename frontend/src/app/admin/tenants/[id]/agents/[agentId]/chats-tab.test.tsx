@@ -57,6 +57,14 @@ describe('aba Conversas do backoffice', () => {
       messageId: 'm2',
       recorded: true,
       knowledge: [],
+      usage: {
+        model: 'openai/modelo',
+        promptTokens: 4651,
+        completionTokens: 150,
+        embeddingTokens: 9,
+        estimatedCostUsd: 0.00054,
+        reportedCostUsd: null,
+      },
       prompt: {
         system: 'Você é Ana.',
         truncated: false,
@@ -85,6 +93,7 @@ describe('aba Conversas do backoffice', () => {
     expect(await screen.findByText('retorno bruto')).toBeTruthy();
     // No backoffice o rastro traz o bloco do prompt enviado (recolhido).
     expect(screen.getByText('Prompt enviado')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Consumo' })).toBeTruthy();
     expect(api).toHaveBeenLastCalledWith(
       '/admin/tenants/t1/agents/a1/chats/chat1/messages/m2/trace',
     );

@@ -134,7 +134,27 @@ export interface PromptSentView {
   tools: string[];
 }
 
-/** Rastro como o backoffice o lê: o do portal mais o prompt enviado (nulo se não foi gravado). */
+/**
+ * Consumo medido da resposta (spec internal-engine, design D5). Só o backoffice o recebe: o cliente
+ * paga créditos fixos e tokens e custo expõem a margem. O custo estimado já inclui a embedding.
+ */
+export interface ResponseUsageView {
+  /** Id do modelo no OpenRouter. */
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  embeddingTokens: number;
+  /** Tokens × preço gravado do modelo, mais a embedding da busca (USD). */
+  estimatedCostUsd: number;
+  /** Custo informado pelo OpenRouter (USD); pode ser menor que o estimado com cache. */
+  reportedCostUsd: number | null;
+}
+
+/**
+ * Rastro como o backoffice o lê: o do portal mais o prompt enviado (nulo se não foi gravado) e o
+ * consumo (nulo antes do recurso, no teste do agente ou enquanto o worker não gravou o uso).
+ */
 export interface AdminResponseTraceView extends ResponseTraceView {
   prompt: PromptSentView | null;
+  usage: ResponseUsageView | null;
 }

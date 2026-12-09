@@ -22,6 +22,8 @@ export interface ResponseTraceEntry {
 
 export interface StoredResponseTrace {
   assistantMessageId: string;
+  /** A chave do evento de uso (`engine_usage`); só para o serviço ligar os dois, nunca vai à tela. */
+  messageId: string;
   knowledge: string;
   tools: string;
   /** Só vem quando a leitura pediu `withPrompt`; nulo se não foi gravado. */
@@ -55,6 +57,7 @@ export class ResponseTraceRepository {
     const [row] = await this.db
       .select({
         assistantMessageId: engineResponseTrace.assistantMessageId,
+        messageId: engineResponseTrace.messageId,
         knowledge: engineResponseTrace.knowledge,
         tools: engineResponseTrace.tools,
         knowledgeLookup: engineResponseTrace.knowledgeLookup,

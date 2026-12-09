@@ -127,6 +127,7 @@ describe('ResponseTraceModal', () => {
         knowledge: [],
         tools: [],
         lookup: null,
+        usage: null,
         prompt,
         ...over,
       } as AdminResponseTraceView,
@@ -330,6 +331,7 @@ describe('ResponseTraceModal', () => {
               knowledge: [],
               tools: [],
               lookup: null,
+              usage: null,
               prompt: {
                 system: 'Você é Ana.',
                 truncated: false,
@@ -348,6 +350,88 @@ describe('ResponseTraceModal', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Copiar: Prompt de sistema' }));
 
       expect(writeText).toHaveBeenCalledWith('Você é Ana.');
+    });
+  });
+
+  describe('consumo (só backoffice)', () => {
+    const usage = {
+      model: 'anthropic/claude-haiku-5.5',
+      promptTokens: 4651,
+      completionTokens: 150,
+      embeddingTokens: 9,
+      estimatedCostUsd: 0.00054,
+      reportedCostUsd: 0.00051,
+    };
+    const adminState = (over: Record<string, unknown>): TraceState => ({
+      status: 'ready',
+      trace: {
+        messageId: 'm1',
+        recorded: true,
+        knowledge: [],
+        tools: [],
+        lookup: null,
+        prompt: null,
+        usage,
+        ...over,
+      } as AdminResponseTraceView,
+    });
+    const openAdmin = (state: TraceState) =>
+      render(
+        <ResponseTraceModal
+          labels={ADMIN_TRACE_LABELS}
+          state={state}
+          onClose={vi.fn()}
+          showPrompt
+        />,
+      );
+
+    it('mostra os tokens, os custos e o modelo da resposta', () => {
+      openAdmin(adminState({}));
+
+      const section = screen.getByRole('region', { name: 'Consumo' });
+      expect(within(section).getByText('anthropic/claude-haiku-5.5')).toBeTruthy();
+      expect(within(section).getByText('4.651')).toBeTruthy();
+      expect(within(section).getByText('150')).toBeTruthy();
+      expect(within(section).getByText('9')).toBeTruthy();
+      expect(within(section).getByText('US$ 0,00054')).toBeTruthy();
+      expect(within(section).getByText('US$ 0,00051')).toBeTruthy();
+    });
+
+    it('custo muito pequeno não vira zero', () => {
+      openAdmin(adminState({ usage: { ...usage, estimatedCostUsd: 0.0000032 } }));
+
+      const section = screen.getByRole('region', { name: 'Consumo' });
+      expect(within(section).getByText('US$ 0,0000032')).toBeTruthy();
+    });
+
+    it('sem custo reportado mostra só o estimado', () => {
+      openAdmin(adminState({ usage: { ...usage, reportedCostUsd: null } }));
+
+      const section = screen.getByRole('region', { name: 'Consumo' });
+      expect(within(section).getByText('US$ 0,00054')).toBeTruthy();
+      expect(within(section).queryByText('Custo reportado pelo OpenRouter')).toBeNull();
+    });
+
+    it('sem uso gravado explica em vez de mostrar zeros', () => {
+      openAdmin(adminState({ usage: null }));
+
+      const section = screen.getByRole('region', { name: 'Consumo' });
+      expect(within(section).getByText(/consumo desta resposta não está disponível/)).toBeTruthy();
+      expect(within(section).queryByText('Tokens de entrada')).toBeNull();
+    });
+
+    it('sem showPrompt (portal) não mostra a seção nem se o campo vier na resposta', () => {
+      open(adminState({}));
+
+      expect(screen.queryByRole('region', { name: 'Consumo' })).toBeNull();
+      expect(screen.queryByText('anthropic/claude-haiku-5.5')).toBeNull();
+      expect(screen.queryByText('4.651')).toBeNull();
+    });
+
+    it('rastro do portal (sem o campo usage) não mostra a seção mesmo com showPrompt', () => {
+      openAdmin(ready({}));
+
+      expect(screen.queryByRole('region', { name: 'Consumo' })).toBeNull();
     });
   });
 });

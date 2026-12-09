@@ -202,6 +202,55 @@ function PromptSection({
   );
 }
 
+/**
+ * Formatação fixa em pt-BR de propósito: a seção só aparece no backoffice, que não tem seletor de
+ * idioma. Custo por resposta é de frações de centavo: mínimo de 5 casas e até 8, para nunca virar zero. */
+const usd = (value: number) =>
+  `US$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 5, maximumFractionDigits: 8 })}`;
+
+/**
+ * Consumo medido da resposta (spec agent-admin-view): só o backoffice o recebe e liga; o portal
+ * nunca o desenha, pois tokens e custo expõem a margem. Sem registro, explica em vez de zerar.
+ */
+function UsageSection({
+  labels,
+  usage,
+}: {
+  labels: TraceLabels;
+  usage: AdminResponseTraceView['usage'];
+}) {
+  return (
+    <section aria-label={labels.usageTitle} className="rounded-xl border border-zinc-200 p-4">
+      <h3 className="text-sm font-semibold text-zinc-900">{labels.usageTitle}</h3>
+      {usage ? (
+        <>
+          <p className="mt-1 text-xs text-zinc-500">{labels.usageHint}</p>
+          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+            <dt className="text-zinc-500">{labels.usageModel}</dt>
+            <dd className="break-words text-zinc-800">{usage.model}</dd>
+            <dt className="text-zinc-500">{labels.usagePrompt}</dt>
+            <dd className="text-zinc-800">{usage.promptTokens.toLocaleString('pt-BR')}</dd>
+            <dt className="text-zinc-500">{labels.usageCompletion}</dt>
+            <dd className="text-zinc-800">{usage.completionTokens.toLocaleString('pt-BR')}</dd>
+            <dt className="text-zinc-500">{labels.usageEmbedding}</dt>
+            <dd className="text-zinc-800">{usage.embeddingTokens.toLocaleString('pt-BR')}</dd>
+            <dt className="text-zinc-500">{labels.usageEstimated}</dt>
+            <dd className="text-zinc-800">{usd(usage.estimatedCostUsd)}</dd>
+            {usage.reportedCostUsd !== null && (
+              <>
+                <dt className="text-zinc-500">{labels.usageReported}</dt>
+                <dd className="text-zinc-800">{usd(usage.reportedCostUsd)}</dd>
+              </>
+            )}
+          </dl>
+        </>
+      ) : (
+        <p className="mt-2 text-sm text-zinc-600">{labels.usageMissing}</p>
+      )}
+    </section>
+  );
+}
+
 function TraceBody({
   labels,
   trace,
@@ -214,9 +263,11 @@ function TraceBody({
   if (!trace.recorded) return <Alert tone="warning">{labels.notRecorded}</Alert>;
   const prompt = showPrompt && 'prompt' in trace ? trace.prompt : undefined;
   const hasPromptSlot = prompt !== undefined;
+  const usage = showPrompt && 'usage' in trace ? trace.usage : undefined;
   return (
     <div className="space-y-6">
       <Summary labels={labels} trace={trace} showNothingUsed={!hasPromptSlot} />
+      {usage !== undefined && <UsageSection labels={labels} usage={usage} />}
       {hasPromptSlot && <PromptSection labels={labels} prompt={prompt} />}
       <section aria-label={labels.knowledgeTitle}>
         <h3 className="text-sm font-semibold text-zinc-900">{labels.knowledgeTitle}</h3>

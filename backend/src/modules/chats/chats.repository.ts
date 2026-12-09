@@ -6,6 +6,7 @@ import {
   aiModel,
   conversationMessage,
   dialogState,
+  engineUsage,
   training,
 } from '../../shared/database/schema/index';
 
@@ -223,6 +224,53 @@ export class ChatsRepository {
         ),
       );
     return row !== undefined;
+  }
+
+  /**
+   * Consumo medido da resposta (`engine_usage`, chave `message_id` do rastro) com o id do modelo no
+   * OpenRouter. Filtra tenant e agente; sem registro (antes do recurso, teste ou worker ainda não
+   * gravou), `null`. Os `numeric` voltam como texto do driver.
+   */
+  async usageOf(
+    tenantId: string,
+    agentId: string,
+    messageId: string,
+  ): Promise<{
+    model: string;
+    promptTokens: number;
+    completionTokens: number;
+    embeddingTokens: number;
+    estimatedCostUsd: number;
+    reportedCostUsd: number | null;
+  } | null> {
+    const [row] = await this.db
+      .select({
+        model: aiModel.openrouterModelId,
+        displayName: aiModel.displayName,
+        promptTokens: engineUsage.promptTokens,
+        completionTokens: engineUsage.completionTokens,
+        embeddingTokens: engineUsage.embeddingTokens,
+        estimatedCostUsd: engineUsage.estimatedCostUsd,
+        reportedCostUsd: engineUsage.reportedCostUsd,
+      })
+      .from(engineUsage)
+      .innerJoin(aiModel, eq(aiModel.id, engineUsage.modelId))
+      .where(
+        and(
+          eq(engineUsage.tenantId, tenantId),
+          eq(engineUsage.agentId, agentId),
+          eq(engineUsage.messageId, messageId),
+        ),
+      );
+    if (!row) return null;
+    return {
+      model: row.model ?? row.displayName,
+      promptTokens: row.promptTokens,
+      completionTokens: row.completionTokens,
+      embeddingTokens: row.embeddingTokens,
+      estimatedCostUsd: Number(row.estimatedCostUsd),
+      reportedCostUsd: row.reportedCostUsd === null ? null : Number(row.reportedCostUsd),
+    };
   }
 
   /** Treinamentos ainda existentes (não removidos) entre os ids; os que faltam foram apagados. */
