@@ -229,6 +229,7 @@
     "FUNCTION_NOT_FOUND": "Função não encontrada",
     "FUNCTION_ANSWERS_INVALID": "Revise as respostas do formulário",
     "MODEL_NOT_ALLOWED": "Modelo inativo ou não permitido pelo plano",
+    "MODEL_LACKS_TOOLS": "Este modelo não executa intenções. Troque por um modelo com ferramentas ou desative as intenções ativas do atendente.",
     "AGENT_CREATION_IN_PROGRESS": "Outro atendente está sendo criado; aguarde e tente de novo"
   },
   "engine": {

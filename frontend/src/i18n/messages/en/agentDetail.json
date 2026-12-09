@@ -37,7 +37,8 @@
     "test": "Test",
     "description": "{type} · created on {date}",
     "sections": "Assistant sections",
-    "outOfSync": "The assistant was not found in GPTMaker and cannot be changed. Contact support."
+    "outOfSync": "The assistant was not found in GPTMaker and cannot be changed. Contact support.",
+    "toolsWarning": "This assistant has {count} active intent(s), but its current model does not run intents. They will not be used in conversations: switch the model or turn the intents off."
   },
   "settings": {
     "modelsError": "Could not load the models.",
@@ -81,6 +82,7 @@
     "AGENT_OUT_OF_SYNC": "The assistant was not found in GPTMaker; contact support.",
     "AGENT_INACTIVE_BY_SYSTEM": "The assistant was deactivated by the system and will come back on its own once the cause is resolved.",
     "MODEL_NOT_ALLOWED": "Model inactive or not allowed by the plan.",
+    "MODEL_LACKS_TOOLS": "This model does not run intents. Switch to a model with tools or turn off the assistant's active intents.",
     "GPTMAKER_REJECTED": "GPTMaker rejected the assistant data; nothing was changed. Review the fields.",
     "GPTMAKER_UNAVAILABLE": "Could not complete the change in GPTMaker right now; nothing was changed. Try again shortly.",
     "CRM_UNAVAILABLE": "Bitrix24 did not respond. Wait a moment and try again.",

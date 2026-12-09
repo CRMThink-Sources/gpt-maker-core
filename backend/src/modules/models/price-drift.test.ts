@@ -20,6 +20,7 @@ const current = (over: Partial<NormalizedOpenRouterModel> = {}): NormalizedOpenR
   pricePromptUsd: perMillion(0.4),
   priceCompletionUsd: perMillion(1.6),
   available: true,
+  capabilities: null,
   ...over,
 });
 

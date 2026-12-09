@@ -20,6 +20,7 @@ const model = (id: string): NormalizedOpenRouterModel => ({
   pricePromptUsd: 0.000001,
   priceCompletionUsd: 0.000002,
   available: true,
+  capabilities: null,
 });
 
 /** Redis em memória: só `get` e `set ... EX`. */

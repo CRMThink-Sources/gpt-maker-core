@@ -18,6 +18,7 @@ const view = (over: Partial<AdminAgentView> = {}): AdminAgentView => ({
   engine: 'internal',
   gptmakerAgentId: null,
   model: 'Mini interno',
+  toolsWarning: null,
   status: 'ACTIVE',
   inactiveReason: null,
   behavior: 'Seja cordial.',
@@ -151,6 +152,22 @@ describe('visão do agente no backoffice', () => {
     await screen.findByText('Seja cordial.');
     fireEvent.click(screen.getByRole('tab', { name: 'Conteúdo treinado' }));
     expect(screen.getByText(/estado de cada texto é o da indexação/)).toBeTruthy();
+  });
+
+  it('mostra o aviso quando o modelo não executa intenções e há intenção ativa', async () => {
+    mockApi(view({ toolsWarning: { activeIntentions: 2 } }));
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    expect(
+      screen.getByText(/não executa intenções e ele tem 2 intenção\(ões\) ativa\(s\)/),
+    ).toBeTruthy();
+  });
+
+  it('sem aviso quando o servidor não manda toolsWarning', async () => {
+    mockApi(view());
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    expect(screen.queryByText(/não executa intenções/)).toBeNull();
   });
 
   it('agente do GPTMaker: a aba de conteúdo não fala de indexação', async () => {

@@ -521,6 +521,78 @@ describe('serviço de intenções', () => {
       expect(await service.list(tenantId, localId)).toEqual([]);
     });
 
+    describe('modelo sem ferramentas (spec agent-engine-tools)', () => {
+      const withModel = async (supportsTools: boolean | null) => {
+        const code = `openai/modelo-${randomBytes(3).toString('hex')}`;
+        const [model] = await db
+          .insert(aiModel)
+          .values({
+            code,
+            displayName: 'Interno',
+            creditsPerResponse: 1,
+            provider: 'openrouter',
+            openrouterModelId: code,
+            pricePromptUsd: '0.0000004',
+            priceCompletionUsd: '0.0000016',
+            priceSnapshotAt: new Date(),
+            supportsTools,
+          })
+          .returning();
+        await db.update(agent).set({ modelId: model!.id }).where(eq(agent.id, localId));
+      };
+
+      it('recusa criar intenção ativa', async () => {
+        await withModel(false);
+        expect(await errorOf(service.create(tenantId, localId, form()))).toBe('MODEL_LACKS_TOOLS');
+        expect(await service.list(tenantId, localId)).toEqual([]);
+      });
+
+      it('aceita criar e editar intenção inativa', async () => {
+        await withModel(false);
+        const created = await service.create(tenantId, localId, form({ active: false }));
+        const edited = await service.update(
+          tenantId,
+          localId,
+          created.id,
+          form({ active: false, whenToUse: 'Quando pedirem outra coisa' }),
+        );
+        expect(edited.active).toBe(false);
+      });
+
+      it('recusa ativar intenção inativa e ela continua inativa', async () => {
+        await withModel(null);
+        const created = await service.create(tenantId, localId, form({ active: false }));
+        await withModel(false);
+
+        expect(await errorOf(service.update(tenantId, localId, created.id, form()))).toBe(
+          'MODEL_LACKS_TOOLS',
+        );
+        const [row] = await db
+          .select()
+          .from(agentIntention)
+          .where(eq(agentIntention.id, created.id));
+        expect(row!.active).toBe(false);
+      });
+
+      it('capacidade desconhecida (null) aceita intenção ativa', async () => {
+        await withModel(null);
+        expect(await service.create(tenantId, localId, form())).toMatchObject({ active: true });
+      });
+
+      it('editar intenção que já estava ativa não é recusado', async () => {
+        await withModel(null);
+        const created = await service.create(tenantId, localId, form());
+        await withModel(false);
+        const edited = await service.update(
+          tenantId,
+          localId,
+          created.id,
+          form({ whenToUse: 'Texto novo' }),
+        );
+        expect(edited.whenToUse).toBe('Texto novo');
+      });
+    });
+
     it('agente do GPTMaker continua indo ao GPTMaker (não pega o ramo local)', async () => {
       await stubList([]);
       await stubWrite('POST', LIST);

@@ -9,6 +9,7 @@ import {
   intentionInputSchema,
   intentionJsonName,
   type IntentionView,
+  MODEL_LACKS_TOOLS,
 } from '@gptmaker/contracts';
 import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
@@ -17,7 +18,7 @@ import type { Env } from '../../config/env';
 import { currentContext } from '../../shared/context/request-context';
 import { fieldCipher } from '../../shared/crypto/field-cipher';
 import { DB, type Database } from '../../shared/database/database.module';
-import { agentIntention, intentionExecution } from '../../shared/database/schema/index';
+import { agentIntention, aiModel, intentionExecution } from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
 import { DistributedLock } from '../../shared/redis/distributed-lock';
 import { REDIS } from '../../shared/redis/redis.module';
@@ -35,6 +36,7 @@ import {
   type GptMakerIntention,
   type GptMakerWriteIntention,
 } from '../gptmaker';
+import { lacksTools } from '../models';
 
 type Intention = typeof agentIntention.$inferSelect;
 type Input = ReturnType<typeof intentionInputSchema.parse>;
@@ -186,6 +188,24 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
     this.lock = new DistributedLock(redis);
   }
 
+  /**
+   * Intenção ativa em agente cujo modelo se sabe sem ferramentas nunca seria executada (spec
+   * agent-engine-tools, design D6). Capacidade desconhecida passa.
+   */
+  private async assertModelRunsIntentions(owner: Agent): Promise<void> {
+    const [model] = await this.db
+      .select({ supportsTools: aiModel.supportsTools })
+      .from(aiModel)
+      .where(eq(aiModel.id, owner.modelId));
+    if (model && lacksTools(model)) {
+      throw new DomainError(
+        MODEL_LACKS_TOOLS,
+        'O modelo atual do agente não executa intenções; troque por um modelo com ferramentas antes de ativá-la',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+  }
+
   private remote(row: Intention): GptMakerWriteIntention {
     return toRemote(row, this.env.API_PUBLIC_URL);
   }
@@ -231,6 +251,7 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
   ): Promise<IntentionView> {
     const input = intentionInputSchema.parse(raw);
     const owner = await this.editableAgent(tenantId, agentId);
+    if (input.active) await this.assertModelRunsIntentions(owner);
     if (!hasGptmakerId(owner)) return this.createLocal(owner, input, access);
     return this.withAgentLock(owner.id, async () => {
       await this.assertUniqueName(owner, input.name);
@@ -277,6 +298,10 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
   ): Promise<IntentionView> {
     const input = intentionInputSchema.parse(raw);
     const owner = await this.editableAgent(tenantId, agentId);
+    // Só ativar uma intenção inativa é recusado; editar uma já ativa não muda o que já vale.
+    if (input.active && !(await this.rowOf(owner, id)).active) {
+      await this.assertModelRunsIntentions(owner);
+    }
     if (!hasGptmakerId(owner)) return this.updateLocal(owner, id, input, access);
     return this.withAgentLock(owner.id, async () => {
       const current = await this.rowOf(owner, id);

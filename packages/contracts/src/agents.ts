@@ -202,6 +202,11 @@ export interface AgentView {
   engine: EngineKind;
   /** Recursos que não funcionam no motor do agente (vazio no GPTMaker). */
   unsupported: UnsupportedFeature[];
+  /**
+   * Preenchido quando o modelo se sabe sem suporte a ferramentas e o agente tem intenção ativa:
+   * as intenções não serão executadas (spec agent-engine-tools).
+   */
+  toolsWarning: { activeIntentions: number } | null;
   settings: AgentSettings;
   businessHours: BusinessHours | null;
   outOfHoursMessage: string | null;

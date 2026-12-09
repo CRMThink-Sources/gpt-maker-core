@@ -49,6 +49,8 @@ export interface AdminAgentView {
   /** `null` em agente de motor interno, que não tem espelho no GPTMaker. */
   gptmakerAgentId: string | null;
   model: string | null;
+  /** Mesmo aviso do portal: modelo sem ferramentas e intenção ativa (spec agent-engine-tools). */
+  toolsWarning: AgentView['toolsWarning'];
   status: AgentView['status'] | 'DELETED';
   inactiveReason: string | null;
   behavior: string | null;

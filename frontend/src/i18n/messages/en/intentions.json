@@ -161,6 +161,7 @@
     "next": "Next"
   },
   "errors": {
+    "MODEL_LACKS_TOOLS": "The assistant's current model does not run intents. Switch to a model with tools before activating it.",
     "VALIDATION_ERROR": "Some fields are invalid. Review them and try again.",
     "INTENTION_NOT_FOUND": "Intent not found",
     "INTENTION_MANAGED_BY_FUNCTION": "This intent comes from the assistant's function; change it in the function form",

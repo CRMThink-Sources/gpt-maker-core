@@ -1,5 +1,6 @@
 import type {
   CreditSuggestion,
+  ModelCapabilities,
   OpenRouterCatalogItem,
   OpenRouterCatalogView,
 } from '@gptmaker/contracts';
@@ -38,6 +39,7 @@ const item = (over: Partial<OpenRouterCatalogItem> = {}): OpenRouterCatalogItem 
   pricePromptUsd: 0.0000004,
   priceCompletionUsd: 0.0000016,
   available: true,
+  capabilities: null,
   registered: false,
   suggestion: suggestion(1),
   ...over,
@@ -245,5 +247,66 @@ describe('Cadastro de modelo interno (OpenRouter)', () => {
 
     expect(screen.getAllByRole('button', { name: /^Modelo/ })).toHaveLength(50);
     expect(screen.getByText('Mostrando 50 de 80. Refine a busca para ver os demais.')).toBeTruthy();
+  });
+
+  describe('capacidades', () => {
+    const caps = (over: Partial<ModelCapabilities> = {}): ModelCapabilities => ({
+      supportsTools: true,
+      reasoning: true,
+      structuredOutputs: false,
+      parameters: ['tools', 'reasoning'],
+      inputModalities: ['text', 'image'],
+      outputModalities: ['text'],
+      ...over,
+    });
+
+    beforeEach(() => {
+      view = {
+        ...view,
+        items: [
+          item({ capabilities: caps() }),
+          item({
+            id: 'meta/sem-ferramentas',
+            name: 'Meta: Sem Ferramentas',
+            capabilities: caps({
+              supportsTools: false,
+              reasoning: false,
+              inputModalities: ['text'],
+            }),
+          }),
+          item({ id: 'x/desconhecido', name: 'X: Desconhecido', capabilities: null }),
+        ],
+      };
+    });
+
+    it('mostra os selos de cada modelo e "Capacidades não informadas" quando desconhecido', async () => {
+      renderForm();
+      await screen.findByRole('button', { name: /GPT-4.1 Mini/ });
+
+      const mini = row('GPT-4.1 Mini');
+      expect(within(mini).getByText('Ferramentas')).toBeTruthy();
+      expect(within(mini).getByText('Raciocínio')).toBeTruthy();
+      expect(within(mini).getByText('Imagem')).toBeTruthy();
+      expect(within(row('Sem Ferramentas')).getByText('Sem ferramentas')).toBeTruthy();
+      expect(within(row('Desconhecido')).getByText('Capacidades não informadas')).toBeTruthy();
+    });
+
+    it('o filtro "só com ferramentas" esconde os demais e continua selecionável', async () => {
+      renderForm();
+      await screen.findByRole('button', { name: /GPT-4.1 Mini/ });
+
+      fireEvent.click(screen.getByLabelText('Só modelos com ferramentas'));
+
+      expect(screen.getByRole('button', { name: /GPT-4.1 Mini/ })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /Sem Ferramentas/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Desconhecido/ })).toBeNull();
+      expect((row('GPT-4.1 Mini') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('modelo sem capacidades informadas continua selecionável', async () => {
+      renderForm();
+      await screen.findByRole('button', { name: /GPT-4.1 Mini/ });
+      expect((row('Desconhecido') as HTMLButtonElement).disabled).toBe(false);
+    });
   });
 });

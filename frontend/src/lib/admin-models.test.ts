@@ -1,7 +1,14 @@
-import type { CreditSuggestion, OpenRouterCatalogItem } from '@gptmaker/contracts';
+import type {
+  CreditSuggestion,
+  ModelCapabilities,
+  ModelCapabilitiesDrift,
+  OpenRouterCatalogItem,
+} from '@gptmaker/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   breakdownLines,
+  capabilitiesDriftSummary,
+  capabilityBadges,
   catalogItemState,
   filterCatalog,
   formatContext,
@@ -16,6 +23,7 @@ const item = (over: Partial<OpenRouterCatalogItem> = {}): OpenRouterCatalogItem 
   pricePromptUsd: 0.0000004,
   priceCompletionUsd: 0.0000016,
   available: true,
+  capabilities: null,
   registered: false,
   suggestion: null,
   ...over,
@@ -136,5 +144,82 @@ describe('breakdownLines', () => {
     expect(breakdownLines({ ...suggestion, credits: 12 }).at(-1)?.value).toBe(
       '12 créditos por resposta',
     );
+  });
+});
+
+const caps = (over: Partial<ModelCapabilities> = {}): ModelCapabilities => ({
+  supportsTools: true,
+  reasoning: false,
+  structuredOutputs: false,
+  parameters: ['tools'],
+  inputModalities: ['text'],
+  outputModalities: ['text'],
+  ...over,
+});
+
+describe('capabilityBadges', () => {
+  it('desconhecido não gera selo algum', () => {
+    expect(capabilityBadges(null)).toEqual([]);
+  });
+
+  it('mostra ferramentas, raciocínio e modalidades de entrada', () => {
+    const labels = capabilityBadges(
+      caps({ reasoning: true, inputModalities: ['text', 'image', 'audio'] }),
+    ).map((b) => b.label);
+    expect(labels).toEqual(['Ferramentas', 'Raciocínio', 'Imagem', 'Áudio']);
+  });
+
+  it('lista informada sem tools vira "Sem ferramentas" em destaque', () => {
+    expect(capabilityBadges(caps({ supportsTools: false }))[0]).toMatchObject({
+      label: 'Sem ferramentas',
+      tone: 'amber',
+    });
+  });
+});
+
+describe('filterCatalog por ferramentas', () => {
+  const withTools = item({ id: 'a/com', name: 'Com', capabilities: caps() });
+  const without = item({ id: 'a/sem', name: 'Sem', capabilities: caps({ supportsTools: false }) });
+  const unknown = item({ id: 'a/desconhecido', name: 'Desc', capabilities: null });
+
+  it('só mostra quem informa suporte a ferramentas', () => {
+    expect(filterCatalog([without, unknown, withTools], '', { onlyTools: true })).toEqual([
+      withTools,
+    ]);
+  });
+
+  it('sem o filtro mostra todos', () => {
+    expect(filterCatalog([without, unknown, withTools], '')).toHaveLength(3);
+  });
+});
+
+describe('capabilitiesDriftSummary', () => {
+  const drift = (over: Partial<ModelCapabilitiesDrift> = {}): ModelCapabilitiesDrift => ({
+    current: caps(),
+    recorded: true,
+    lostTools: false,
+    added: [],
+    removed: [],
+    ...over,
+  });
+
+  it('destaca a perda de ferramentas', () => {
+    expect(capabilitiesDriftSummary(drift({ lostTools: true, removed: ['tools'] }))).toMatchObject({
+      critical: true,
+      removed: ['Ferramentas'],
+    });
+  });
+
+  it('traduz o que entrou e ignora chaves desconhecidas', () => {
+    expect(
+      capabilitiesDriftSummary(drift({ added: ['input:image', 'reasoning', 'x'] })).added,
+    ).toEqual(['Imagem (entrada)', 'Raciocínio']);
+  });
+
+  it('modelo sem foto gravada não é crítico', () => {
+    expect(capabilitiesDriftSummary(drift({ recorded: false }))).toMatchObject({
+      critical: false,
+      headline: 'Capacidades ainda não gravadas para este modelo',
+    });
   });
 });

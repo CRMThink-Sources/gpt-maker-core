@@ -103,6 +103,13 @@ export default function AdminAgentPage() {
           </Badge>
         }
       />
+      {agent.toolsWarning && (
+        <Alert tone="warning" className="mb-4">
+          O modelo deste agente não executa intenções e ele tem{' '}
+          {agent.toolsWarning.activeIntentions} intenção(ões) ativa(s): elas não são usadas nas
+          conversas.
+        </Alert>
+      )}
       <p className="mb-4 text-xs text-zinc-500">
         Somente leitura. Esta consulta ao conteúdo do agente foi registrada na auditoria.
       </p>

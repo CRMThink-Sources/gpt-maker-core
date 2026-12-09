@@ -1,9 +1,11 @@
+import type { ModelCapabilities } from '@gptmaker/contracts';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -39,6 +41,14 @@ export const aiModel = pgTable(
     priceCompletionUsd: numeric('price_completion_usd', { precision: 20, scale: 12 }),
     contextLength: integer('context_length'),
     priceSnapshotAt: timestamptz('price_snapshot_at'),
+    /**
+     * Foto das capacidades do OpenRouter (spec openrouter-models). `null` = desconhecido: modelo do
+     * GPTMaker, cadastrado antes das capacidades ou catálogo sem `supported_parameters`. Só
+     * `supports_tools = false` bloqueia ou avisa (design D1); a coluna espelha o jsonb para consulta.
+     */
+    supportsTools: boolean('supports_tools'),
+    capabilities: jsonb('capabilities').$type<ModelCapabilities>(),
+    capabilitiesSnapshotAt: timestamptz('capabilities_snapshot_at'),
     deletedAt: timestamptz('deleted_at'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
