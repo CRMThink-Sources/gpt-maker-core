@@ -33,6 +33,7 @@ const {
   agent,
   aiModel,
   appUserPermission,
+  engineUsage,
   conversationMessage,
   dialogState,
   engineResponseTrace,
@@ -143,7 +144,7 @@ describe('portal: conversas do agente e rastro da resposta (rotas HTTP)', () => 
         webhookTokenHash: code,
       })
       .returning();
-    return { tenantId: t!.id, agentId: a!.id, installationId };
+    return { tenantId: t!.id, agentId: a!.id, installationId, modelId: model!.id };
   }
 
   type Portal = Awaited<ReturnType<typeof newPortal>>;
@@ -173,10 +174,21 @@ describe('portal: conversas do agente e rastro da resposta (rotas HTTP)', () => 
       })
       .returning();
     if (withTrace) {
+      const usageKey = `m-${unique()}`;
+      // O uso da resposta existe, mas o portal nunca o recebe (spec agent-admin-view).
+      await db.insert(engineUsage).values({
+        tenantId: portal.tenantId,
+        agentId: portal.agentId,
+        modelId: portal.modelId,
+        messageId: usageKey,
+        promptTokens: 4651,
+        completionTokens: 150,
+        estimatedCostUsd: '0.00054',
+      });
       await db.insert(engineResponseTrace).values({
         ...base,
         assistantMessageId: answer!.id,
-        messageId: `m-${unique()}`,
+        messageId: usageKey,
         ...buildTraceBlobs(withTrace.knowledge as never, withTrace.tools as never, {
           system: 'prompt sigiloso do comportamento',
           model: 'openai/modelo',
@@ -381,6 +393,9 @@ describe('portal: conversas do agente e rastro da resposta (rotas HTTP)', () => 
       // O prompt enviado é só do backoffice (spec agent-admin-view, design D5).
       expect(res.body).not.toHaveProperty('prompt');
       expect(JSON.stringify(res.body)).not.toContain('prompt sigiloso');
+      // Nem o consumo: tokens, custo e modelo expõem a margem.
+      expect(res.body).not.toHaveProperty('usage');
+      expect(JSON.stringify(res.body)).not.toMatch(/4651|0\.00054|openai\/m-/);
       expect(res.body.knowledge).toEqual([
         {
           trainingId: text!.id,

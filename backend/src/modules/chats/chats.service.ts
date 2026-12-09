@@ -7,6 +7,7 @@ import type {
   AdminResponseTraceView,
   PromptSentView,
   ResponseTraceView,
+  ResponseUsageView,
 } from '@gptmaker/contracts';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
@@ -146,8 +147,8 @@ export class ChatsService {
     dialogId: string,
     messageId: string,
   ): Promise<AdminResponseTraceView> {
-    const { view, prompt } = await this.load(tenantId, agentId, dialogId, messageId, true);
-    return { ...view, prompt };
+    const { view, prompt, usage } = await this.load(tenantId, agentId, dialogId, messageId, true);
+    return { ...view, prompt, usage };
   }
 
   private async load(
@@ -155,8 +156,12 @@ export class ChatsService {
     agentId: string,
     dialogId: string,
     messageId: string,
-    withPrompt: boolean,
-  ): Promise<{ view: ResponseTraceView; prompt: PromptSentView | null }> {
+    operator: boolean,
+  ): Promise<{
+    view: ResponseTraceView;
+    prompt: PromptSentView | null;
+    usage: ResponseUsageView | null;
+  }> {
     const { supported } = await this.access(tenantId, agentId);
     if (!supported || isTestDialog(dialogId)) throw chatNotFound();
     if (!UUID.test(messageId)) throw messageNotFound();
@@ -169,14 +174,19 @@ export class ChatsService {
     if (!belongs) throw messageNotFound();
 
     const stored = await this.traces.findByAssistantMessage(tenantId, agentId, messageId, {
-      withPrompt,
+      withPrompt: operator,
     });
-    if (!stored) return { view: noTrace(messageId), prompt: null };
+    if (!stored) return { view: noTrace(messageId), prompt: null, usage: null };
 
     const knowledge = parseTraceBlob<StoredTraceKnowledge>(stored.knowledge);
     const trainings = await this.repository.trainings(tenantId, agentId, [
       ...new Set(knowledge.map((item) => item.trainingId)),
     ]);
+    // O consumo só vai ao operador (design D3): o portal nem o procura. Sem registro (antes do
+    // recurso, teste ou worker ainda não gravou), segue sem ele.
+    const usage = operator
+      ? await this.repository.usageOf(tenantId, agentId, stored.messageId)
+      : null;
     return {
       view: traceView(
         messageId,
@@ -187,7 +197,8 @@ export class ChatsService {
         },
         trainings,
       ),
-      prompt: withPrompt && stored.prompt ? parsePromptBlob(stored.prompt) : null,
+      prompt: operator && stored.prompt ? parsePromptBlob(stored.prompt) : null,
+      usage,
     };
   }
 }

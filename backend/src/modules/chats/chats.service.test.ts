@@ -29,6 +29,7 @@ function build(
     messages: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
     hasAssistantMessage: vi.fn().mockResolvedValue(true),
     trainings: vi.fn().mockResolvedValue(new Map()),
+    usageOf: vi.fn().mockResolvedValue(null),
     ...parts.repository,
   };
   const traces = {
@@ -409,6 +410,7 @@ describe('prompt enviado (só backoffice)', () => {
       tools: [],
       lookup: null,
       prompt: null,
+      usage: null,
     });
   });
 
@@ -422,5 +424,83 @@ describe('prompt enviado (só backoffice)', () => {
       status: 404,
     });
     expect(traces.findByAssistantMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('consumo da resposta (só backoffice)', () => {
+  const messageId = randomUUID();
+  const usage = {
+    model: 'anthropic/claude-haiku-5.5',
+    promptTokens: 4651,
+    completionTokens: 150,
+    embeddingTokens: 9,
+    estimatedCostUsd: 0.00054,
+    reportedCostUsd: 0.00054,
+  };
+  const withUsage = (usageOf: unknown) =>
+    build({
+      repository: { usageOf },
+      traces: {
+        findByAssistantMessage: vi.fn().mockResolvedValue({
+          assistantMessageId: messageId,
+          messageId: 'chave-do-uso',
+          knowledge: '[]',
+          tools: '[]',
+          knowledgeLookup: null,
+        }),
+      },
+    });
+
+  it('o backoffice recebe o consumo, lido pela chave do rastro, com tenant e agente', async () => {
+    const usageOf = vi.fn().mockResolvedValue(usage);
+    const { service } = withUsage(usageOf);
+
+    const view = await service.adminTrace(TENANT, AGENT, 'chat1', messageId);
+
+    expect(view.usage).toEqual(usage);
+    expect(usageOf).toHaveBeenCalledWith(TENANT, AGENT, 'chave-do-uso');
+  });
+
+  it('o portal não lê o consumo e a resposta não tem o campo', async () => {
+    const usageOf = vi.fn().mockResolvedValue(usage);
+    const { service } = withUsage(usageOf);
+
+    const view = await service.trace(TENANT, AGENT, 'chat1', messageId);
+
+    expect(view).not.toHaveProperty('usage');
+    expect(JSON.stringify(view)).not.toContain('claude-haiku');
+    expect(usageOf).not.toHaveBeenCalled();
+  });
+
+  it('uso ainda não gravado (ou anterior ao recurso): usage nulo, rastro intacto', async () => {
+    const { service } = withUsage(vi.fn().mockResolvedValue(null));
+
+    expect(await service.adminTrace(TENANT, AGENT, 'chat1', messageId)).toMatchObject({
+      recorded: true,
+      usage: null,
+    });
+  });
+
+  it('sem rastro gravado nem se procura o consumo', async () => {
+    const usageOf = vi.fn();
+    const { service } = build({ repository: { usageOf } });
+
+    expect(await service.adminTrace(TENANT, AGENT, 'chat1', messageId)).toMatchObject({
+      recorded: false,
+      usage: null,
+    });
+    expect(usageOf).not.toHaveBeenCalled();
+  });
+
+  it('mensagem de outro agente ou tenant responde 404 e nada é lido', async () => {
+    const usageOf = vi.fn();
+    const { service } = build({
+      repository: { hasAssistantMessage: vi.fn().mockResolvedValue(false), usageOf },
+    });
+
+    await expect(service.adminTrace(TENANT, AGENT, 'chat1', messageId)).rejects.toMatchObject({
+      code: 'MESSAGE_NOT_FOUND',
+    });
+    expect(usageOf).not.toHaveBeenCalled();
   });
 });

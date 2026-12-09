@@ -40,7 +40,8 @@ import { POSTGRES_IMAGE } from '../support/postgres-image';
 const H = { 'X-Backoffice': '1' };
 const currentStep = () => Math.floor(Date.now() / 30_000);
 
-const { agent, aiModel, auditLog, conversationMessage, engineResponseTrace, tenant } = schema;
+const { agent, aiModel, auditLog, conversationMessage, engineResponseTrace, engineUsage, tenant } =
+  schema;
 
 // Conversas no backoffice (specs agent-admin-view e agent-chats): toda leitura é auditada antes.
 describe('backoffice: conversas do agente e rastro (auditadas)', () => {
@@ -308,6 +309,93 @@ describe('backoffice: conversas do agente e rastro (auditadas)', () => {
           { dialogId: 'chat1', messageId: answer.id },
         ]),
       );
+    });
+
+    describe('consumo da resposta', () => {
+      const traceKey = async (assistantMessageId: string) =>
+        (
+          await db
+            .select()
+            .from(engineResponseTrace)
+            .where(eq(engineResponseTrace.assistantMessageId, assistantMessageId))
+        )[0]!.messageId;
+      const useOf = (
+        owner: { tenantId: string; agentId: string },
+        messageId: string,
+        modelId = internalModelId,
+      ) =>
+        db.insert(engineUsage).values({
+          tenantId: owner.tenantId,
+          agentId: owner.agentId,
+          modelId,
+          messageId,
+          promptTokens: 4651,
+          completionTokens: 150,
+          embeddingTokens: 9,
+          estimatedCostUsd: '0.00054',
+          reportedCostUsd: '0.00051',
+        });
+
+      it('o operador recebe o consumo da resposta, com o modelo', async () => {
+        const t = await newTenant();
+        const a = await newAgent(t.id, {}, true);
+        const answer = await converse(t.id, a.id, 'chat1', true);
+        await useOf({ tenantId: t.id, agentId: a.id }, await traceKey(answer.id));
+
+        const trace = await get(
+          `/admin/tenants/${t.id}/agents/${a.id}/chats/chat1/messages/${answer.id}/trace`,
+        ).expect(200);
+
+        expect(trace.body.usage).toEqual({
+          model: 'openai/mini-teste',
+          promptTokens: 4651,
+          completionTokens: 150,
+          embeddingTokens: 9,
+          estimatedCostUsd: 0.00054,
+          reportedCostUsd: 0.00051,
+        });
+      });
+
+      it('modelo sem id no OpenRouter mostra o nome de exibição', async () => {
+        const t = await newTenant();
+        const a = await newAgent(t.id, {}, true);
+        const answer = await converse(t.id, a.id, 'chat1', true);
+        await useOf({ tenantId: t.id, agentId: a.id }, await traceKey(answer.id), gptModelId);
+
+        const trace = await get(
+          `/admin/tenants/${t.id}/agents/${a.id}/chats/chat1/messages/${answer.id}/trace`,
+        ).expect(200);
+
+        expect(trace.body.usage.model).toBe('GPT-5 Mini');
+      });
+
+      it('sem registro de uso (worker ainda não gravou ou resposta antiga): usage nulo', async () => {
+        const t = await newTenant();
+        const a = await newAgent(t.id, {}, true);
+        const answer = await converse(t.id, a.id, 'chat1', true);
+
+        const trace = await get(
+          `/admin/tenants/${t.id}/agents/${a.id}/chats/chat1/messages/${answer.id}/trace`,
+        ).expect(200);
+
+        expect(trace.body).toMatchObject({ recorded: true, usage: null });
+      });
+
+      it('uso de outro tenant e agente com a mesma chave de mensagem nunca aparece', async () => {
+        const t = await newTenant();
+        const a = await newAgent(t.id, {}, true);
+        const other = await newTenant();
+        const otherAgent = await newAgent(other.id, {}, true);
+        const answer = await converse(t.id, a.id, 'chat1', true);
+        await useOf({ tenantId: other.id, agentId: otherAgent.id }, await traceKey(answer.id));
+
+        const trace = await get(
+          `/admin/tenants/${t.id}/agents/${a.id}/chats/chat1/messages/${answer.id}/trace`,
+        ).expect(200);
+
+        expect(trace.body.usage).toBeNull();
+        expect(JSON.stringify(trace.body)).not.toContain('openai/mini-teste');
+      });
     });
 
     it('sem sessão de operador recusa com 401 e não audita', async () => {
