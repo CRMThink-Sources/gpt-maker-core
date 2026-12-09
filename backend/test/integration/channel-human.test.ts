@@ -1,5 +1,4 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { RedisContainer, StartedRedisContainer } from '@testcontainers/redis';
 import { and, eq } from 'drizzle-orm';
@@ -10,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Tenant } from '../../src/modules/tenancy/tenant.service';
 import { BitrixClient } from '../../src/modules/bitrix/bitrix.client';
 import { BotEventsService } from '../../src/modules/channel/bot-events.service';
+import type { InboundBatcher } from '../../src/modules/channel/inbound-batcher';
 import { HumanAttendance, humanFlagKey } from '../../src/modules/channel/human-attendance';
 import { DialogSession, SESSION_DEBOUNCE_MS } from '../../src/modules/channel/dialog-session';
 import { gptmakerChatIdFor, HumanHandoff } from '../../src/modules/channel/human-handoff';
@@ -335,7 +335,13 @@ describe('atendimento humano', () => {
 
   describe('bot entrando no chat (sessão nova)', () => {
     const service = () =>
-      new BotEventsService({} as AmqpConnection, db, redis, handoff, new DialogSession(db));
+      new BotEventsService(
+        db,
+        redis,
+        handoff,
+        new DialogSession(db),
+        {} as InboundBatcher, // o evento de entrada no chat não usa a junção
+      );
 
     it('diálogo com humano: encerra o atendimento humano', async () => {
       await stubAll();

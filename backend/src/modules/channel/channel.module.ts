@@ -18,6 +18,7 @@ import { HumanAttendance } from './human-attendance';
 import { DialogSession } from './dialog-session';
 import { HumanHandoff } from './human-handoff';
 import { InboundConsumer } from './inbound.consumer';
+import { InboundBatcher } from './inbound-batcher';
 import { InboundGate } from './inbound-gate';
 import { InboundRetry } from './inbound-retry';
 import { DeliveryFailureHandler } from './delivery-failure.handler';
@@ -44,6 +45,7 @@ import { TransferConsumer } from './transfer.consumer';
     HumanHandoff,
     DialogSession,
     InboundGate,
+    InboundBatcher,
     InboundConsumer,
     InboundRetry,
     NoCreditHandler,

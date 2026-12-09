@@ -63,6 +63,14 @@ Cada job usa lock no Redis: mais de um worker não duplica a execução.
 - Entrada: filas `channel.inbound.0..N-1` (`CHANNEL_INBOUND_PARTITIONS`, padrão 4), uma partição por diálogo.
 - Falha transitória (GPTMaker/Bitrix fora): reagenda em 10 s, 1 min e 5 min (`CHANNEL_RETRY_DELAYS_MS`).
   Esgotadas as tentativas, vai para `channel.inbound.dlq`.
+- Junção das mensagens seguidas do cliente: o webhook guarda a mensagem numa lista Redis
+  (`channel:batch:<portal>:<diálogo>`, TTL 1 h) e agenda um aviso na fila `channel.debounce.<ms>ms`
+  (sem consumidor; o TTL é a janela `CHANNEL_DEBOUNCE_MS`, padrão 3 s, e o aviso volta à partição do
+  diálogo). O worker entrega **uma** mensagem com os textos juntos; `CHANNEL_DEBOUNCE_MAX_MS` (10 s) é
+  o teto. `CHANNEL_DEBOUNCE_MS=0` desliga. Trocar a janela cria uma fila nova; a antiga fica vazia e
+  pode ser apagada. Mensagem "presa": confira se a lista existe no Redis e se há aviso na fila de
+  espera; sem Redis ou sem fila a mensagem segue direto, sem junção. Logs: `mensagens do cliente
+juntadas`, `lote não entregue`.
 - Erro permanente (`BitrixError` `API_ERROR`/`UNINSTALLED`/`AUTH_ERROR` ou erro de conversa permanente):
   vai direto para a DLQ.
 - Mensagem malformada (sem tenant/agente/diálogo) é descartada e só aparece no log.

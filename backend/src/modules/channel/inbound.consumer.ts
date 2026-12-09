@@ -5,9 +5,15 @@ import type { Env } from '../../config/env';
 import { newTraceId, runWithContext } from '../../shared/context/request-context';
 import { DB, type Database } from '../../shared/database/database.module';
 import { messageLog } from '../../shared/database/schema/index';
-import { AMQP_CHANNELS, channelInboundQueue } from '../../shared/messaging/topology';
+import {
+  AMQP_CHANNELS,
+  CHANNEL_HEADERS,
+  channelInboundQueue,
+} from '../../shared/messaging/topology';
 import { BitrixError } from '../bitrix';
 import { ConversationService, isPermanentConversationError } from './conversation.service';
+import { InboundBatcher } from './inbound-batcher';
+import { parseNotice } from './inbound-batch';
 import { type GateDecision, InboundGate } from './inbound-gate';
 import type { InboundMessage } from './inbound-message';
 import { attemptOf, InboundRetry, type RetryOutcome } from './inbound-retry';
@@ -51,6 +57,7 @@ export class InboundConsumer implements OnApplicationBootstrap {
   constructor(
     private readonly amqp: AmqpConnection,
     private readonly gate: InboundGate,
+    private readonly batcher: InboundBatcher,
     private readonly retry: InboundRetry,
     private readonly conversation: ConversationService,
     private readonly replies: ReplyPublisher,
@@ -94,6 +101,20 @@ export class InboundConsumer implements OnApplicationBootstrap {
       agentId: message.agentId,
       dialogId: message.dialogId,
     };
+    // Aviso de fechamento do lote (spec inbound-message-batching): não é uma mensagem nova do
+    // cliente, então não passa pelo gate nem pelo `message_log`.
+    const notice = parseNotice(headers?.[CHANNEL_HEADERS.batch]);
+    if (notice) {
+      return runWithContext(context, async () => {
+        try {
+          await this.batcher.flush(message, notice);
+        } catch (error) {
+          // Sem como agendar nova tentativa: volta à frente da partição, sem perder a ordem.
+          this.logger.error({ err: error }, 'lote não fechado; devolvendo à fila');
+          return new Nack(true);
+        }
+      });
+    }
     return runWithContext(context, () => this.process(message, attemptOf(headers)));
   }
 
