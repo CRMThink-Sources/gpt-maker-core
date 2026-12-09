@@ -82,7 +82,12 @@ export class AgentAdminService {
   /** Agente do tenant da rota; qualquer outro caso é 404 sem distinguir (regra do projeto). */
   private async find(tenantId: string, agentId: string) {
     const [row] = await this.db
-      .select({ agent, model: aiModel.displayName, provider: aiModel.provider })
+      .select({
+        agent,
+        model: aiModel.displayName,
+        provider: aiModel.provider,
+        supportsTools: aiModel.supportsTools,
+      })
       .from(agent)
       .leftJoin(aiModel, eq(aiModel.id, agent.modelId))
       .where(and(eq(agent.id, agentId), eq(agent.tenantId, tenantId), ne(agent.status, 'DELETED')));
@@ -156,7 +161,7 @@ export class AgentAdminService {
   }
 
   async view(tenantId: string, agentId: string, operatorId: string): Promise<AdminAgentView> {
-    const { agent: row, model, provider } = await this.find(tenantId, agentId);
+    const { agent: row, model, provider, supportsTools } = await this.find(tenantId, agentId);
     try {
       await this.audit.record({
         actorId: operatorId,
@@ -220,6 +225,8 @@ export class AgentAdminService {
         ),
     ]);
 
+    const activeIntentions = intentions.filter((i) => i.active).length;
+
     return {
       id: row.id,
       tenantId: row.tenantId,
@@ -229,6 +236,8 @@ export class AgentAdminService {
       engine: provider ? engineOf({ provider }) : 'gptmaker',
       gptmakerAgentId: row.gptmakerAgentId,
       model,
+      // Mesma regra do portal (spec agent-engine-tools): só modelo que se sabe sem ferramentas.
+      toolsWarning: supportsTools === false && activeIntentions > 0 ? { activeIntentions } : null,
       status: row.status,
       inactiveReason: row.inactiveReason,
       behavior: row.behavior,

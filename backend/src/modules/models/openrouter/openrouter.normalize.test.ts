@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OpenRouterError } from './openrouter.errors';
-import { normalizeCatalog, parseTokenPrice } from './openrouter.normalize';
+import { normalizeCatalog, parseCapabilities, parseTokenPrice } from './openrouter.normalize';
 
 describe('parseTokenPrice', () => {
   it.each([
@@ -38,6 +38,7 @@ describe('normalizeCatalog', () => {
         pricePromptUsd: 0.0000004,
         priceCompletionUsd: 0.0000016,
         available: true,
+        capabilities: null,
       },
     ]);
   });
@@ -76,5 +77,61 @@ describe('normalizeCatalog', () => {
 
   it.each([null, undefined, {}, { data: 'x' }, []])('recusa resposta sem lista: %j', (payload) => {
     expect(() => normalizeCatalog(payload)).toThrow(OpenRouterError);
+  });
+});
+
+describe('parseCapabilities', () => {
+  const arch = { input_modalities: ['text', 'image'], output_modalities: ['text'] };
+
+  it('com tools na lista, suporta ferramentas', () => {
+    expect(parseCapabilities(['tools', 'reasoning', 'temperature'], arch)).toEqual({
+      supportsTools: true,
+      reasoning: true,
+      structuredOutputs: false,
+      parameters: ['reasoning', 'temperature', 'tools'],
+      inputModalities: ['image', 'text'],
+      outputModalities: ['text'],
+    });
+  });
+
+  it('lista presente sem tools: não suporta ferramentas', () => {
+    expect(parseCapabilities(['temperature'], arch)).toMatchObject({ supportsTools: false });
+  });
+
+  it('lista vazia: não suporta ferramentas (informado, não desconhecido)', () => {
+    expect(parseCapabilities([], undefined)).toMatchObject({
+      supportsTools: false,
+      parameters: [],
+      inputModalities: [],
+    });
+  });
+
+  it.each([undefined, null, 'tools', {}])('%j sem lista de parâmetros é desconhecido', (value) => {
+    expect(parseCapabilities(value, arch)).toBeNull();
+  });
+
+  it('ignora modalidades inválidas e repetidas', () => {
+    expect(
+      parseCapabilities(['tools'], {
+        input_modalities: ['text', 'text', 3],
+        output_modalities: 'x',
+      }),
+    ).toMatchObject({ inputModalities: ['text'], outputModalities: [] });
+  });
+});
+
+describe('normalizeCatalog com capacidades', () => {
+  it('lê supported_parameters e architecture do item', () => {
+    const [m] = normalizeCatalog({
+      data: [
+        {
+          id: 'a/b',
+          pricing: { prompt: '0.1', completion: '0.2' },
+          supported_parameters: ['tools', 'structured_outputs'],
+          architecture: { input_modalities: ['text'], output_modalities: ['text'] },
+        },
+      ],
+    });
+    expect(m?.capabilities).toMatchObject({ supportsTools: true, structuredOutputs: true });
   });
 });

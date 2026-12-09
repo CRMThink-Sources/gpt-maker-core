@@ -12,6 +12,7 @@ import { useAppSession } from '../../session-provider';
 import { AgentContext } from './agent-context';
 import { ChannelBar } from './channel-bar';
 import { TestChatModal } from './test-chat-modal';
+import { ToolsWarning } from './tools-warning';
 
 /** Cabeçalho e abas do agente; as páginas recebem o agente já carregado pelo contexto. */
 export default function AgentLayout({ params, children }: LayoutProps<'/app/agents/[id]'>) {
@@ -142,6 +143,7 @@ export default function AgentLayout({ params, children }: LayoutProps<'/app/agen
           {t('layout.outOfSync')}
         </Alert>
       )}
+      <ToolsWarning warning={agent!.toolsWarning} />
       <ChannelBar />
       {children}
       {testing && canTest && <TestChatModal onClose={() => setTesting(false)} />}

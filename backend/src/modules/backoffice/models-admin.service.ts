@@ -83,7 +83,7 @@ export class ModelsAdminService {
 
   async list(): Promise<AdminModelView[]> {
     const models = await this.catalog.list();
-    const [using, allowing, tenantAccess, drifts, insights] = await Promise.all([
+    const [using, allowing, tenantAccess, drifts, capabilityDrifts, insights] = await Promise.all([
       this.db
         .select({ modelId: agent.modelId, total: sql<number>`count(*)::int` })
         .from(agent)
@@ -98,6 +98,7 @@ export class ModelsAdminService {
         .from(aiModelTenantAccess)
         .groupBy(aiModelTenantAccess.modelId),
       this.internal.priceDrifts(models),
+      this.internal.capabilitiesDrifts(models),
       this.insights.byModel(new Map(models.map((m) => [m.code, m.creditsPerResponse]))),
     ]);
     return models
@@ -117,6 +118,8 @@ export class ModelsAdminService {
         tenantsAllowed: tenantAccess.find((t) => t.modelId === model.id)?.total ?? 0,
         priceSnapshot: toPriceSnapshot(model),
         priceDrift: drifts.get(model.id) ?? null,
+        capabilities: model.capabilities,
+        capabilitiesDrift: capabilityDrifts.get(model.id) ?? null,
         insight: insights.get(model.code) ?? {
           average: null,
           real: 0,

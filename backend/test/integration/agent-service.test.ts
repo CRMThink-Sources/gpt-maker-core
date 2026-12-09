@@ -124,7 +124,7 @@ describe('serviço de agentes', () => {
   const attempts = () => db.select().from(agentCreationAttempt);
 
   /** Modelo interno (OpenRouter) liberado no plano do tenant: mesmo assim não pode ir a agente. */
-  async function internalModelOnPlan(tenantId: string) {
+  async function internalModelOnPlan(tenantId: string, supportsTools: boolean | null = null) {
     const openrouterModelId = `openai/interno-${randomBytes(3).toString('hex')}`;
     const [row] = await db
       .insert(aiModel)
@@ -137,6 +137,7 @@ describe('serviço de agentes', () => {
         pricePromptUsd: '0.0000004',
         priceCompletionUsd: '0.0000016',
         priceSnapshotAt: new Date(),
+        supportsTools,
       })
       .returning();
     await allowOnPlan(tenantId, row!.id);
@@ -1170,6 +1171,104 @@ describe('serviço de agentes', () => {
       );
       expect(mine).toContain(internal.code);
       expect(other).not.toContain(internal.code);
+    });
+
+    describe('modelo sem ferramentas e intenções ativas (spec agent-engine-tools)', () => {
+      const addIntention = (agentId: string, tenantId: string, active: boolean, name: string) =>
+        db.insert(schema.agentIntention).values({
+          tenantId,
+          agentId,
+          name,
+          whenToUse: 'quando o cliente pedir',
+          httpMethod: 'POST',
+          url: 'https://exemplo.test/api',
+          active,
+        });
+      const gptmakerAgent = () =>
+        repository.insert(owner.tenantId, {
+          gptmakerAgentId: REMOTE_ID,
+          name: 'Atendente',
+          behavior: 'Seja cordial',
+          type: 'SUPPORT',
+          communicationType: 'NORMAL',
+          jobName: 'Loja Exemplo',
+          modelId: defaultModel.id,
+          settings: { timezone: 'America/Sao_Paulo', enabledEmoji: true },
+          webhookTokenHash: randomUUID(),
+        });
+
+      it('troca recusada com intenção ativa: informa quantas e o agente fica como estava', async () => {
+        const existing = await gptmakerAgent();
+        await addIntention(existing.id, owner.tenantId, true, 'agendar');
+        await addIntention(existing.id, owner.tenantId, true, 'cancelar');
+        const noTools = await internalModelOnPlan(owner.tenantId, false);
+
+        const error = await errorOf(
+          service.update(owner, existing.id, { modelId: noTools.id, confirmEngineSwitch: true }),
+        );
+
+        expect(error).toMatchObject({
+          code: 'MODEL_LACKS_TOOLS',
+          details: { activeIntentions: 2 },
+        });
+        expect((await rowOf(existing.id)).modelId).toBe(defaultModel.id);
+        expect(await remoteWrites()).toBe(0);
+      });
+
+      it('só intenção inativa: a troca é aceita', async () => {
+        const existing = await gptmakerAgent();
+        await addIntention(existing.id, owner.tenantId, false, 'agendar');
+        const noTools = await internalModelOnPlan(owner.tenantId, false);
+
+        const view = await service.update(owner, existing.id, {
+          modelId: noTools.id,
+          confirmEngineSwitch: true,
+        });
+
+        expect(view.model.id).toBe(noTools.id);
+        expect(view.toolsWarning).toBeNull();
+      });
+
+      it('capacidade desconhecida (null) nunca recusa', async () => {
+        const existing = await gptmakerAgent();
+        await addIntention(existing.id, owner.tenantId, true, 'agendar');
+        const unknown = await internalModelOnPlan(owner.tenantId, null);
+
+        const view = await service.update(owner, existing.id, {
+          modelId: unknown.id,
+          confirmEngineSwitch: true,
+        });
+
+        expect(view.model.id).toBe(unknown.id);
+        expect(view.toolsWarning).toBeNull();
+      });
+
+      it('agente que já está num modelo sem ferramentas mostra o aviso com a quantidade', async () => {
+        const noTools = await internalModelOnPlan(owner.tenantId, false);
+        const mine = await repository.insert(owner.tenantId, {
+          gptmakerAgentId: null,
+          name: 'Interno',
+          type: 'SUPPORT',
+          communicationType: 'NORMAL',
+          modelId: noTools.id,
+          settings: {},
+          webhookTokenHash: randomUUID(),
+        });
+        await addIntention(mine.id, owner.tenantId, true, 'agendar');
+        await addIntention(mine.id, owner.tenantId, false, 'cancelar');
+
+        expect((await service.get(owner.tenantId, mine.id)).toolsWarning).toEqual({
+          activeIntentions: 1,
+        });
+        const listed = (await service.list(owner.tenantId)).find((a) => a.id === mine.id);
+        expect(listed?.toolsWarning).toEqual({ activeIntentions: 1 });
+      });
+
+      it('sem aviso no agente do GPTMaker, mesmo com intenções', async () => {
+        const existing = await gptmakerAgent();
+        await addIntention(existing.id, owner.tenantId, true, 'agendar');
+        expect((await service.get(owner.tenantId, existing.id)).toolsWarning).toBeNull();
+      });
     });
 
     describe('troca de motor', () => {

@@ -229,6 +229,7 @@
     "FUNCTION_NOT_FOUND": "Function not found",
     "FUNCTION_ANSWERS_INVALID": "Review the form answers",
     "MODEL_NOT_ALLOWED": "Model inactive or not allowed by the plan",
+    "MODEL_LACKS_TOOLS": "This model does not run intents. Switch to a model with tools or turn off the assistant's active intents.",
     "AGENT_CREATION_IN_PROGRESS": "Another assistant is being created; wait and try again"
   },
   "engine": {

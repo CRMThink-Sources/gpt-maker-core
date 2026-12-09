@@ -4,6 +4,7 @@ import {
   modelTenantAccessSchema,
   refreshModelPriceSchema,
   type CreateInternalModelInput,
+  type ModelCapabilitiesDrift,
   type ModelPriceDrift,
   type ModelTenantAccessInput,
   type ModelTenantAccessView,
@@ -19,6 +20,7 @@ import {
   tenant,
 } from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
+import { detectCapabilitiesDrift } from './capabilities-drift';
 import { suggestCredits } from './credit-suggestion';
 import type { AiModel } from './model-catalog.service';
 import { OpenRouterCatalogService } from './openrouter/openrouter-catalog.service';
@@ -79,6 +81,8 @@ export class InternalModelService {
         pricePromptUsd: item.pricePromptUsd,
         priceCompletionUsd: item.priceCompletionUsd,
         available: item.available,
+        // Cache anterior à mudança pode não trazer o campo: desconhecido, não ausente.
+        capabilities: item.capabilities ?? null,
         registered: registeredIds.has(item.id),
         suggestion: item.available
           ? suggestCredits(
@@ -135,6 +139,7 @@ export class InternalModelService {
           provider: 'openrouter',
           openrouterModelId: item.id,
           ...snapshotColumns(item),
+          ...capabilityColumns(item),
         })
         .returning();
       return row!;
@@ -182,6 +187,7 @@ export class InternalModelService {
         .update(aiModel)
         .set({
           ...snapshotColumns(item),
+          ...capabilityColumns(item),
           ...(costChanged ? { creditsPerResponse: input.creditsPerResponse } : {}),
         })
         .where(eq(aiModel.id, id))
@@ -224,6 +230,21 @@ export class InternalModelService {
         byId.get(model.openrouterModelId!),
         settings,
       );
+      if (drift) drifts.set(model.id, drift);
+    }
+    return drifts;
+  }
+
+  /** Avisos de divergência de capacidades; vazio quando o catálogo está indisponível (spec). */
+  async capabilitiesDrifts(models: AiModel[]): Promise<Map<string, ModelCapabilitiesDrift>> {
+    const internal = models.filter((model) => model.provider === 'openrouter');
+    const drifts = new Map<string, ModelCapabilitiesDrift>();
+    if (internal.length === 0) return drifts;
+    const snapshot = await this.openrouter.getOrNull();
+    if (!snapshot) return drifts;
+    const byId = new Map(snapshot.models.map((item) => [item.id, item]));
+    for (const model of internal) {
+      const drift = detectCapabilitiesDrift(model.capabilities, byId.get(model.openrouterModelId!));
       if (drift) drifts.set(model.id, drift);
     }
     return drifts;
@@ -368,5 +389,19 @@ function snapshotColumns(item: NormalizedOpenRouterModel) {
     priceCompletionUsd: item.priceCompletionUsd!.toFixed(12),
     contextLength: item.contextLength,
     priceSnapshotAt: new Date(),
+  };
+}
+
+/**
+ * Foto das capacidades (spec openrouter-models). Catálogo sem `supported_parameters` não toca no
+ * que já está gravado: desconhecido nunca apaga uma capacidade conhecida.
+ */
+function capabilityColumns(item: NormalizedOpenRouterModel) {
+  const capabilities = item.capabilities ?? null;
+  if (!capabilities) return {};
+  return {
+    capabilities,
+    supportsTools: capabilities.supportsTools,
+    capabilitiesSnapshotAt: new Date(),
   };
 }

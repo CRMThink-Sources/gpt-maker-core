@@ -355,6 +355,43 @@ describe('backoffice: visão do agente', () => {
       expect(res.body.model).toBe('Mini interno');
     });
 
+    it('avisa quando o modelo não suporta ferramentas e há intenção ativa; sem aviso se desconhecido', async () => {
+      const t = await newTenant();
+      const a = await newAgent(t.id, {}, true);
+      await db.insert(agentIntention).values([
+        {
+          tenantId: t.id,
+          agentId: a.id,
+          name: 'agendar',
+          whenToUse: 'quando pedirem',
+          httpMethod: 'POST',
+          url: 'https://exemplo.test/api',
+          active: true,
+        },
+        {
+          tenantId: t.id,
+          agentId: a.id,
+          name: 'cancelar',
+          whenToUse: 'quando pedirem',
+          httpMethod: 'POST',
+          url: 'https://exemplo.test/api',
+          active: false,
+        },
+      ]);
+
+      const unknown = await get(`/admin/tenants/${t.id}/agents/${a.id}`).expect(200);
+      expect(unknown.body.toolsWarning).toBeNull();
+
+      // O modelo é compartilhado entre os testes: volta a desconhecido no fim.
+      await db.update(aiModel).set({ supportsTools: false }).where(eq(aiModel.id, a.modelId));
+      try {
+        const warned = await get(`/admin/tenants/${t.id}/agents/${a.id}`).expect(200);
+        expect(warned.body.toolsWarning).toEqual({ activeIntentions: 1 });
+      } finally {
+        await db.update(aiModel).set({ supportsTools: null }).where(eq(aiModel.id, a.modelId));
+      }
+    });
+
     it('responde 404 para agente de outro tenant, removido ou inexistente, sem auditar', async () => {
       const mine = await newTenant();
       const other = await newTenant();

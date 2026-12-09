@@ -37,7 +37,8 @@
     "test": "Probar",
     "description": "{type} · creado el {date}",
     "sections": "Secciones del asistente",
-    "outOfSync": "No se encontró el asistente en GPTMaker y no se puede modificar. Comuníquese con soporte."
+    "outOfSync": "No se encontró el asistente en GPTMaker y no se puede modificar. Comuníquese con soporte.",
+    "toolsWarning": "Este asistente tiene {count} intención(es) activa(s), pero su modelo actual no ejecuta intenciones. No se usarán en las conversaciones: cambie el modelo o desactive las intenciones."
   },
   "settings": {
     "modelsError": "No se pudieron cargar los modelos.",
@@ -81,6 +82,7 @@
     "AGENT_OUT_OF_SYNC": "No se encontró el asistente en GPTMaker; comuníquese con soporte.",
     "AGENT_INACTIVE_BY_SYSTEM": "El sistema desactivó el asistente y volverá a activarse solo cuando se resuelva la causa.",
     "MODEL_NOT_ALLOWED": "Modelo inactivo o no permitido por el plan.",
+    "MODEL_LACKS_TOOLS": "Este modelo no ejecuta intenciones. Cambie a un modelo con herramientas o desactive las intenciones activas del asistente.",
     "GPTMAKER_REJECTED": "GPTMaker rechazó los datos del asistente; no se modificó nada. Revise los campos.",
     "GPTMAKER_UNAVAILABLE": "No se pudo completar en GPTMaker en este momento; no se modificó nada. Inténtelo de nuevo en unos instantes.",
     "CRM_UNAVAILABLE": "Bitrix24 no respondió. Espere un momento e inténtelo de nuevo.",

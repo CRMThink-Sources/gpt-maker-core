@@ -15,7 +15,15 @@ import { WireMock } from '../support/wiremock';
 import { testPool } from '../support/postgres';
 import { POSTGRES_IMAGE } from '../support/postgres-image';
 
-const { agent, aiModel, aiModelCostHistory, planAllowedModel, planEntitlement, tenant } = schema;
+const {
+  agent,
+  agentIntention,
+  aiModel,
+  aiModelCostHistory,
+  planAllowedModel,
+  planEntitlement,
+  tenant,
+} = schema;
 const ACTOR = 'operator:test';
 
 describe('catálogo de modelos', () => {
@@ -272,6 +280,52 @@ describe('catálogo de modelos', () => {
         {
           migratedAgents: 1,
         },
+      );
+    });
+
+    it('substituto sem ferramentas recusa a remoção com intenção ativa, sem migrar nem inativar', async () => {
+      const old = await model('GPT_5');
+      const noTools = await model('GPT_5_MINI');
+      await db.update(aiModel).set({ supportsTools: false }).where(eq(aiModel.id, noTools.id));
+      const withIntention = await newAgent(old.id);
+      const without = await newAgent(old.id);
+      await db.insert(agentIntention).values({
+        tenantId: withIntention.tenantId,
+        agentId: withIntention.id,
+        name: 'agendar',
+        whenToUse: 'quando pedirem',
+        httpMethod: 'POST',
+        url: 'https://exemplo.test/api',
+        active: true,
+      });
+
+      const error = await errorOf(catalog.remove(old.id, { replacementModelId: noTools.id }));
+
+      expect(error).toMatchObject({
+        code: 'MODEL_LACKS_TOOLS',
+        details: { agents: [{ id: withIntention.id }] },
+      });
+      const rows = await db.select().from(agent);
+      expect(
+        rows
+          .filter((r) => r.modelId === old.id)
+          .map((r) => r.id)
+          .sort(),
+      ).toEqual([withIntention.id, without.id].sort());
+      expect((await catalog.get(old.id)).active).toBe(true);
+    });
+
+    it('substituto sem ferramentas é aceito quando nenhum agente tem intenção ativa', async () => {
+      const old = await model('GPT_5');
+      const noTools = await model('GPT_5_MINI');
+      await db.update(aiModel).set({ supportsTools: false }).where(eq(aiModel.id, noTools.id));
+      const a = await newAgent(old.id, 'OUT_OF_SYNC');
+
+      await expect(catalog.remove(old.id, { replacementModelId: noTools.id })).resolves.toEqual({
+        migratedAgents: 1,
+      });
+      expect((await db.select().from(agent).where(eq(agent.id, a.id)))[0]!.modelId).toBe(
+        noTools.id,
       );
     });
 
