@@ -32,6 +32,8 @@
     "unknownTraining": "Entrenamiento sin nombre",
     "toolsTitle": "Acciones ejecutadas",
     "toolsEmpty": "No se ejecutó ninguna acción.",
+    "mcpTitle": "Llamadas MCP",
+    "mcpEmpty": "No se hizo ninguna llamada MCP.",
     "unknownTool": "Herramienta inexistente",
     "duration": "{ms} ms",
     "arguments": "Argumentos",

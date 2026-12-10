@@ -103,6 +103,37 @@ describe('ResponseTraceModal', () => {
     expect(screen.getByText('Ferramenta inexistente')).toBeTruthy();
   });
 
+  it('separa as chamadas MCP das demais ações, cada uma na sua seção e contagem', () => {
+    const tool = (kind: 'api' | 'mcp', name: string) => ({
+      kind,
+      name,
+      outcome: 'ok' as const,
+      durationMs: 5,
+      args: '{}',
+      output: `saida ${name}`,
+      detail: null,
+      truncated: false,
+    });
+    open(ready({ tools: [tool('api', 'consultar_pedido'), tool('mcp', 'mcp_loja_buscar')] }));
+
+    const actions = screen.getByRole('region', { name: 'Ações executadas' });
+    const mcp = screen.getByRole('region', { name: 'Chamadas MCP' });
+    expect(within(actions).getByText('consultar_pedido')).toBeTruthy();
+    expect(within(actions).queryByText('mcp_loja_buscar')).toBeNull();
+    expect(within(mcp).getByText('mcp_loja_buscar')).toBeTruthy();
+    expect(within(mcp).getByText('Servidor MCP')).toBeTruthy();
+    expect(within(mcp).queryByText('consultar_pedido')).toBeNull();
+  });
+
+  it('sem chamada MCP, a seção diz que nenhuma foi feita', () => {
+    open(ready({}));
+    expect(
+      within(screen.getByRole('region', { name: 'Chamadas MCP' })).getByText(
+        'Nenhuma chamada MCP foi feita.',
+      ),
+    ).toBeTruthy();
+  });
+
   it('fecha pelo botão de fechar', () => {
     const onClose = vi.fn();
     open(ready({}), onClose);
