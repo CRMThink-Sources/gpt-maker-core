@@ -99,6 +99,8 @@ function Summary({
   showNothingUsed: boolean;
 }) {
   const lookup = trace.lookup;
+  const mcpTools = trace.tools.filter((tool) => tool.kind === 'mcp').length;
+  const otherTools = trace.tools.length - mcpTools;
   const reason =
     trace.knowledge.length > 0 || !lookup?.empty
       ? null
@@ -113,14 +115,18 @@ function Summary({
         }[lookup.empty];
   return (
     <section aria-label={labels.summaryTitle} className="rounded-xl bg-zinc-50 p-4">
-      <dl className="grid grid-cols-2 gap-4">
+      <dl className="grid grid-cols-3 gap-4">
         <div>
           <dt className="text-xs font-medium text-zinc-500">{labels.knowledgeTitle}</dt>
           <dd className="text-2xl font-semibold text-zinc-900">{trace.knowledge.length}</dd>
         </div>
         <div>
           <dt className="text-xs font-medium text-zinc-500">{labels.toolsTitle}</dt>
-          <dd className="text-2xl font-semibold text-zinc-900">{trace.tools.length}</dd>
+          <dd className="text-2xl font-semibold text-zinc-900">{otherTools}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-medium text-zinc-500">{labels.mcpTitle}</dt>
+          <dd className="text-2xl font-semibold text-zinc-900">{mcpTools}</dd>
         </div>
       </dl>
       {reason && <p className="mt-3 text-sm text-zinc-700">{reason}</p>}
@@ -305,35 +311,63 @@ function TraceBody({
         )}
       </section>
 
-      <section aria-label={labels.toolsTitle}>
-        <h3 className="text-sm font-semibold text-zinc-900">{labels.toolsTitle}</h3>
-        {trace.tools.length === 0 ? (
-          <p className="mt-2 text-sm text-zinc-500">{labels.toolsEmpty}</p>
-        ) : (
-          <ul className="mt-2 space-y-3">
-            {trace.tools.map((tool, index) => (
-              <li key={index} className="rounded-xl border border-zinc-200 p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-medium text-zinc-900">
-                    {tool.name ?? labels.unknownTool}
-                  </p>
-                  <Badge tone="zinc">{labels.kinds[tool.kind]}</Badge>
-                  <Badge tone={OUTCOME_TONE[tool.outcome]}>{labels.outcomes[tool.outcome]}</Badge>
-                  <span className="text-xs text-zinc-500">
-                    {fill(labels.duration, { ms: tool.durationMs })}
-                  </span>
-                </div>
-                <Block label={labels.arguments} text={prettyJson(tool.args)} labels={labels} />
-                <Block label={labels.returned} text={tool.output} labels={labels} />
-                {tool.detail && (
-                  <Block label={labels.details} text={prettyJson(tool.detail)} labels={labels} />
-                )}
-                {tool.truncated && <p className="mt-2 text-xs text-zinc-500">{labels.truncated}</p>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <ToolSection
+        labels={labels}
+        title={labels.toolsTitle}
+        empty={labels.toolsEmpty}
+        tools={trace.tools.filter((tool) => tool.kind !== 'mcp')}
+      />
+      <ToolSection
+        labels={labels}
+        title={labels.mcpTitle}
+        empty={labels.mcpEmpty}
+        tools={trace.tools.filter((tool) => tool.kind === 'mcp')}
+      />
     </div>
+  );
+}
+
+/** Lista de chamadas de ferramenta; as de servidor MCP ganham seção própria para conferência. */
+function ToolSection({
+  labels,
+  title,
+  empty,
+  tools,
+}: {
+  labels: TraceLabels;
+  title: string;
+  empty: string;
+  tools: TraceToolView[];
+}) {
+  return (
+    <section aria-label={title}>
+      <h3 className="text-sm font-semibold text-zinc-900">{title}</h3>
+      {tools.length === 0 ? (
+        <p className="mt-2 text-sm text-zinc-500">{empty}</p>
+      ) : (
+        <ul className="mt-2 space-y-3">
+          {tools.map((tool, index) => (
+            <li key={index} className="rounded-xl border border-zinc-200 p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-medium text-zinc-900">
+                  {tool.name ?? labels.unknownTool}
+                </p>
+                <Badge tone="zinc">{labels.kinds[tool.kind]}</Badge>
+                <Badge tone={OUTCOME_TONE[tool.outcome]}>{labels.outcomes[tool.outcome]}</Badge>
+                <span className="text-xs text-zinc-500">
+                  {fill(labels.duration, { ms: tool.durationMs })}
+                </span>
+              </div>
+              <Block label={labels.arguments} text={prettyJson(tool.args)} labels={labels} />
+              <Block label={labels.returned} text={tool.output} labels={labels} />
+              {tool.detail && (
+                <Block label={labels.details} text={prettyJson(tool.detail)} labels={labels} />
+              )}
+              {tool.truncated && <p className="mt-2 text-xs text-zinc-500">{labels.truncated}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
