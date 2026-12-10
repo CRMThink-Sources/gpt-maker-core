@@ -25,6 +25,7 @@ import {
 import { EngineLimits } from './engine-limits';
 import { EngineError } from './engine.errors';
 import type { ConversationEngine, EngineInput, EngineReply } from './engine.types';
+import { EMPTY_AFTER_TOOL_NUDGE, EMPTY_AFTER_TOOL_REPLY, emptyReplyStep } from './empty-reply';
 import {
   ENGINE_TOOLBOX,
   noTools,
@@ -382,21 +383,49 @@ export class InternalEngine implements ConversationEngine {
         total.reportedCostUsd = (total.reportedCostUsd ?? 0) + result.usage.reportedCostUsd;
       }
       if (result.toolCalls.length === 0) {
-        if (!result.content?.trim() && !emptyRetried) {
-          emptyRetried = true;
-          maxTokens *= 2;
-          reasoningEffort = 'low';
-          this.logger.warn(
-            {
-              messageId: input.messageId,
-              agentId: input.agentId,
-              finishReason: result.finishReason,
-              completionTokens: result.usage.completionTokens,
-            },
-            'o modelo respondeu vazio; tentando de novo com mais espaço e raciocínio curto',
-          );
-          round--;
-          continue;
+        if (!result.content?.trim()) {
+          const toolRanOk = toolTraces.some((trace) => trace.outcome === 'ok');
+          const step = emptyReplyStep(emptyRetried, toolRanOk);
+          if (step === 'retry' || step === 'retry_with_nudge') {
+            emptyRetried = true;
+            maxTokens *= 2;
+            reasoningEffort = 'low';
+            this.logger.warn(
+              {
+                messageId: input.messageId,
+                agentId: input.agentId,
+                finishReason: result.finishReason,
+                completionTokens: result.usage.completionTokens,
+                nudge: step === 'retry_with_nudge',
+              },
+              'o modelo respondeu vazio; tentando de novo com mais espaço e raciocínio curto',
+            );
+            // A ação já foi feita: o modelo é lembrado de responder ao cliente (não gravado).
+            if (step === 'retry_with_nudge') {
+              messages.push({ role: 'user', content: EMPTY_AFTER_TOOL_NUDGE });
+            }
+            round--;
+            continue;
+          }
+          if (step === 'fallback') {
+            // Sem conteúdo da conversa em log: só ids e os nomes das ferramentas que rodaram.
+            this.logger.warn(
+              {
+                messageId: input.messageId,
+                agentId: input.agentId,
+                finishReason: result.finishReason,
+                tools: toolTraces.map((trace) => trace.name),
+              },
+              'o modelo respondeu vazio depois das ferramentas; entregue a resposta neutra',
+            );
+            return {
+              ...result,
+              content: EMPTY_AFTER_TOOL_REPLY,
+              usage: total,
+              toolResults,
+              toolTraces,
+            };
+          }
         }
         return { ...result, usage: total, toolResults, toolTraces };
       }
