@@ -62,6 +62,19 @@ describe('aba de chamadas de ferramenta', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
+  it('chamada a servidor MCP aparece com a origem "Servidor MCP"', async () => {
+    api.mockResolvedValue(
+      page({
+        items: [call({ kind: 'mcp', toolName: 'mcp_erp_consultar_pedido' })],
+        summary: [{ kind: 'mcp', outcome: 'ok', count: 1, avgMs: 800 }],
+      }),
+    );
+    render(<ToolCallsTab tenantId="t1" agentId="a1" />);
+
+    expect(await screen.findByText('mcp_erp_consultar_pedido')).toBeTruthy();
+    expect(within(screen.getByRole('table')).getByText('Servidor MCP')).toBeTruthy();
+  });
+
   it('chamada a ferramenta inexistente aparece sem nome', async () => {
     api.mockResolvedValue(
       page({

@@ -67,6 +67,7 @@
       "bitrix": "Bitrix24",
       "api": "Customer API",
       "crm": "CRM",
+      "mcp": "MCP server",
       "unknown": "Unknown"
     },
     "outcomes": {
