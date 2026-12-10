@@ -267,6 +267,8 @@ export class IntentionRunner {
       fields,
     };
     const results: IntentionReply['results'] = [];
+    // Compartilhado pelos passos: o negócio do `UPSERT_DEAL` vira o alvo dos seguintes.
+    const run: { deal?: number } = {};
     for (const [index, action] of intention.actions.entries()) {
       try {
         if (action.type === 'TRANSFER_TO_HUMAN') {
@@ -293,6 +295,7 @@ export class IntentionRunner {
             agentEventId: `${intention.id}:${started}`,
             dialogId,
             template,
+            run,
           },
         );
         results.push({ type: action.type, ok: true, result });
