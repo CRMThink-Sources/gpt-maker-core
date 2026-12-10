@@ -144,8 +144,9 @@ describe('ações dos gatilhos', () => {
       ]);
     });
 
-    it('diálogo com negócio: atualiza etapa e campos', async () => {
+    it('diálogo com negócio do funil da ação: atualiza etapa e campos', async () => {
       await stubBinding('LEAD|0|COMPANY|0|CONTACT|31|DEAL|88');
+      await stub('crm.deal.get', { CATEGORY_ID: '3', CONTACT_ID: '31' });
       await stub('crm.deal.update', true);
       await expect(executor.execute(deal, context())).resolves.toEqual({
         dealId: 88,
@@ -155,6 +156,22 @@ describe('ações dos gatilhos', () => {
         { id: 88, fields: { TITLE: 'Negócio de Maria', STAGE_ID: 'C3:NEW' } },
       ]);
       expect(await wiremock.count('POST', rest('crm.deal.add'))).toBe(0);
+    });
+
+    it('diálogo com negócio de outro funil: cria um novo e deixa o antigo como está', async () => {
+      await stubBinding('LEAD|0|COMPANY|0|CONTACT|31|DEAL|88');
+      await stub('crm.deal.get', { CATEGORY_ID: '0', CONTACT_ID: '31', COMPANY_ID: '5' });
+      await stub('crm.deal.list', []);
+      await stub('crm.deal.add', 99);
+      await expect(executor.execute(deal, context())).resolves.toEqual({
+        dealId: 99,
+        created: true,
+        previousDealId: 88,
+      });
+      expect(await bodies('crm.deal.add')).toMatchObject([
+        { fields: { CATEGORY_ID: 3, STAGE_ID: 'C3:NEW', CONTACT_ID: 31, COMPANY_ID: 5 } },
+      ]);
+      expect(await wiremock.count('POST', rest('crm.deal.update'))).toBe(0);
     });
   });
 

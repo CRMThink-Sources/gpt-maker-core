@@ -164,6 +164,20 @@ describe('intenção com ações no Bitrix24', () => {
     ]);
   });
 
+  it('os passos da execução compartilham o mesmo estado (negócio do UPSERT_DEAL)', async () => {
+    await runner.run(intentionId, TOKEN, body());
+
+    expect(calls[0]!.context.run).toBeDefined();
+    expect(calls[1]!.context.run).toBe(calls[0]!.context.run);
+  });
+
+  it('cada execução começa com estado novo', async () => {
+    await runner.run(intentionId, TOKEN, body());
+    await runner.run(intentionId, TOKEN, body({ fields: { nome: 'Outra', pedido: '9' } }));
+
+    expect(calls[2]!.context.run).not.toBe(calls[0]!.context.run);
+  });
+
   it('conversa de teste do app: ações simuladas, nada executado no portal', async () => {
     const outcome = await runner.run(
       intentionId,
