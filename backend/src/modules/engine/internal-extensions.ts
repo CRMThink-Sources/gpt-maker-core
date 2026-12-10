@@ -38,9 +38,22 @@ export interface ToolTrace {
   detail: string | null;
 }
 
+/**
+ * Ferramenta oferecida ao modelo. `label` é o nome com que o cliente cita a ação nas instruções
+ * (nome da intenção, "Consultar cliente no CRM", nome da ferramenta no servidor MCP); só o `tool`
+ * vai ao provedor. Ausente quando a ferramenta não tem nome de cliente (spec agent-engine-tools,
+ * "Guia das ferramentas no prompt").
+ */
+export interface ToolOffer {
+  tool: ChatTool;
+  label?: string;
+}
+
 /** Ferramentas que o modelo pode chamar (intenções e CRM); vazio neste corte (design D7). */
 export interface EngineToolbox {
   definitions(input: EngineInput): Promise<ChatTool[]>;
+  /** Mesmas ferramentas de `definitions`, com o nome do cliente; sem ele o guia não é montado. */
+  offers?(input: EngineInput): Promise<ToolOffer[]>;
   run(call: ChatToolCall, input: EngineInput): Promise<ToolRunResult>;
 }
 

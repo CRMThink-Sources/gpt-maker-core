@@ -13,6 +13,7 @@ export {
   ENGINE_TOOLBOX,
   noTools,
   type EngineToolbox,
+  type ToolOffer,
   type ToolRunResult,
   type ToolTrace,
 } from './internal-extensions';

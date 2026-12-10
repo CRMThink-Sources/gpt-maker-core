@@ -25,7 +25,13 @@ import {
 import { EngineLimits } from './engine-limits';
 import { EngineError } from './engine.errors';
 import type { ConversationEngine, EngineInput, EngineReply } from './engine.types';
-import { ENGINE_TOOLBOX, noTools, type EngineToolbox, type ToolTrace } from './internal-extensions';
+import {
+  ENGINE_TOOLBOX,
+  noTools,
+  type EngineToolbox,
+  type ToolOffer,
+  type ToolTrace,
+} from './internal-extensions';
 import { applyReplySettings, buildSystemPrompt, type PromptAgent } from './internal-prompt';
 import { ResponseTraceRepository } from './response-trace.repository';
 import { buildKnowledgeQuery } from './knowledge-query';
@@ -122,11 +128,26 @@ export class InternalEngine implements ConversationEngine {
       agentId: input.agentId,
       text: buildKnowledgeQuery(text, lastAgent),
     });
-    const tools = await this.toolbox.definitions(input);
+    // Com `offers` vêm também os nomes que o cliente usa nas instruções (guia do prompt).
+    const offered: ToolOffer[] = this.toolbox.offers
+      ? await this.toolbox.offers(input)
+      : (await this.toolbox.definitions(input)).map((tool) => ({ tool }));
+    const tools = offered.map((offer) => offer.tool);
+    const toolLabels = offered.map((offer) => ({
+      name: offer.tool.function.name,
+      ...(offer.label ? { label: offer.label } : {}),
+    }));
     const known = tools.length
       ? await this.history.loadToolResults(input.tenantId, input.agentId, input.contextId, since)
       : [];
-    const system = buildSystemPrompt(promptAgent, now, found.snippets, tools.length > 0, known);
+    const system = buildSystemPrompt(
+      promptAgent,
+      now,
+      found.snippets,
+      tools.length > 0,
+      known,
+      toolLabels,
+    );
     const userText = text || IMAGE_MARKER;
 
     const outputReserve = this.env.ENGINE_MAX_OUTPUT_TOKENS;
