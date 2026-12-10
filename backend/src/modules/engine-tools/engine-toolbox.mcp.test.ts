@@ -77,6 +77,7 @@ describe('EngineToolboxService: ferramentas MCP', () => {
     const offers = vi.fn(async () => [
       {
         name: 'mcp_erp_consultar',
+        label: 'consultar',
         description: 'Consulta o pedido',
         parameters: { type: 'object', properties: { pedido: { type: 'string' } } },
       },
@@ -100,6 +101,22 @@ describe('EngineToolboxService: ferramentas MCP', () => {
       AGENT,
       expect.arrayContaining([intentionToolName(found)]),
     );
+  });
+
+  it('oferece o nome que o cliente usa: intenção pelo nome, MCP pelo nome no servidor', async () => {
+    const found = intention('Registrar lead');
+    const { toolbox } = setup([found], {
+      offers: async () => [
+        { name: 'mcp_erp_consultar', label: 'consultar', description: 'd', parameters: {} },
+      ],
+    });
+
+    const offered = await toolbox.offers(input);
+
+    expect(offered.map((o) => [o.tool.function.name, o.label])).toEqual([
+      [intentionToolName(found), 'Registrar lead'],
+      ['mcp_erp_consultar', 'consultar'],
+    ]);
   });
 
   it('sem ferramenta MCP e sem intenção, segue sem ferramentas', async () => {

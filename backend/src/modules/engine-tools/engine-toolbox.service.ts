@@ -2,13 +2,14 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
 import { agent, agentIntention, tenant } from '../../shared/database/schema/index';
-import type { EngineInput, EngineToolbox, ToolRunResult } from '../engine';
+import type { EngineInput, EngineToolbox, ToolOffer, ToolRunResult } from '../engine';
 import { McpRuntimeService } from '../agent-mcp';
 import { isTestDialog } from '../agent-test';
 import { CrmToolsService, type ToolResult } from '../crm-tools';
 import { ApiCallError, ApiIntentionCaller, dialogFromChat, IntentionRunner } from '../intentions';
 import type { ChatTool, ChatToolCall } from '../models';
 import {
+  CRM_LOOKUP_LABEL,
   CRM_TOOL_DEFINITIONS,
   isCrmToolName,
   parseCrmArguments,
@@ -91,12 +92,23 @@ export class EngineToolboxService implements EngineToolbox {
   ) {}
 
   async definitions(input: EngineInput): Promise<ChatTool[]> {
+    return (await this.offers(input)).map((offer) => offer.tool);
+  }
+
+  /** As ferramentas com o nome que o cliente usa para citá-las (guia do prompt). */
+  async offers(input: EngineInput): Promise<ToolOffer[]> {
     const rows = await this.activeIntentions(input);
-    const tools = rows.map((row) => intentionToolDefinition(row.intention));
+    const tools = rows.map((row): ToolOffer => ({
+      tool: intentionToolDefinition(row.intention),
+      label: row.intention.name,
+    }));
     // CRM só se o acesso do agente estiver habilitado (design D6); com o tenant fora do ar a
     // ferramenta ainda é oferecida e a chamada responde com a orientação.
     const lookup = await this.crm.callerFor(input.tenantId, input.agentId);
-    const own = lookup.status === 'disabled' ? tools : [...CRM_TOOL_DEFINITIONS, ...tools];
+    const crm = CRM_TOOL_DEFINITIONS.map((tool): ToolOffer =>
+      tool.function.name === 'consultar_cliente' ? { tool, label: CRM_LOOKUP_LABEL } : { tool },
+    );
+    const own = lookup.status === 'disabled' ? tools : [...crm, ...tools];
     const mcp = await this.mcpOffers(input, rows);
     return [...own, ...mcp];
   }
@@ -108,17 +120,20 @@ export class EngineToolboxService implements EngineToolbox {
   private async mcpOffers(
     input: EngineInput,
     rows: Awaited<ReturnType<EngineToolboxService['activeIntentions']>>,
-  ): Promise<ChatTool[]> {
+  ): Promise<ToolOffer[]> {
     if (!this.mcp) return [];
     try {
       const offers = await this.mcp.offers(input.tenantId, input.agentId, this.reservedNames(rows));
-      return offers.map((offer): ChatTool => ({
-        type: 'function',
-        function: {
-          name: offer.name,
-          description: offer.description,
-          parameters: offer.parameters,
+      return offers.map((offer): ToolOffer => ({
+        tool: {
+          type: 'function',
+          function: {
+            name: offer.name,
+            description: offer.description,
+            parameters: offer.parameters,
+          },
         },
+        label: offer.label,
       }));
     } catch (error) {
       // Só a categoria: o erro cru pode carregar detalhe do servidor do cliente.

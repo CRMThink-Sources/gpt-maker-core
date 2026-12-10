@@ -559,3 +559,23 @@ describe('rastro da chamada (spec agent-response-trace)', () => {
     expect(JSON.stringify(saved)).not.toMatch(/RETORNO-SECRETO|DADO-DO-CLIENTE/);
   });
 });
+
+describe('EngineToolboxService.offers: nome que o cliente usa', () => {
+  it('com CRM habilitado, só consultar_cliente leva o nome da intenção de sistema', async () => {
+    const t = toolbox([], { crm: { callerFor: async () => ({ status: 'ok', caller: {} }) } });
+
+    const offered = await t.offers({ tenantId: 't', agentId: 'a' } as EngineInput);
+
+    expect(offered.map((o) => [o.tool.function.name, o.label])).toEqual([
+      ['consultar_cliente', 'Consultar cliente no CRM'],
+      ['negocios_do_cliente', undefined],
+      ['etapas_do_funil', undefined],
+    ]);
+  });
+
+  it('com CRM desabilitado não oferece nem rotula ferramentas de CRM', async () => {
+    const t = toolbox([]);
+
+    expect(await t.offers({ tenantId: 't', agentId: 'a' } as EngineInput)).toEqual([]);
+  });
+});

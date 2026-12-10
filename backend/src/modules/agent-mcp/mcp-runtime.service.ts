@@ -11,6 +11,8 @@ import type { McpToolSnapshot } from '../../shared/database/schema/index';
 /** Ferramenta MCP como o modelo a recebe (o motor monta o `ChatTool` com isto). */
 export interface McpOffer {
   name: string;
+  /** Nome original da ferramenta no servidor, com que as instruções do cliente a citam. */
+  label: string;
   description: string;
   parameters: Record<string, unknown>;
 }
@@ -65,7 +67,12 @@ export class McpRuntimeService {
     taken: Iterable<string> = [],
   ): Promise<McpOffer[]> {
     return (await this.resolveAll(tenantId, agentId, taken)).map(
-      ({ name, description, parameters }) => ({ name, description, parameters }),
+      ({ name, description, parameters, tool }) => ({
+        name,
+        label: tool.name,
+        description,
+        parameters,
+      }),
     );
   }
 
@@ -144,6 +151,7 @@ export class McpRuntimeService {
         if (off.has(tool.name) || tool.notice === 'schema_too_large') continue;
         out.push({
           name: mcpToolName(row, tool.name, used),
+          label: tool.name,
           description: tool.description?.trim() || tool.name,
           parameters: isObjectSchema(tool.inputSchema) ? tool.inputSchema : EMPTY_PARAMETERS,
           row,

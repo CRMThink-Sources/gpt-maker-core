@@ -13,6 +13,9 @@ export const CRM_TOOL_NAMES = [
 ] as const;
 export type CrmToolName = (typeof CRM_TOOL_NAMES)[number];
 
+/** Nome da intenção de sistema que o texto das funções cita para identificar o cliente. */
+export const CRM_LOOKUP_LABEL = 'Consultar cliente no CRM';
+
 export function isCrmToolName(name: string): name is CrmToolName {
   return (CRM_TOOL_NAMES as readonly string[]).includes(name);
 }
