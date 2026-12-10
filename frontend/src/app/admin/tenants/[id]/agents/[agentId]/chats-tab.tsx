@@ -171,6 +171,15 @@ function ChatView({
   );
   const failure = useCallback((e: unknown) => messageOf(e, ADMIN_TRACE_LABELS.loadFailed), []);
   const viewer = useTraceViewer(loadTrace, failure);
+  const [traceMessage, setTraceMessage] = useState<string | null>(null);
+  const loadResponseCall = useCallback(
+    (callIndex: number) => client.responseCall(dialogId, traceMessage ?? '', callIndex),
+    [client, dialogId, traceMessage],
+  );
+  const loadFailureCall = useCallback(
+    (callIndex: number) => client.failureCall(dialogId, openFailure?.id ?? '', callIndex),
+    [client, dialogId, openFailure],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -248,7 +257,10 @@ function ChatView({
           hasOlder={cursor !== null}
           loadingOlder={false}
           onOlder={() => void older()}
-          onViewTrace={viewer.open}
+          onViewTrace={(messageId) => {
+            setTraceMessage(messageId);
+            viewer.open(messageId);
+          }}
           formatTime={(iso) =>
             new Date(iso).toLocaleTimeString('pt-BR', { timeZone: TZ, timeStyle: 'short' })
           }
@@ -261,12 +273,14 @@ function ChatView({
         <FailureDetailModal
           detail={openFailure.detail}
           handedOff={openFailure.handedOff}
+          loadCall={loadFailureCall}
           onClose={() => setOpenFailure(null)}
         />
       )}
       {viewer.state && (
         <ResponseTraceModal
           showPrompt
+          loadCall={loadResponseCall}
           labels={ADMIN_TRACE_LABELS}
           state={viewer.state}
           onClose={viewer.close}

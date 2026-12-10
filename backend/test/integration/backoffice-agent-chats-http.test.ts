@@ -24,6 +24,7 @@ import { OperatorService } from '../../src/modules/backoffice/operator.service';
 import { ChatsRepository } from '../../src/modules/chats/chats.repository';
 import { ChatsService } from '../../src/modules/chats/chats.service';
 import { buildTraceBlobs } from '../../src/modules/engine/response-trace';
+import { CallPayloadRepository } from '../../src/modules/engine/call-payload.repository';
 import { EngineFailureRepository } from '../../src/modules/engine/engine-failure.repository';
 import { ResponseTraceRepository } from '../../src/modules/engine/response-trace.repository';
 import { ToolCallRepository } from '../../src/modules/engine-tools/tool-call.repository';
@@ -155,6 +156,7 @@ describe('backoffice: conversas do agente e rastro (auditadas)', () => {
         ChatsRepository,
         ResponseTraceRepository,
         EngineFailureRepository,
+        CallPayloadRepository,
         { provide: ENV, useValue: env },
         { provide: DB, useValue: db },
         { provide: REDIS, useValue: redis },
@@ -267,6 +269,7 @@ describe('backoffice: conversas do agente e rastro (auditadas)', () => {
         new ChatsRepository(db),
         new ResponseTraceRepository(db),
         new EngineFailureRepository(db as never),
+        new CallPayloadRepository(db as never),
         { ENGINE_HISTORY_RETENTION_DAYS: 90 } as Env,
       ),
       {} as Env,
@@ -429,6 +432,7 @@ describe('backoffice: conversas do agente e rastro (auditadas)', () => {
         () => service.chatDialogs(t.id, a.id, support.id, query),
         () => service.chatMessages(t.id, a.id, support.id, 'chat1', query),
         () => service.chatTrace(t.id, a.id, support.id, 'chat1', answer.id),
+        () => service.chatResponseCall(t.id, a.id, support.id, 'chat1', answer.id, 0),
       ];
       for (const call of calls) {
         const error = await call().then(
@@ -439,6 +443,73 @@ describe('backoffice: conversas do agente e rastro (auditadas)', () => {
         expect((error as DomainError).code).toBe('AUDIT_UNAVAILABLE');
         expect((error as DomainError).getStatus()).toBe(503);
       }
+    });
+
+    describe('conteúdo das chamadas ao modelo', () => {
+      const engineKey = async (assistantMessageId: string) =>
+        (
+          await db
+            .select()
+            .from(engineResponseTrace)
+            .where(eq(engineResponseTrace.assistantMessageId, assistantMessageId))
+        )[0]!.messageId;
+      const save = (owner: { tenantId: string; agentId: string }, messageId: string) =>
+        new CallPayloadRepository(db as never).saveAll(owner.tenantId, owner.agentId, messageId, [
+          {
+            index: 0,
+            request: JSON.stringify({ messages: [{ role: 'user', content: 'pergunta sigilosa' }] }),
+            response: JSON.stringify({ content: 'resposta crua do modelo' }),
+            truncated: false,
+            errorKind: null,
+          },
+        ]);
+
+      it('entrega a request e a response e grava agent.chats.view só com ids', async () => {
+        const t = await newTenant();
+        const a = await newAgent(t.id, {}, true);
+        const answer = await converse(t.id, a.id, 'chat1', true);
+        await save({ tenantId: t.id, agentId: a.id }, await engineKey(answer.id));
+
+        const res = await get(
+          `/admin/tenants/${t.id}/agents/${a.id}/chats/chat1/messages/${answer.id}/calls/0`,
+        ).expect(200);
+
+        expect(res.body).toMatchObject({
+          expired: false,
+          truncated: false,
+          errorKind: null,
+          response: { content: 'resposta crua do modelo' },
+        });
+        const rows = await viewAudits(a.id);
+        expect(rows).toHaveLength(1);
+        expect(JSON.stringify(rows[0])).not.toContain('sigilosa');
+        expect(JSON.stringify(rows[0])).not.toContain('crua');
+      });
+
+      it('conteúdo ausente ou apagado: expired, sem erro', async () => {
+        const t = await newTenant();
+        const a = await newAgent(t.id, {}, true);
+        const answer = await converse(t.id, a.id, 'chat1', true);
+
+        const res = await get(
+          `/admin/tenants/${t.id}/agents/${a.id}/chats/chat1/messages/${answer.id}/calls/3`,
+        ).expect(200);
+
+        expect(res.body).toMatchObject({ expired: true, request: null, response: null });
+      });
+
+      it('agente de outro tenant responde 404 e não audita', async () => {
+        const t = await newTenant();
+        const other = await newTenant();
+        const a = await newAgent(other.id, {}, true);
+        const answer = await converse(other.id, a.id, 'chat1', true);
+
+        await get(
+          `/admin/tenants/${t.id}/agents/${a.id}/chats/chat1/messages/${answer.id}/calls/0`,
+        ).expect(404);
+
+        expect(await viewAudits(a.id)).toHaveLength(0);
+      });
     });
 
     it('agente do GPTMaker: lista não suportada, sem conversas', async () => {

@@ -1,7 +1,13 @@
 'use client';
 
-import type { AdminResponseTraceView, ResponseTraceView, TraceToolView } from '@gptmaker/contracts';
+import type {
+  AdminResponseTraceView,
+  CallPayloadView,
+  ResponseTraceView,
+  TraceToolView,
+} from '@gptmaker/contracts';
 import { useEffect, useRef, useState } from 'react';
+import { CallPayloadModal } from '@/components/call-payload-modal';
 import { Modal } from '@/components/modal';
 import { ModelRoundsTable } from '@/components/model-rounds-table';
 import { Alert, Badge, Loading, buttonClass, type Tone } from '@/components/ui';
@@ -148,21 +154,44 @@ export function ResponseTraceModal({
   state,
   onClose,
   showPrompt = false,
+  loadCall,
 }: {
   labels: TraceLabels;
   state: TraceState;
   onClose: () => void;
   /** Só o backoffice liga: o portal nunca mostra o prompt, mesmo que o campo viesse na resposta. */
   showPrompt?: boolean;
+  /** Só o backoffice passa: lê request e response de uma chamada (spec engine-call-payload). */
+  loadCall?: (callIndex: number) => Promise<CallPayloadView>;
 }) {
+  const [openCall, setOpenCall] = useState<number | null>(null);
+  // O Esc vale para a janela de cima: com a chamada aberta, esta não fecha junto.
+  const requestClose = () => {
+    if (openCall === null) onClose();
+  };
   return (
-    <Modal title={labels.title} onRequestClose={onClose} size="wide">
-      {state.status === 'loading' && <Loading label={labels.loading} />}
-      {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}
-      {state.status === 'ready' && (
-        <TraceBody labels={labels} trace={state.trace} showPrompt={showPrompt} />
+    <>
+      <Modal title={labels.title} onRequestClose={requestClose} size="wide">
+        {state.status === 'loading' && <Loading label={labels.loading} />}
+        {state.status === 'error' && <Alert tone="error">{state.message}</Alert>}
+        {state.status === 'ready' && (
+          <TraceBody
+            labels={labels}
+            trace={state.trace}
+            showPrompt={showPrompt}
+            onOpenCall={showPrompt && loadCall ? setOpenCall : undefined}
+          />
+        )}
+      </Modal>
+      {openCall !== null && loadCall && (
+        <CallPayloadModal
+          labels={labels}
+          callIndex={openCall}
+          load={loadCall}
+          onClose={() => setOpenCall(null)}
+        />
       )}
-    </Modal>
+    </>
   );
 }
 
@@ -262,9 +291,11 @@ function UsageSection({
 function RoundsSection({
   labels,
   rounds,
+  onOpen,
 }: {
   labels: TraceLabels;
   rounds: AdminResponseTraceView['rounds'];
+  onOpen?: (callIndex: number) => void;
 }) {
   return (
     <section aria-label={labels.roundsTitle} className="rounded-xl border border-zinc-200 p-4">
@@ -272,7 +303,7 @@ function RoundsSection({
       {rounds && rounds.length > 0 ? (
         <>
           <p className="mt-1 text-xs text-zinc-500">{labels.roundsHint}</p>
-          <ModelRoundsTable labels={labels} rounds={rounds} />
+          <ModelRoundsTable labels={labels} rounds={rounds} onOpen={onOpen} />
         </>
       ) : (
         <p className="mt-2 text-sm text-zinc-600">{labels.roundsMissing}</p>
@@ -285,10 +316,12 @@ function TraceBody({
   labels,
   trace,
   showPrompt,
+  onOpenCall,
 }: {
   labels: TraceLabels;
   trace: ResponseTraceView | AdminResponseTraceView;
   showPrompt: boolean;
+  onOpenCall?: (callIndex: number) => void;
 }) {
   if (!trace.recorded) return <Alert tone="warning">{labels.notRecorded}</Alert>;
   const prompt = showPrompt && 'prompt' in trace ? trace.prompt : undefined;
@@ -299,7 +332,9 @@ function TraceBody({
     <div className="space-y-6">
       <Summary labels={labels} trace={trace} showNothingUsed={!hasPromptSlot} />
       {usage !== undefined && <UsageSection labels={labels} usage={usage} />}
-      {rounds !== undefined && <RoundsSection labels={labels} rounds={rounds} />}
+      {rounds !== undefined && (
+        <RoundsSection labels={labels} rounds={rounds} onOpen={onOpenCall} />
+      )}
       {hasPromptSlot && <PromptSection labels={labels} prompt={prompt} />}
       <section aria-label={labels.knowledgeTitle}>
         <h3 className="text-sm font-semibold text-zinc-900">{labels.knowledgeTitle}</h3>

@@ -542,3 +542,108 @@ describe('chamadas ao modelo (só backoffice)', () => {
     expect(screen.queryByRole('region', { name: 'Chamadas ao modelo' })).toBeNull();
   });
 });
+
+describe('abrir o conteúdo de uma chamada (só backoffice)', () => {
+  afterEach(cleanup);
+  const rounds = [
+    {
+      step: 'first',
+      finishReason: 'stop',
+      promptTokens: 10,
+      completionTokens: 5,
+      durationMs: 300,
+      toolCalls: 0,
+      callIndex: 0,
+    },
+    {
+      step: 'retry',
+      finishReason: 'error',
+      promptTokens: 0,
+      completionTokens: 0,
+      durationMs: 100,
+      toolCalls: 0,
+    },
+  ];
+  const state: TraceState = {
+    status: 'ready',
+    trace: {
+      messageId: 'm1',
+      recorded: true,
+      knowledge: [],
+      tools: [],
+      lookup: null,
+      prompt: null,
+      usage: null,
+      rounds,
+    } as unknown as AdminResponseTraceView,
+  };
+  const payload = {
+    expired: false,
+    truncated: false,
+    errorKind: null,
+    request: { model: 'modelo-x' },
+    response: { content: 'oi' },
+  };
+
+  it('clicar na linha abre o modal com a request, lida pela posição da chamada', async () => {
+    const loadCall = vi.fn().mockResolvedValue(payload);
+    render(
+      <ResponseTraceModal
+        labels={ADMIN_TRACE_LABELS}
+        state={state}
+        onClose={vi.fn()}
+        showPrompt
+        loadCall={loadCall}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Ver request e response: 1/ }));
+
+    expect(await screen.findByText(/"model": "modelo-x"/)).toBeTruthy();
+    expect(loadCall).toHaveBeenCalledWith(0);
+  });
+
+  it('linha sem conteúdo gravado (sem callIndex) não é clicável', () => {
+    render(
+      <ResponseTraceModal
+        labels={ADMIN_TRACE_LABELS}
+        state={state}
+        onClose={vi.fn()}
+        showPrompt
+        loadCall={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /Ver request e response: 2/ })).toBeNull();
+  });
+
+  it('Esc com a chamada aberta fecha só ela; outro Esc fecha o rastro', async () => {
+    const onClose = vi.fn();
+    render(
+      <ResponseTraceModal
+        labels={ADMIN_TRACE_LABELS}
+        state={state}
+        onClose={onClose}
+        showPrompt
+        loadCall={vi.fn().mockResolvedValue(payload)}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Ver request e response: 1/ }));
+    await screen.findByText(/"model": "modelo-x"/);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByText(/"model": "modelo-x"/)).toBeNull();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('sem loadCall (portal ou sem leitura), nenhuma linha é clicável', () => {
+    render(
+      <ResponseTraceModal labels={ADMIN_TRACE_LABELS} state={state} onClose={vi.fn()} showPrompt />,
+    );
+
+    expect(screen.queryByRole('button', { name: /Ver request e response/ })).toBeNull();
+  });
+});

@@ -1,6 +1,7 @@
 import type { ChatFailureReason, ChatFailureToolView, TraceRoundView } from '@gptmaker/contracts';
 import { OpenRouterChatError } from '../models';
 import { EngineError } from './engine.errors';
+import { newRecorder, type CallRecorder } from './call-payload';
 import type { ToolTrace } from './internal-extensions';
 
 /**
@@ -12,9 +13,15 @@ import type { ToolTrace } from './internal-extensions';
 export interface CallSink {
   rounds: TraceRoundView[];
   tools: ToolTrace[];
+  /** Captura da request e da response de cada chamada; nulo = gravação desligada. */
+  recorder: CallRecorder | null;
 }
 
-export const newSink = (): CallSink => ({ rounds: [], tools: [] });
+export const newSink = (captureCalls = false): CallSink => ({
+  rounds: [],
+  tools: [],
+  recorder: captureCalls ? newRecorder() : null,
+});
 
 /** Código do motivo a partir do erro que fez a mensagem falhar. */
 export function failureReasonOf(error: unknown): ChatFailureReason {

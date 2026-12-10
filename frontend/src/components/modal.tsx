@@ -16,6 +16,7 @@ export function Modal({
   footer,
   onRequestClose,
   size = 'md',
+  titleId = 'modal-title',
   bodyClassName = 'overflow-y-auto px-6 py-5',
   children,
 }: {
@@ -30,6 +31,8 @@ export function Modal({
   size?: 'md' | 'wide' | 'lg';
   /** Classes do corpo; troque para o conteúdo controlar a própria rolagem (ex.: chat). */
   bodyClassName?: string;
+  /** Id do título; troque ao empilhar um modal sobre outro. */
+  titleId?: string;
   children: ReactNode;
 }) {
   const t = useT('common');
@@ -61,7 +64,7 @@ export function Modal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-title"
+        aria-labelledby={titleId}
         className={`relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ${
           size === 'lg' ? 'h-[85vh] max-w-5xl' : size === 'wide' ? 'max-w-4xl' : 'max-w-2xl'
         }`}
@@ -69,7 +72,7 @@ export function Modal({
         <div className="border-b border-zinc-200 px-6 pt-5 pb-4">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 id="modal-title" className="text-lg font-semibold text-zinc-900">
+              <h2 id={titleId} className="text-lg font-semibold text-zinc-900">
                 {title}
               </h2>
               {description && <p className="mt-0.5 text-sm text-zinc-500">{description}</p>}

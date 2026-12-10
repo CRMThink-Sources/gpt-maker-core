@@ -210,3 +210,36 @@ export const engineFailureTrace = pgTable(
     index('engine_failure_trace_created_idx').on(t.createdAt),
   ],
 );
+
+/**
+ * Conteúdo de cada chamada ao modelo (spec engine-call-payload): a request e a response inteiras,
+ * em JSON comprimido (gzip, base64) e cifrado. Vive pouco (`ENGINE_CALL_PAYLOAD_RETENTION_DAYS`) e é
+ * ligado à resposta ou à falha pelo `message_id` da mensagem de entrada, o mesmo do rastro e da
+ * falha, mais a posição da chamada. Nova tentativa da mesma mensagem sobrescreve a posição.
+ */
+export const engineCallPayload = pgTable(
+  'engine_call_payload',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenant.id),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agent.id),
+    messageId: text('message_id').notNull(),
+    callIndex: integer('call_index').notNull(),
+    request: encryptedText('request').notNull(),
+    /** Nulo quando a chamada falhou no provedor (`error_kind` diz como). */
+    response: encryptedText('response'),
+    truncated: boolean('truncated').notNull().default(false),
+    /** Só o tipo do erro (`OpenRouterChatError.kind`), nunca a mensagem. */
+    errorKind: text('error_kind'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('engine_call_payload_call_uq').on(t.tenantId, t.messageId, t.callIndex),
+    // Varredura do job de retenção.
+    index('engine_call_payload_created_idx').on(t.createdAt),
+  ],
+);

@@ -99,6 +99,28 @@ export class EngineFailureRepository {
       .orderBy(asc(engineFailureTrace.createdAt));
   }
 
+  /** `message_id` da mensagem de entrada da falha, para abrir o conteúdo das chamadas dela. */
+  async messageIdOf(
+    tenantId: string,
+    agentId: string,
+    dialogKey: string,
+    failureId: string,
+  ): Promise<string | null> {
+    const [row] = await this.db
+      .select({ messageId: engineFailureTrace.messageId })
+      .from(engineFailureTrace)
+      .where(
+        and(
+          eq(engineFailureTrace.id, failureId),
+          eq(engineFailureTrace.tenantId, tenantId),
+          eq(engineFailureTrace.agentId, agentId),
+          eq(engineFailureTrace.dialogKey, dialogKey),
+        ),
+      )
+      .limit(1);
+    return row?.messageId ?? null;
+  }
+
   /** Retenção: apaga em lote os registros mais antigos que o corte (mesma regra do histórico). */
   async deleteOlderThan(cutoff: Date, batch: number): Promise<number> {
     const result = await this.db.execute(sql`

@@ -7,6 +7,7 @@ import type {
   ChatMessagePage,
   ChatMessagesQuery,
   AdminResponseTraceView,
+  CallPayloadView,
   PromptSentView,
   ResponseTraceView,
   ResponseUsageView,
@@ -17,6 +18,7 @@ import type { Env } from '../../config/env';
 import { DomainError } from '../../shared/http/api-exception.filter';
 import { isTestDialog } from '../agent-test';
 import {
+  CallPayloadRepository,
   EngineFailureRepository,
   ResponseTraceRepository,
   parseRounds,
@@ -36,6 +38,16 @@ const agentNotFound = () =>
   new DomainError('AGENT_NOT_FOUND', 'Agente não encontrado.', HttpStatus.NOT_FOUND);
 const chatNotFound = () =>
   new DomainError('CHAT_NOT_FOUND', 'Conversa não encontrada.', HttpStatus.NOT_FOUND);
+const failureNotFound = () =>
+  new DomainError('FAILURE_NOT_FOUND', 'Falha não encontrada.', HttpStatus.NOT_FOUND);
+/** Conteúdo nunca gravado ou já apagado pela retenção: não é erro, a tela explica. */
+const EXPIRED: CallPayloadView = {
+  expired: true,
+  truncated: false,
+  errorKind: null,
+  request: null,
+  response: null,
+};
 const messageNotFound = () =>
   new DomainError('MESSAGE_NOT_FOUND', 'Mensagem não encontrada.', HttpStatus.NOT_FOUND);
 
@@ -51,6 +63,7 @@ export class ChatsService {
     private readonly repository: ChatsRepository,
     private readonly traces: ResponseTraceRepository,
     private readonly failures: EngineFailureRepository,
+    private readonly payloads: CallPayloadRepository,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -188,6 +201,70 @@ export class ChatsService {
       true,
     );
     return { ...view, prompt, usage, rounds };
+  }
+
+  /**
+   * Request e response de uma chamada ao modelo de uma resposta (spec engine-call-payload). Só o
+   * backoffice a chama, depois de gravar `agent.chats.view`.
+   */
+  async responseCall(
+    tenantId: string,
+    agentId: string,
+    dialogId: string,
+    messageId: string,
+    callIndex: number,
+  ): Promise<CallPayloadView> {
+    const { supported } = await this.access(tenantId, agentId);
+    if (!supported || isTestDialog(dialogId)) throw chatNotFound();
+    if (!UUID.test(messageId)) throw messageNotFound();
+    const belongs = await this.repository.hasAssistantMessage(
+      tenantId,
+      agentId,
+      `${tenantId}:${dialogId}`,
+      messageId,
+    );
+    if (!belongs) throw messageNotFound();
+    const stored = await this.traces.findByAssistantMessage(tenantId, agentId, messageId);
+    return stored ? this.readCall(tenantId, agentId, stored.messageId, callIndex) : EXPIRED;
+  }
+
+  /** O mesmo para uma falha de resposta (ligada pelo `message_id` da mensagem de entrada). */
+  async failureCall(
+    tenantId: string,
+    agentId: string,
+    dialogId: string,
+    failureId: string,
+    callIndex: number,
+  ): Promise<CallPayloadView> {
+    const { supported } = await this.access(tenantId, agentId);
+    if (!supported || isTestDialog(dialogId)) throw chatNotFound();
+    if (!UUID.test(failureId)) throw failureNotFound();
+    const messageId = await this.failures.messageIdOf(
+      tenantId,
+      agentId,
+      `${tenantId}:${dialogId}`,
+      failureId,
+    );
+    if (!messageId) throw failureNotFound();
+    return this.readCall(tenantId, agentId, messageId, callIndex);
+  }
+
+  private async readCall(
+    tenantId: string,
+    agentId: string,
+    engineMessageId: string,
+    callIndex: number,
+  ): Promise<CallPayloadView> {
+    if (!Number.isInteger(callIndex) || callIndex < 0) return EXPIRED;
+    const found = await this.payloads.find(tenantId, agentId, engineMessageId, callIndex);
+    if (!found) return EXPIRED;
+    return {
+      expired: false,
+      truncated: found.truncated,
+      errorKind: found.errorKind,
+      request: found.request,
+      response: found.response,
+    };
   }
 
   private async load(

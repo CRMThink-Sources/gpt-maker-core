@@ -14,6 +14,7 @@ import {
   type ChatMessagePage,
   type ChatMessagesQuery,
   type AdminResponseTraceView,
+  type CallPayloadView,
 } from '@gptmaker/contracts';
 import { and, asc, eq, gte, isNull, lt, ne, sql } from 'drizzle-orm';
 import { ENV } from '../../config/config.module';
@@ -158,6 +159,30 @@ export class AgentAdminService {
   ): Promise<AdminResponseTraceView> {
     await this.auditChats(tenantId, agentId, operatorId, { dialogId, messageId });
     return this.chats.adminTrace(tenantId, agentId, dialogId, messageId);
+  }
+
+  async chatResponseCall(
+    tenantId: string,
+    agentId: string,
+    operatorId: string,
+    dialogId: string,
+    messageId: string,
+    callIndex: number,
+  ): Promise<CallPayloadView> {
+    await this.auditChats(tenantId, agentId, operatorId, { dialogId, messageId });
+    return this.chats.responseCall(tenantId, agentId, dialogId, messageId, callIndex);
+  }
+
+  async chatFailureCall(
+    tenantId: string,
+    agentId: string,
+    operatorId: string,
+    dialogId: string,
+    failureId: string,
+    callIndex: number,
+  ): Promise<CallPayloadView> {
+    await this.auditChats(tenantId, agentId, operatorId, { dialogId, failureId });
+    return this.chats.failureCall(tenantId, agentId, dialogId, failureId, callIndex);
   }
 
   async view(tenantId: string, agentId: string, operatorId: string): Promise<AdminAgentView> {

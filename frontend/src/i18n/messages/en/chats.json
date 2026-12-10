@@ -107,7 +107,17 @@
       "retry_nudge": "Retry with instruction",
       "plan_b": "Neutral reply"
     },
-    "roundNoFinish": "—"
+    "roundNoFinish": "—",
+    "callOpen": "View request and response",
+    "callTitle": "Model call {n}",
+    "callRequest": "Request",
+    "callResponse": "Response",
+    "callLoading": "Loading…",
+    "callFailed": "Could not load the content of this call.",
+    "callExpired": "The content of this call expired or was not recorded. It is kept for a few days and only while recording is on.",
+    "callTruncated": "Part of the content was too large and was cut.",
+    "callError": "The call failed at the provider: {kind}.",
+    "callNoResponse": "No response: the call was never answered."
   },
   "errors": {
     "AGENT_NOT_FOUND": "Agent not found.",

@@ -6,6 +6,7 @@ import { ConversationEngines } from './conversation-engines';
 import { ConversationHistoryRepository } from './conversation-history.repository';
 import { ConversationHistoryService } from './conversation-history.service';
 import { ConversationRetentionJob } from './conversation-retention.job';
+import { CallPayloadRepository } from './call-payload.repository';
 import { EngineFailureRepository } from './engine-failure.repository';
 import { EngineLimits } from './engine-limits';
 import { GptMakerEngine } from './gptmaker.engine';
@@ -24,8 +25,14 @@ import { ResponseTraceRepository } from './response-trace.repository';
     ConversationRetentionJob,
     ResponseTraceRepository,
     EngineFailureRepository,
+    CallPayloadRepository,
     EngineLimits,
   ],
-  exports: [ConversationEngines, ResponseTraceRepository, EngineFailureRepository],
+  exports: [
+    ConversationEngines,
+    ResponseTraceRepository,
+    EngineFailureRepository,
+    CallPayloadRepository,
+  ],
 })
 export class EngineModule {}
