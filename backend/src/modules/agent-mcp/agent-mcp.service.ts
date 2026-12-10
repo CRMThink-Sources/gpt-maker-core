@@ -13,7 +13,11 @@ import {
   type McpConnectionView,
   type McpToolView,
 } from '@gptmaker/contracts';
+import { eq } from 'drizzle-orm';
 import { ZodValidationException } from 'nestjs-zod';
+import { type Database, DB } from '../../shared/database/database.module';
+import { aiModel } from '../../shared/database/schema/index';
+import { engineOf } from '../models';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { DomainError } from '../../shared/http/api-exception.filter';
@@ -85,7 +89,22 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
     @Inject(ENV) private readonly env: Env,
     /** Agente de motor interno (sem espelho no GPTMaker): conexão local (design D1). */
     @Optional() private readonly local?: LocalMcpConnections,
+    @Optional() @Inject(DB) private readonly db?: Database,
   ) {}
+
+  /**
+   * Motor interno pelo modelo, o mesmo critério do `ConversationEngines`: o agente que trocou de
+   * modelo mantém o espelho no GPTMaker (`gptmakerAgentId` preenchido) e mesmo assim conversa pelo
+   * motor interno, então só o id não decide o ramo.
+   */
+  private async isInternal(agent: { modelId?: string | null }): Promise<boolean> {
+    if (!this.db || !agent.modelId) return false;
+    const [model] = await this.db
+      .select({ provider: aiModel.provider })
+      .from(aiModel)
+      .where(eq(aiModel.id, agent.modelId));
+    return model ? engineOf(model) === 'internal' : false;
+  }
 
   onModuleInit(): void {
     this.agentEvents.register(this);
@@ -110,7 +129,8 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
     const agent = await this.agents.getById(tenantId, agentId);
     const parsed = this.parse(raw);
     // Sem espelho no GPTMaker: o ThinkFlow conecta e invoca (spec engine-mcp-connections).
-    if (!hasGptmakerId(agent)) return this.localOrFail().create(tenantId, agentId, parsed, origin);
+    if (!hasGptmakerId(agent) || (await this.isInternal(agent)))
+      return this.localOrFail().create(tenantId, agentId, parsed, origin);
     const owner = agent;
     const input = forGptmaker(parsed);
     const headers = resolveHeaders(input, {});
@@ -155,7 +175,7 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
     origin?: string | null,
   ): Promise<McpConnectionView> {
     const agent = await this.agents.getById(tenantId, agentId);
-    if (!hasGptmakerId(agent)) {
+    if (!hasGptmakerId(agent) || (await this.isInternal(agent))) {
       return this.localOrFail().update(tenantId, agentId, id, this.parse(raw), origin);
     }
     const owner = agent;
@@ -201,20 +221,21 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
     origin?: string | null,
   ): Promise<McpConnectionView> {
     const agent = await this.agents.getById(tenantId, agentId);
-    if (hasGptmakerId(agent)) throw notFound();
+    if (hasGptmakerId(agent) && !(await this.isInternal(agent))) throw notFound();
     return this.localOrFail().authorize(tenantId, agentId, id, origin);
   }
 
   /** Descarta a autorização em curso; a conexão segue aguardando. */
   async cancelAuthorization(tenantId: string, agentId: string, id: string): Promise<void> {
     const agent = await this.agents.getById(tenantId, agentId);
-    if (hasGptmakerId(agent)) throw notFound();
+    if (hasGptmakerId(agent) && !(await this.isInternal(agent))) throw notFound();
     return this.localOrFail().cancelAuthorization(tenantId, agentId, id);
   }
 
   async remove(tenantId: string, agentId: string, id: string): Promise<void> {
     const agent = await this.agents.getById(tenantId, agentId);
-    if (!hasGptmakerId(agent)) return this.localOrFail().remove(tenantId, agentId, id);
+    if (!hasGptmakerId(agent) || (await this.isInternal(agent)))
+      return this.localOrFail().remove(tenantId, agentId, id);
     const row = await this.connections.find(tenantId, agentId, id);
     if (!row) throw notFound();
     if (row.gptmakerMcpId) {
@@ -230,7 +251,8 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
 
   async tools(tenantId: string, agentId: string, id: string): Promise<McpToolView[]> {
     const agent = await this.agents.getById(tenantId, agentId);
-    if (!hasGptmakerId(agent)) return this.localOrFail().tools(tenantId, agentId, id);
+    if (!hasGptmakerId(agent) || (await this.isInternal(agent)))
+      return this.localOrFail().tools(tenantId, agentId, id);
     const { row, mcpId } = await this.remoteOf(tenantId, agentId, id);
     return (await this.listTools(row, mcpId)).map(toToolView);
   }
@@ -243,7 +265,7 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
     active: boolean,
   ): Promise<McpToolView> {
     const agent = await this.agents.getById(tenantId, agentId);
-    if (!hasGptmakerId(agent)) {
+    if (!hasGptmakerId(agent) || (await this.isInternal(agent))) {
       return this.localOrFail().setToolActive(tenantId, agentId, id, toolId, active);
     }
     const { row, mcpId } = await this.remoteOf(tenantId, agentId, id);
@@ -272,7 +294,8 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
   /** Relê as ferramentas do servidor; as novas ficam inativas até o usuário ativar (spec). */
   async sync(tenantId: string, agentId: string, id: string): Promise<McpToolView[]> {
     const agent = await this.agents.getById(tenantId, agentId);
-    if (!hasGptmakerId(agent)) return this.localOrFail().sync(tenantId, agentId, id);
+    if (!hasGptmakerId(agent) || (await this.isInternal(agent)))
+      return this.localOrFail().sync(tenantId, agentId, id);
     const { row, mcpId } = await this.remoteOf(tenantId, agentId, id);
     const before = new Set((await this.listTools(row, mcpId)).map(toolName));
     try {

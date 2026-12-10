@@ -12,7 +12,7 @@ const input = {
 };
 
 /** Despacho por agente: com espelho no GPTMaker segue o caminho dele; sem espelho, o local. */
-function setup(gptmakerAgentId: string | null) {
+function setup(gptmakerAgentId: string | null, provider: string | null = null) {
   const local = {
     create: vi.fn(async () => ({ id: 'l1' })),
     update: vi.fn(async () => ({ id: 'l1' })),
@@ -22,7 +22,13 @@ function setup(gptmakerAgentId: string | null) {
     sync: vi.fn(async () => []),
   };
   const gptmaker = { addMcp: vi.fn(), listMcpTools: vi.fn(), deleteMcp: vi.fn() };
-  const agents = { getById: vi.fn(async (_t: string, id: string) => ({ id, gptmakerAgentId })) };
+  const agents = {
+    getById: vi.fn(async (_t: string, id: string) => ({
+      id,
+      gptmakerAgentId,
+      modelId: provider ? 'm1' : null,
+    })),
+  };
   const connections = { insert: vi.fn(), find: vi.fn(), list: vi.fn(async () => []) };
   const service = new AgentMcpService(
     agents as never,
@@ -31,6 +37,9 @@ function setup(gptmakerAgentId: string | null) {
     { register: vi.fn() } as never,
     { NODE_ENV: 'production' } as never,
     local as never,
+    {
+      select: () => ({ from: () => ({ where: async () => (provider ? [{ provider }] : []) }) }),
+    } as never,
   );
   return { service, local, gptmaker, connections };
 }
@@ -87,6 +96,26 @@ describe('AgentMcpService: agente com espelho no GPTMaker', () => {
       service.create(TENANT, 'a1', { ...input, authType: 'OAUTH', headers: [] }),
     ).rejects.toMatchObject({ code: 'MCP_OAUTH_UNSUPPORTED', status: 422 });
     expect(gptmaker.addMcp).not.toHaveBeenCalled();
+    expect(local.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('AgentMcpService: agente que trocou para o motor interno e mantém o espelho', () => {
+  it('modelo openrouter com gptmakerAgentId preenchido usa o ramo local e aceita OAuth', async () => {
+    const { service, local, gptmaker } = setup('gm-1', 'openrouter');
+
+    await service.create(TENANT, 'a1', { ...input, authType: 'OAUTH', headers: [] });
+
+    expect(local.create).toHaveBeenCalledOnce();
+    expect(gptmaker.addMcp).not.toHaveBeenCalled();
+  });
+
+  it('modelo do GPTMaker com espelho segue o caminho do GPTMaker', async () => {
+    const { service, local } = setup('gm-1', 'openai');
+
+    await expect(
+      service.create(TENANT, 'a1', { ...input, authType: 'OAUTH', headers: [] }),
+    ).rejects.toMatchObject({ code: 'MCP_OAUTH_UNSUPPORTED' });
     expect(local.create).not.toHaveBeenCalled();
   });
 });
