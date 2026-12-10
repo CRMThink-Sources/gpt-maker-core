@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { AgentMcpModule } from '../agent-mcp';
 import { CrmToolsModule } from '../crm-tools';
 import { ENGINE_TOOLBOX } from '../engine';
 import { IntentionsModule } from '../intentions';
@@ -14,7 +15,7 @@ import { ToolCallRepository } from './tool-call.repository';
  */
 @Global()
 @Module({
-  imports: [IntentionsModule, CrmToolsModule],
+  imports: [IntentionsModule, CrmToolsModule, AgentMcpModule],
   providers: [
     EngineToolboxService,
     ToolCallRepository,

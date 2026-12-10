@@ -17,6 +17,16 @@ __APP_DOMAIN__ {
 __API_DOMAIN__ {
 	import security_headers
 	encode zstd gzip
+	# O retorno do OAuth MCP traz `code` e `state` na URL: o log de acesso não os guarda.
+	log {
+		format filter {
+			wrap json
+			request>uri query {
+				replace code REDACTED
+				replace state REDACTED
+			}
+		}
+	}
 	# Métricas só na rede interna (Prometheus); nunca expostas.
 	respond /metrics 404
 	reverse_proxy __STACK__-api:3001

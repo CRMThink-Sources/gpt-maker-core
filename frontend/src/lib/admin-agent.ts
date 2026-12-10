@@ -89,6 +89,7 @@ export const TOOL_KIND_LABELS: Record<AdminToolCallKind, string> = {
   bitrix: 'Bitrix24',
   api: 'API do cliente',
   crm: 'CRM',
+  mcp: 'Servidor MCP',
   unknown: 'Desconhecida',
 };
 

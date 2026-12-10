@@ -38,6 +38,16 @@ export class AgentMcpRepository {
     return row;
   }
 
+  /** Conexão pelo id, sempre dentro do tenant (callback do OAuth, que não tem agente na rota). */
+  async findById(tenantId: string, id: string): Promise<McpConnectionRow | undefined> {
+    if (!UUID.test(id)) return undefined;
+    const [row] = await this.db
+      .select()
+      .from(agentMcpConnection)
+      .where(and(eq(agentMcpConnection.tenantId, tenantId), eq(agentMcpConnection.id, id)));
+    return row;
+  }
+
   async insert(
     tenantId: string,
     agentId: string,

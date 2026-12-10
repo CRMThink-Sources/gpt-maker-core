@@ -2,7 +2,7 @@ import { Counter, Histogram } from 'prom-client';
 import { metricsRegistry } from '../../shared/metrics/metrics';
 
 /** Origem da ferramenta; `unknown` é nome que o modelo inventou ou de intenção que já não existe. */
-export type ToolKind = 'bitrix' | 'api' | 'crm' | 'unknown';
+export type ToolKind = 'bitrix' | 'api' | 'crm' | 'mcp' | 'unknown';
 
 /** Conjunto fechado, para a métrica não ganhar cardinalidade (design D10). */
 export type ToolOutcome =

@@ -1,14 +1,17 @@
 'use client';
 
 import { type McpConnectionView, mcpUrlProblem, type McpToolView } from '@gptmaker/contracts';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { LinkIcon } from '@/components/icons';
 import { Modal } from '@/components/modal';
 import { Alert, Badge, buttonClass, Card, Spinner, Switch } from '@/components/ui';
 import {
+  authorizeMcpConnection,
   buildMcpBody,
+  cancelMcpAuthorization,
   createMcpConnection,
   listMcpConnections,
+  listenMcpOAuth,
   listMcpTools,
   MCP_STATUS,
   MCP_URL_TYPES,
@@ -22,12 +25,68 @@ import { Field, inputClass } from '../agent-fields';
 import { useAppSession } from '../../session-provider';
 import { useAgent } from './agent-context';
 
+/** Janela do provedor OAuth; abre antes do `await` para o navegador não bloquear. */
+function openAuthWindow(): Window | null {
+  return window.open('', 'mcp-oauth', 'width=600,height=720');
+}
+
+/**
+ * Conduz a janela de autorização: manda a janela para o provedor e espera o aviso da página de
+ * retorno (só da API, só da janela aberta). Fechar a janela sem concluir também encerra a espera.
+ */
+function useOAuthWindow(apiBaseUrl: string, onDone: (outcome: 'connected' | 'failed') => void) {
+  const stop = useRef<(() => void) | null>(null);
+  const current = useRef<Window | null>(null);
+  const cancel = useCallback(() => {
+    stop.current?.();
+    current.current?.close();
+    current.current = null;
+  }, []);
+  useEffect(() => cancel, [cancel]);
+  const watch = useCallback(
+    (popup: Window | null, url: string | null) => {
+      stop.current?.();
+      if (!popup || !url) {
+        popup?.close();
+        onDone('failed');
+        return;
+      }
+      current.current = popup;
+      popup.location.href = url;
+      const unlisten = listenMcpOAuth(popup, apiBaseUrl, (outcome) => {
+        cleanup();
+        popup.close();
+        onDone(outcome);
+      });
+      // Janela fechada sem avisar: dá uma volta a mais antes de declarar falha, para o aviso que
+      // chega junto com o fechamento não perder para o poll.
+      let closedTicks = 0;
+      const timer = window.setInterval(() => {
+        closedTicks = popup.closed ? closedTicks + 1 : 0;
+        if (closedTicks >= 2) {
+          cleanup();
+          onDone('failed');
+        }
+      }, 800);
+      function cleanup() {
+        unlisten();
+        window.clearInterval(timer);
+        stop.current = null;
+      }
+      stop.current = cleanup;
+    },
+    [apiBaseUrl, onDone],
+  );
+  return { watch, cancel };
+}
+
 interface FormState {
   name: string;
   description: string;
   url: string;
   urlType: McpConnectionView['urlType'];
   headers: { name: string; value: string }[];
+  oauth: boolean;
 }
 
 const EMPTY: FormState = {
@@ -36,12 +95,15 @@ const EMPTY: FormState = {
   url: '',
   urlType: 'STREAMABLEHTTP',
   headers: [],
+  oauth: false,
 };
 
 /** Painel "Conexões MCP" do agente: um card por conexão (spec agent-mcp-connections). */
 export function McpConnectionsCard() {
-  const { session, api } = useAppSession();
+  const { session, api, config } = useAppSession();
   const { agent } = useAgent();
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [waiting, setWaiting] = useState<string | null>(null);
   const canManage = session.canManage && agent.status !== 'OUT_OF_SYNC';
   const [items, setItems] = useState<McpConnectionView[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -65,6 +127,56 @@ export function McpConnectionsCard() {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  const finishAuth = useCallback(
+    (outcome: 'connected' | 'failed') => {
+      setWaiting(null);
+      setNotice(
+        outcome === 'connected'
+          ? { tone: 'success', text: 'Conexão autorizada.' }
+          : { tone: 'error', text: 'A autorização não foi concluída. Tente de novo.' },
+      );
+      void reload();
+    },
+    [reload],
+  );
+  const { watch: watchAuth, cancel: cancelWatch } = useOAuthWindow(config.apiBaseUrl, finishAuth);
+  const attempt = useRef(0);
+
+  async function authorize(item: McpConnectionView) {
+    setNotice(null);
+    const popup = openAuthWindow();
+    if (!popup) {
+      setNotice({ tone: 'error', text: 'Libere os pop-ups deste site e tente de novo.' });
+      return;
+    }
+    const mine = ++attempt.current;
+    setWaiting(item.id);
+    try {
+      const view = await authorizeMcpConnection(api, agent.id, item.id);
+      // Cancelado enquanto a requisição andava: não abre o provedor.
+      if (mine !== attempt.current) {
+        popup.close();
+        return;
+      }
+      watchAuth(popup, view.authorizationUrl);
+    } catch (e) {
+      popup?.close();
+      setWaiting(null);
+      setNotice({
+        tone: 'error',
+        text: mcpErrorMessage(e, 'Não foi possível iniciar a autorização. Tente de novo.'),
+      });
+    }
+  }
+
+  async function cancelAuth(item: McpConnectionView) {
+    attempt.current++;
+    cancelWatch();
+    setWaiting(null);
+    await cancelMcpAuthorization(api, agent.id, item.id).catch(() => undefined);
+    void reload();
+  }
 
   return (
     <div className="space-y-4">
@@ -94,6 +206,13 @@ export function McpConnectionsCard() {
         </div>
       </Card>
 
+      {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+      {agent.engine === 'internal' && items?.some((item) => item.status === 'connected') && (
+        <Alert tone="warning">
+          No chat de teste o agente chama as ferramentas MCP de verdade: o que elas fazem no
+          servidor (criar, alterar, enviar) acontece mesmo.
+        </Alert>
+      )}
       {loadError && (
         <Alert tone="error">
           <p>{loadError}</p>
@@ -137,6 +256,28 @@ export function McpConnectionsCard() {
                     )}
                   </div>
                   <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-zinc-100 px-5 py-3">
+                    {canManage &&
+                      item.authType === 'OAUTH' &&
+                      (item.status === 'pending_auth' || item.status === 'reauth_required') &&
+                      (waiting === item.id ? (
+                        <button
+                          type="button"
+                          className={buttonClass('secondary', 'sm')}
+                          aria-label={`Cancelar autorização de ${item.name}`}
+                          onClick={() => void cancelAuth(item)}
+                        >
+                          Cancelar
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className={buttonClass('primary', 'sm')}
+                          aria-label={`Autorizar ${item.name}`}
+                          onClick={() => void authorize(item)}
+                        >
+                          Autorizar
+                        </button>
+                      ))}
                     <button
                       type="button"
                       className={buttonClass('secondary', 'sm')}
@@ -177,8 +318,13 @@ export function McpConnectionsCard() {
         <ConnectionForm
           current={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
-          onSaved={() => {
+          onSaved={(started) => {
             setEditing(null);
+            if (started) {
+              setNotice(null);
+              setWaiting(started.view.id);
+              watchAuth(started.popup, started.view.authorizationUrl);
+            }
             void reload();
           }}
         />
@@ -214,7 +360,7 @@ function ConnectionForm({
 }: {
   current: McpConnectionView | null;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (started?: { view: McpConnectionView; popup: Window | null }) => void;
 }) {
   const { api } = useAppSession();
   const { agent } = useAgent();
@@ -226,6 +372,7 @@ function ConnectionForm({
           url: current.url,
           urlType: current.urlType,
           headers: current.headerNames.map((name) => ({ name, value: '' })),
+          oauth: current.authType === 'OAUTH' && agent.engine === 'internal',
         }
       : EMPTY,
   );
@@ -244,9 +391,32 @@ function ConnectionForm({
     setError(null);
     try {
       const body = buildMcpBody(form);
-      if (current) await updateMcpConnection(api, agent.id, current.id, body);
-      else await createMcpConnection(api, agent.id, body);
-      onSaved();
+      // OAuth abre a janela do provedor; abrir antes do `await` evita o bloqueio de pop-up.
+      const needsAuth =
+        form.oauth &&
+        (!current ||
+          current.authType !== 'OAUTH' ||
+          current.url !== form.url.trim() ||
+          current.urlType !== form.urlType);
+      const popup = needsAuth ? openAuthWindow() : null;
+      if (needsAuth && !popup) {
+        setError('Libere os pop-ups deste site e tente de novo.');
+        return;
+      }
+      let view: McpConnectionView;
+      try {
+        view = current
+          ? await updateMcpConnection(api, agent.id, current.id, body)
+          : await createMcpConnection(api, agent.id, body);
+      } catch (e) {
+        popup?.close();
+        throw e;
+      }
+      if (form.oauth && view.authorizationUrl) onSaved({ view, popup });
+      else {
+        popup?.close();
+        onSaved();
+      }
     } catch (e) {
       setError(mcpErrorMessage(e, 'Não foi possível salvar a conexão. Tente de novo.'));
     } finally {
@@ -331,7 +501,25 @@ function ConnectionForm({
             ))}
           </select>
         </Field>
-        <fieldset>
+        {agent.engine === 'internal' && (
+          <Field label="Autenticação">
+            <select
+              className={inputClass}
+              value={form.oauth ? 'OAUTH' : 'HEADERS'}
+              onChange={(e) => set('oauth', e.target.value === 'OAUTH')}
+            >
+              <option value="HEADERS">Cabeçalhos (token ou chave)</option>
+              <option value="OAUTH">OAuth (login no provedor)</option>
+            </select>
+          </Field>
+        )}
+        {form.oauth && (
+          <p className="text-xs text-zinc-500">
+            Ao salvar, abrimos a janela do provedor para você autorizar o acesso. O servidor precisa
+            oferecer OAuth com registro automático de cliente.
+          </p>
+        )}
+        <fieldset hidden={form.oauth}>
           <legend className="text-sm font-medium text-zinc-800">Cabeçalhos de autenticação</legend>
           {form.headers.map((h, i) => (
             <div key={i} className="mt-2 flex gap-2">

@@ -11,6 +11,12 @@ describe('redactUrlToken', () => {
     expect(redactUrlToken(undefined)).toBeUndefined();
   });
 
+  it('mascara code e state do retorno do OAuth MCP', () => {
+    expect(redactUrlToken('/oauth/mcp/callback?code=abc&state=xyz&error=denied')).toBe(
+      '/oauth/mcp/callback?code=[redacted]&state=[redacted]&error=denied',
+    );
+  });
+
   it('não confunde outros parâmetros terminados em t', () => {
     expect(redactUrlToken('/x?cat=1&t=s')).toBe('/x?cat=1&t=[redacted]');
   });

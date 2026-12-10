@@ -62,6 +62,52 @@ export function setMcpToolActive(
   );
 }
 
+/** Inicia ou reinicia o OAuth; devolve a conexão com `authorizationUrl` para abrir a janela. */
+export function authorizeMcpConnection(
+  api: Api,
+  agentId: string,
+  id: string,
+): Promise<McpConnectionView> {
+  return api<McpConnectionView>(`${base(agentId)}/${encodeURIComponent(id)}/oauth/authorize`, {
+    method: 'POST',
+  });
+}
+
+/** Descarta a autorização em curso; a conexão segue aguardando. */
+export async function cancelMcpAuthorization(api: Api, agentId: string, id: string): Promise<void> {
+  await api<void>(`${base(agentId)}/${encodeURIComponent(id)}/oauth/authorize`, {
+    method: 'DELETE',
+  });
+}
+
+export type McpOAuthOutcome = 'connected' | 'failed';
+
+/**
+ * Escuta o aviso da janela de retorno (`/oauth/mcp/callback`). Só vale a mensagem que vem da API
+ * (`event.origin`) e da janela que abrimos (`event.source`); o aviso traz só o resultado, nunca
+ * `code` nem token. Devolve a função que para de escutar.
+ */
+export function listenMcpOAuth(
+  popup: Window,
+  apiBaseUrl: string,
+  onResult: (outcome: McpOAuthOutcome) => void,
+): () => void {
+  let expected: string;
+  try {
+    expected = new URL(apiBaseUrl).origin;
+  } catch {
+    return () => undefined;
+  }
+  const handler = (event: MessageEvent) => {
+    if (event.origin !== expected || event.source !== popup) return;
+    const data = event.data as { type?: unknown; status?: unknown } | null;
+    if (data?.type !== 'mcp-oauth') return;
+    onResult(data.status === 'connected' ? 'connected' : 'failed');
+  };
+  window.addEventListener('message', handler);
+  return () => window.removeEventListener('message', handler);
+}
+
 export function syncMcpTools(api: Api, agentId: string, id: string): Promise<McpToolView[]> {
   return api<McpToolView[]>(`${base(agentId)}/${encodeURIComponent(id)}/sync`, {
     method: 'POST',
@@ -75,10 +121,12 @@ export const MCP_URL_TYPES: Record<McpConnectionView['urlType'], string> = {
 
 export const MCP_STATUS: Record<
   McpConnectionView['status'],
-  { label: string; tone: 'green' | 'red' }
+  { label: string; tone: 'green' | 'red' | 'amber' }
 > = {
   connected: { label: 'Conectado', tone: 'green' },
   error: { label: 'Com erro', tone: 'red' },
+  pending_auth: { label: 'Aguardando autorização', tone: 'amber' },
+  reauth_required: { label: 'Precisa autorizar de novo', tone: 'amber' },
 };
 
 /** Texto do erro da API (já em pt-BR e sem segredos) ou o padrão da ação. */
@@ -93,7 +141,19 @@ export function buildMcpBody(form: {
   url: string;
   urlType: McpConnectionBody['urlType'];
   headers: { name: string; value: string }[];
+  /** Conexão por OAuth (só agente de motor interno): sem cabeçalhos. */
+  oauth?: boolean;
 }): McpConnectionBody {
+  if (form.oauth) {
+    return {
+      name: form.name.trim(),
+      description: form.description.trim(),
+      url: form.url.trim(),
+      urlType: form.urlType,
+      authType: 'OAUTH',
+      headers: [],
+    };
+  }
   const headers = form.headers
     .map((h) => ({ name: h.name.trim(), value: h.value }))
     .filter((h) => h.name)

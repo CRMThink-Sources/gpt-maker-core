@@ -229,6 +229,7 @@ describe('serviço de agentes', () => {
     await redis.flushall();
     await db.delete(paymentsOutbox);
     await db.delete(agentFunctionConfig);
+    await db.delete(schema.agentIntention);
     await db.delete(agent);
     await db.delete(agentCreationAttempt);
     await db.delete(subscriptionState);

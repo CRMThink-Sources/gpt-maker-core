@@ -452,6 +452,7 @@ Detalhes de uso em `docs/gptmaker-mcp.md` (seção "Conexões MCP do cliente").
 - **"Não foi possível conectar ao servidor MCP" (422 ou 503)**: URL inacessível pela internet, transporte errado (`SSE` × `STREAMABLEHTTP`) ou cabeçalho de autenticação incorreto. O app não guarda a conexão que falhou ao criar.
 - **Conexão sobrando no GPTMaker**: se a remoção da conexão antiga falhar após uma edição, o log traz `conexão MCP sem uso não removida` com o `mcpId` (nunca cabeçalhos). Remover manualmente pelo painel do GPTMaker, se necessário.
 - Os logs desse módulo nunca contêm URL, cabeçalhos nem corpo de resposta; só a categoria do erro.
+- **Conexão MCP de agente de motor interno em `Precisa autorizar de novo` (`REAUTH_REQUIRED`)**: o provedor OAuth recusou a renovação (autorização revogada ou expirada) ou o servidor recusou o token. As ferramentas deixam de ser oferecidas ao agente. Pedir ao cliente para abrir o agente → Conexões MCP → "Autorizar". Se a janela abrir e não concluir, ver `autorização OAuth MCP` nos logs (só a categoria do erro) e conferir que `API_PUBLIC_URL/oauth/mcp/callback` é acessível pela internet e que o servidor oferece OAuth com registro automático. Mais em `docs/mcp-motor-interno.md`.
 
 ## 11. Notificações em massa (campanhas)
 

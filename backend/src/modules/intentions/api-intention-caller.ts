@@ -1,11 +1,15 @@
-import { lookup as dnsLookup } from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
-import { isIP, type LookupFunction } from 'node:net';
+import type { LookupFunction } from 'node:net';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { INTENTION_PLACEHOLDER, type IntentionFieldType } from '@gptmaker/contracts';
 import { fieldCipher } from '../../shared/crypto/field-cipher';
 import { isBlockedAddress } from '../../shared/http/blocked-address';
+import {
+  assertAllowedUrl,
+  createGuardedLookup,
+  isBlockedAddressError,
+} from '../../shared/http/guarded-fetch';
 import type { agentIntention } from '../../shared/database/schema/index';
 
 type IntentionRow = typeof agentIntention.$inferSelect;
@@ -67,9 +71,12 @@ const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 export class ApiIntentionCaller {
   private readonly logger = new Logger(ApiIntentionCaller.name);
   private readonly options: ApiCallerOptions;
+  /** `lookup` compartilhado com o cliente MCP (`shared/http/guarded-fetch`). */
+  private readonly guardedLookup: LookupFunction;
 
   constructor(@Optional() @Inject(API_CALLER_OPTIONS) options?: Partial<ApiCallerOptions>) {
     this.options = { ...DEFAULTS, ...options };
+    this.guardedLookup = createGuardedLookup((address) => this.options.isBlocked(address));
   }
 
   async call(intention: IntentionRow, fields: Record<string, string>): Promise<ApiCallResult> {
@@ -188,8 +195,12 @@ export class ApiIntentionCaller {
     if (url.protocol !== 'http:' && url.protocol !== 'https:')
       throw new ApiCallError('INVALID_URL');
     // Endereço literal não passa pelo `lookup`, então é conferido aqui.
-    const literal = url.hostname.replace(/^\[|\]$/g, '');
-    if (isIP(literal) && this.options.isBlocked(literal)) throw new ApiCallError('BLOCKED');
+    try {
+      assertAllowedUrl(url, this.options.isBlocked);
+    } catch (error) {
+      if (isBlockedAddressError(error)) throw new ApiCallError('BLOCKED');
+      throw error;
+    }
   }
 
   private resolveRedirect(location: string, from: URL): URL {
@@ -199,27 +210,6 @@ export class ApiIntentionCaller {
       throw new ApiCallError('INVALID_URL');
     }
   }
-
-  /** `lookup` que valida cada endereço resolvido e conecta no mesmo endereço validado. */
-  private readonly guardedLookup: LookupFunction = (hostname, lookupOptions, callback) => {
-    dnsLookup(hostname, { all: true, verbatim: true }).then(
-      (addresses) => {
-        if (!addresses.length || addresses.some(({ address }) => this.options.isBlocked(address))) {
-          const blocked = Object.assign(new Error('destino não permitido'), {
-            code: 'BLOCKED_ADDRESS',
-          });
-          callback(blocked, '', 0);
-          return;
-        }
-        if (lookupOptions.all) {
-          (callback as unknown as (e: null, a: typeof addresses) => void)(null, addresses);
-        } else {
-          callback(null, addresses[0]!.address, addresses[0]!.family);
-        }
-      },
-      (error: NodeJS.ErrnoException) => callback(error, '', 0),
-    );
-  };
 
   private send(
     url: URL,
