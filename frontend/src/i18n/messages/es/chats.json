@@ -17,7 +17,13 @@
     "customer": "Cliente",
     "agent": "Agente",
     "viewTrace": "Ver qué usó el agente",
-    "loadOlder": "Cargar mensajes anteriores"
+    "loadOlder": "Cargar mensajes anteriores",
+    "failureTitle": "Falló al responder un mensaje del cliente",
+    "failureResponse": "El agente no pudo generar la respuesta.",
+    "failureProvider": "El servicio del modelo de IA no respondió.",
+    "failureConfiguration": "El agente no está configurado para responder.",
+    "failureHandedOff": "La conversación fue derivada a un agente humano.",
+    "failureDetails": "Ver detalles"
   },
   "trace": {
     "title": "Qué usó el agente en esta respuesta",
@@ -82,11 +88,48 @@
       "rate_limited": "Límite de uso",
       "timeout": "Tiempo agotado",
       "failed": "Falló"
-    }
+    },
+    "roundsTitle": "Llamadas al modelo",
+    "roundsHint": "Cada llamada hecha al proveedor del modelo en esta respuesta, en orden. Los tokens y la duración se miden por llamada.",
+    "roundsMissing": "Las llamadas al modelo de esta respuesta no se guardaron: es anterior a esta función.",
+    "roundColumns": {
+      "step": "Etapa",
+      "finish": "Cierre",
+      "promptTokens": "Tokens de entrada",
+      "completionTokens": "Tokens de salida",
+      "duration": "Duración",
+      "toolCalls": "Herramientas pedidas"
+    },
+    "roundSteps": {
+      "first": "Primera llamada",
+      "tool_followup": "Después de las herramientas",
+      "retry": "Nuevo intento",
+      "retry_nudge": "Nuevo intento con instrucción",
+      "plan_b": "Respuesta neutra"
+    },
+    "roundNoFinish": "—"
   },
   "errors": {
     "AGENT_NOT_FOUND": "Agente no encontrado.",
     "CHAT_NOT_FOUND": "Conversación no encontrada.",
     "MESSAGE_NOT_FOUND": "Respuesta no encontrada."
+  },
+  "failure": {
+    "title": "Falla al responder",
+    "reason": "Motivo",
+    "attempts": "Intentos",
+    "handedOff": "Conversación derivada al agente humano",
+    "yes": "Sí",
+    "no": "No",
+    "toolsTitle": "Herramientas que corrieron antes de la falla",
+    "toolsEmpty": "Ninguna herramienta corrió.",
+    "reasons": {
+      "EMPTY_RESPONSE": "El modelo respondió vacío",
+      "PROVIDER_UNAVAILABLE": "Proveedor del modelo no disponible",
+      "PROVIDER_REJECTED": "El proveedor rechazó la solicitud",
+      "TOOL_ROUNDS_EXCEEDED": "Superó los ciclos de herramienta",
+      "NOT_CONFIGURED": "Agente o modelo no configurado",
+      "UNKNOWN": "Motivo desconocido"
+    }
   }
 }

@@ -7,6 +7,7 @@ import { newTraceId, runWithContext } from '../../shared/context/request-context
 import { DistributedLock } from '../../shared/redis/distributed-lock';
 import { REDIS } from '../../shared/redis/redis.module';
 import { ConversationHistoryRepository } from './conversation-history.repository';
+import { EngineFailureRepository } from './engine-failure.repository';
 
 const BATCH_SIZE = 1000;
 /** Teto por rodada: um backlog grande é consumido nas rodadas seguintes, sem prender o banco. */
@@ -24,6 +25,7 @@ export class ConversationRetentionJob {
 
   constructor(
     private readonly repository: ConversationHistoryRepository,
+    private readonly failures: EngineFailureRepository,
     @Inject(ENV) private readonly env: Env,
     @Inject(REDIS) redis: Redis,
   ) {
@@ -53,6 +55,12 @@ export class ConversationRetentionJob {
     let total = 0;
     for (let batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
       const deleted = await this.repository.deleteOlderThan(cutoff, BATCH_SIZE);
+      total += deleted;
+      if (deleted < BATCH_SIZE) break;
+    }
+    // Os registros de falha de resposta seguem a mesma retenção (spec engine-call-trace).
+    for (let batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
+      const deleted = await this.failures.deleteOlderThan(cutoff, BATCH_SIZE);
       total += deleted;
       if (deleted < BATCH_SIZE) break;
     }

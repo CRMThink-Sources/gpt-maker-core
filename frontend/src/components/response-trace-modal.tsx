@@ -3,6 +3,7 @@
 import type { AdminResponseTraceView, ResponseTraceView, TraceToolView } from '@gptmaker/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { Modal } from '@/components/modal';
+import { ModelRoundsTable } from '@/components/model-rounds-table';
 import { Alert, Badge, Loading, buttonClass, type Tone } from '@/components/ui';
 import { MESSAGES } from '@/i18n/config';
 import { knowledgeLabelKind, prettyJson, proximityPercent } from '@/lib/agent-chats';
@@ -257,6 +258,29 @@ function UsageSection({
   );
 }
 
+/** Chamadas ao modelo da resposta (spec engine-call-trace): só o backoffice. Nulo = não gravado. */
+function RoundsSection({
+  labels,
+  rounds,
+}: {
+  labels: TraceLabels;
+  rounds: AdminResponseTraceView['rounds'];
+}) {
+  return (
+    <section aria-label={labels.roundsTitle} className="rounded-xl border border-zinc-200 p-4">
+      <h3 className="text-sm font-semibold text-zinc-900">{labels.roundsTitle}</h3>
+      {rounds && rounds.length > 0 ? (
+        <>
+          <p className="mt-1 text-xs text-zinc-500">{labels.roundsHint}</p>
+          <ModelRoundsTable labels={labels} rounds={rounds} />
+        </>
+      ) : (
+        <p className="mt-2 text-sm text-zinc-600">{labels.roundsMissing}</p>
+      )}
+    </section>
+  );
+}
+
 function TraceBody({
   labels,
   trace,
@@ -270,10 +294,12 @@ function TraceBody({
   const prompt = showPrompt && 'prompt' in trace ? trace.prompt : undefined;
   const hasPromptSlot = prompt !== undefined;
   const usage = showPrompt && 'usage' in trace ? trace.usage : undefined;
+  const rounds = showPrompt && 'rounds' in trace ? trace.rounds : undefined;
   return (
     <div className="space-y-6">
       <Summary labels={labels} trace={trace} showNothingUsed={!hasPromptSlot} />
       {usage !== undefined && <UsageSection labels={labels} usage={usage} />}
+      {rounds !== undefined && <RoundsSection labels={labels} rounds={rounds} />}
       {hasPromptSlot && <PromptSection labels={labels} prompt={prompt} />}
       <section aria-label={labels.knowledgeTitle}>
         <h3 className="text-sm font-semibold text-zinc-900">{labels.knowledgeTitle}</h3>

@@ -49,11 +49,85 @@ export interface ChatMessageView {
   hasTrace: boolean;
 }
 
+/** Etapa de cada chamada ao modelo numa resposta (spec engine-call-trace). */
+export const MODEL_ROUND_STEPS = [
+  'first',
+  'tool_followup',
+  'retry',
+  'retry_nudge',
+  'plan_b',
+] as const;
+
+/**
+ * Uma chamada ao provedor do modelo, sem texto de conversa (spec engine-call-trace). Só o
+ * backoffice a recebe: tokens expõem a margem.
+ */
+export interface TraceRoundView {
+  step: (typeof MODEL_ROUND_STEPS)[number];
+  /** Como o provedor encerrou (`stop`, `length`, `tool_calls`…); nulo na resposta neutra. */
+  finishReason: string | null;
+  promptTokens: number;
+  completionTokens: number;
+  durationMs: number;
+  /** Quantas ferramentas o modelo pediu nesta chamada. */
+  toolCalls: number;
+}
+
+/** Motivos de falha de resposta do motor interno (spec engine-call-trace); sem texto de erro. */
+export const CHAT_FAILURE_REASONS = [
+  'EMPTY_RESPONSE',
+  'PROVIDER_UNAVAILABLE',
+  'PROVIDER_REJECTED',
+  'TOOL_ROUNDS_EXCEEDED',
+  'NOT_CONFIGURED',
+  'UNKNOWN',
+] as const;
+export type ChatFailureReason = (typeof CHAT_FAILURE_REASONS)[number];
+
+/** O que o portal mostra do motivo, sem o detalhe técnico. */
+export const CHAT_FAILURE_CATEGORIES = ['RESPONSE', 'PROVIDER', 'CONFIGURATION'] as const;
+export type ChatFailureCategory = (typeof CHAT_FAILURE_CATEGORIES)[number];
+
+export function failureCategory(reason: ChatFailureReason): ChatFailureCategory {
+  if (reason === 'PROVIDER_UNAVAILABLE' || reason === 'PROVIDER_REJECTED') return 'PROVIDER';
+  if (reason === 'NOT_CONFIGURED') return 'CONFIGURATION';
+  return 'RESPONSE';
+}
+
+/** Ferramenta que rodou antes da falha: só o que serve para entender, nunca argumento nem retorno. */
+export interface ChatFailureToolView {
+  kind: (typeof TOOL_CALL_KINDS)[number];
+  name: string | null;
+  outcome: (typeof TOOL_CALL_OUTCOMES)[number];
+  durationMs: number;
+}
+
+/** Detalhe técnico da falha; só o backoffice o recebe. */
+export interface ChatFailureDetail {
+  reason: ChatFailureReason;
+  attempts: number;
+  rounds: TraceRoundView[];
+  tools: ChatFailureToolView[];
+}
+
+/** Mensagem do cliente que o motor interno não conseguiu responder (spec engine-call-trace). */
+export interface ChatFailureView {
+  id: string;
+  createdAt: string;
+  category: ChatFailureCategory;
+  /** O diálogo foi transferido ao operador por causa dessa falha. */
+  handedOff: boolean;
+  /** Só no backoffice. */
+  detail?: ChatFailureDetail;
+}
+
 export interface ChatMessagePage {
   dialogId: string;
   contactName: string | null;
   /** Mais antigas primeiro dentro da página. */
   items: ChatMessageView[];
+  /** Falhas de resposta no intervalo de tempo desta página, mais antigas primeiro. */
+  failures: ChatFailureView[];
   nextCursor: string | null;
 }
 
@@ -157,4 +231,6 @@ export interface ResponseUsageView {
 export interface AdminResponseTraceView extends ResponseTraceView {
   prompt: PromptSentView | null;
   usage: ResponseUsageView | null;
+  /** Chamadas ao modelo desta resposta; nulo nas anteriores ao recurso (spec engine-call-trace). */
+  rounds: TraceRoundView[] | null;
 }

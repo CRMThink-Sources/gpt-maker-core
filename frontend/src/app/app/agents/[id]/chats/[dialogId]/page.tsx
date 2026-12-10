@@ -1,6 +1,6 @@
 'use client';
 
-import type { ChatMessageView } from '@gptmaker/contracts';
+import type { ChatFailureView, ChatMessageView } from '@gptmaker/contracts';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -27,6 +27,7 @@ export default function AgentChatPage() {
   const client = useMemo(() => chatsClient(api, portalChatsBase(agent.id)), [api, agent.id]);
 
   const [items, setItems] = useState<ChatMessageView[] | null>(null);
+  const [failures, setFailures] = useState<ChatFailureView[]>([]);
   const [contactName, setContactName] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +51,7 @@ export default function AgentChatPage() {
       .then((page) => {
         if (cancelled) return;
         setItems(page.items);
+        setFailures(page.failures);
         setContactName(page.contactName);
         setCursor(page.nextCursor);
       })
@@ -67,6 +69,7 @@ export default function AgentChatPage() {
     try {
       const page = await client.messages(dialogId, cursor);
       setItems((current) => mergeById(page.items, current ?? []));
+      setFailures((current) => mergeById(page.failures, current));
       setCursor(page.nextCursor);
     } catch (e) {
       setError(errorMessage(e));
@@ -105,7 +108,16 @@ export default function AgentChatPage() {
             viewTrace: t('chat.viewTrace'),
             loadOlder: t('chat.loadOlder'),
             loading: t('page.loading'),
+            failureTitle: t('chat.failureTitle'),
+            failureCategories: {
+              RESPONSE: t('chat.failureResponse'),
+              PROVIDER: t('chat.failureProvider'),
+              CONFIGURATION: t('chat.failureConfiguration'),
+            },
+            failureHandedOff: t('chat.failureHandedOff'),
+            failureDetails: t('chat.failureDetails'),
           }}
+          failures={failures}
           hasOlder={cursor !== null}
           loadingOlder={loadingOlder}
           onOlder={() => void older()}

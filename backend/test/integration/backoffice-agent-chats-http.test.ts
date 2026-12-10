@@ -24,6 +24,7 @@ import { OperatorService } from '../../src/modules/backoffice/operator.service';
 import { ChatsRepository } from '../../src/modules/chats/chats.repository';
 import { ChatsService } from '../../src/modules/chats/chats.service';
 import { buildTraceBlobs } from '../../src/modules/engine/response-trace';
+import { EngineFailureRepository } from '../../src/modules/engine/engine-failure.repository';
 import { ResponseTraceRepository } from '../../src/modules/engine/response-trace.repository';
 import { ToolCallRepository } from '../../src/modules/engine-tools/tool-call.repository';
 import { PricingSettingsService } from '../../src/modules/models/pricing-settings.service';
@@ -153,6 +154,7 @@ describe('backoffice: conversas do agente e rastro (auditadas)', () => {
         ChatsService,
         ChatsRepository,
         ResponseTraceRepository,
+        EngineFailureRepository,
         { provide: ENV, useValue: env },
         { provide: DB, useValue: db },
         { provide: REDIS, useValue: redis },
@@ -261,9 +263,12 @@ describe('backoffice: conversas do agente e rastro (auditadas)', () => {
       } as unknown as AuditService,
       pricing,
       new ToolCallRepository(db as never),
-      new ChatsService(new ChatsRepository(db), new ResponseTraceRepository(db), {
-        ENGINE_HISTORY_RETENTION_DAYS: 90,
-      } as Env),
+      new ChatsService(
+        new ChatsRepository(db),
+        new ResponseTraceRepository(db),
+        new EngineFailureRepository(db as never),
+        { ENGINE_HISTORY_RETENTION_DAYS: 90 } as Env,
+      ),
       {} as Env,
     );
 

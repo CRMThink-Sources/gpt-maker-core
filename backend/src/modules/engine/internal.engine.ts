@@ -25,7 +25,10 @@ import {
 import { EngineLimits } from './engine-limits';
 import { EngineError } from './engine.errors';
 import type { ConversationEngine, EngineInput, EngineReply } from './engine.types';
+import type { TraceRoundView } from '@gptmaker/contracts';
 import { EMPTY_AFTER_TOOL_NUDGE, EMPTY_AFTER_TOOL_REPLY, emptyReplyStep } from './empty-reply';
+import { EngineFailureRepository } from './engine-failure.repository';
+import { failureReasonOf, failureTools, newSink, type CallSink } from './model-rounds';
 import {
   ENGINE_TOOLBOX,
   noTools,
@@ -62,6 +65,7 @@ export class InternalEngine implements ConversationEngine {
     private readonly knowledge: KnowledgeProvider = noKnowledge,
     @Optional() @Inject(ENGINE_TOOLBOX) private readonly toolbox: EngineToolbox = noTools,
     @Optional() private readonly traces?: ResponseTraceRepository,
+    @Optional() private readonly failures?: EngineFailureRepository,
   ) {}
 
   async reply(input: EngineInput, now = new Date()): Promise<EngineReply | null> {
@@ -173,13 +177,21 @@ export class InternalEngine implements ConversationEngine {
           : { role: 'assistant', content: m.content },
       ),
     ];
-    const completion = await this.converse(
-      model.openrouterModelId,
-      messages,
-      image ? { text: userText, imageUrl: image.url } : { text: userText },
-      tools.length ? tools : undefined,
-      input,
-    );
+    const sink = newSink();
+    let completion: Awaited<ReturnType<InternalEngine['converse']>>;
+    try {
+      completion = await this.converse(
+        model.openrouterModelId,
+        messages,
+        image ? { text: userText, imageUrl: image.url } : { text: userText },
+        tools.length ? tools : undefined,
+        input,
+        sink,
+      );
+    } catch (error) {
+      this.rememberFailure(input, error, sink);
+      throw error;
+    }
 
     const message = applyReplySettings(completion.content ?? '', promptAgent);
     if (!message) {
@@ -191,7 +203,9 @@ export class InternalEngine implements ConversationEngine {
         },
         'o modelo respondeu vazio também na nova tentativa',
       );
-      throw new OpenRouterChatError('INVALID_RESPONSE', 'o modelo respondeu vazio');
+      const empty = new OpenRouterChatError('INVALID_RESPONSE', 'o modelo respondeu vazio');
+      this.rememberFailure(input, empty, sink);
+      throw empty;
     }
 
     const saved = await this.history.append(input.tenantId, input.agentId, input.contextId, [
@@ -227,6 +241,7 @@ export class InternalEngine implements ConversationEngine {
           completion.toolTraces,
           sent,
           found.lookup ?? null,
+          sink.rounds,
         );
       }
       this.rememberContact(input);
@@ -244,6 +259,34 @@ export class InternalEngine implements ConversationEngine {
   }
 
   /**
+   * Falha da mensagem (spec engine-call-trace): só conversa real, sem esperar e sem mudar o erro
+   * que segue para o consumidor. Grava códigos e números; nunca texto, argumento nem a mensagem do
+   * erro. Falha ao gravar vira só log técnico.
+   */
+  private rememberFailure(input: EngineInput, error: unknown, sink: CallSink): void {
+    const failures = this.failures;
+    if (!failures || input.source !== 'channel') return;
+    Promise.resolve()
+      .then(() =>
+        failures.record({
+          tenantId: input.tenantId,
+          agentId: input.agentId,
+          dialogKey: input.contextId,
+          messageId: input.messageId,
+          reason: failureReasonOf(error),
+          rounds: sink.rounds,
+          tools: failureTools(sink.tools),
+        }),
+      )
+      .catch((writeError: unknown) => {
+        this.logger.warn(
+          { agentId: input.agentId, err: writeError },
+          'falha da resposta não gravada',
+        );
+      });
+  }
+
+  /**
    * Rastro da resposta para a janela de conversas (spec agent-response-trace, design D2): sem
    * esperar e sem derrubar a resposta, como o registro de ferramenta. Falha vira só log técnico,
    * sem o conteúdo, e não se repete em laço.
@@ -255,6 +298,7 @@ export class InternalEngine implements ConversationEngine {
     tools: readonly ToolTrace[],
     prompt: PromptSent,
     lookup: KnowledgeLookup | null,
+    rounds: TraceRoundView[],
   ): void {
     const traces = this.traces;
     if (!traces) return;
@@ -268,6 +312,7 @@ export class InternalEngine implements ConversationEngine {
           messageId: input.messageId,
           ...buildTraceBlobs(sources, tools, prompt),
           knowledgeLookup: lookup,
+          rounds,
         }),
       )
       .catch((error: unknown) => {
@@ -307,6 +352,7 @@ export class InternalEngine implements ConversationEngine {
     user: { text: string; imageUrl?: string },
     tools: Parameters<OpenRouterChatClient['complete']>[0]['tools'],
     input: EngineInput,
+    sink: CallSink,
   ): Promise<
     ChatCompletion & {
       toolResults: { name: string; content: string }[];
@@ -314,7 +360,8 @@ export class InternalEngine implements ConversationEngine {
     }
   > {
     const toolResults: { name: string; content: string }[] = [];
-    const toolTraces: ToolTrace[] = [];
+    // Acumula no `sink` do chamador: se a mensagem falhar, o que já rodou vai ao registro da falha.
+    const toolTraces = sink.tools;
     let withImage = user.imageUrl !== undefined;
     const userMessage = (): ChatMessage =>
       withImage
@@ -331,11 +378,14 @@ export class InternalEngine implements ConversationEngine {
     // Resposta vazia (comum em modelo de raciocínio que gasta o teto pensando): uma nova tentativa
     // com o dobro do teto e raciocínio curto, antes de a mensagem seguir para a DLQ.
     let emptyRetried = false;
+    // Etapa da próxima chamada ao provedor, para o rastro das chamadas ao modelo.
+    let roundStep: TraceRoundView['step'] = 'first';
     let maxTokens = this.env.ENGINE_MAX_OUTPUT_TOKENS;
     let reasoningEffort: 'low' | undefined;
     const total = { promptTokens: 0, completionTokens: 0, reportedCostUsd: null as number | null };
     for (let round = 0; round <= this.env.ENGINE_MAX_TOOL_ROUNDS; round++) {
       let result: ChatCompletion;
+      const callStarted = Date.now();
       try {
         result = await this.chat.complete({
           model,
@@ -377,6 +427,14 @@ export class InternalEngine implements ConversationEngine {
         }
         throw error;
       }
+      sink.rounds.push({
+        step: roundStep,
+        finishReason: result.finishReason ?? null,
+        promptTokens: result.usage.promptTokens,
+        completionTokens: result.usage.completionTokens,
+        durationMs: Date.now() - callStarted,
+        toolCalls: result.toolCalls.length,
+      });
       total.promptTokens += result.usage.promptTokens;
       total.completionTokens += result.usage.completionTokens;
       if (result.usage.reportedCostUsd !== null) {
@@ -388,6 +446,7 @@ export class InternalEngine implements ConversationEngine {
           const step = emptyReplyStep(emptyRetried, toolRanOk);
           if (step === 'retry' || step === 'retry_with_nudge') {
             emptyRetried = true;
+            roundStep = step === 'retry_with_nudge' ? 'retry_nudge' : 'retry';
             maxTokens *= 2;
             reasoningEffort = 'low';
             this.logger.warn(
@@ -418,6 +477,14 @@ export class InternalEngine implements ConversationEngine {
               },
               'o modelo respondeu vazio depois das ferramentas; entregue a resposta neutra',
             );
+            sink.rounds.push({
+              step: 'plan_b',
+              finishReason: null,
+              promptTokens: 0,
+              completionTokens: 0,
+              durationMs: 0,
+              toolCalls: 0,
+            });
             return {
               ...result,
               content: EMPTY_AFTER_TOOL_REPLY,
@@ -437,6 +504,7 @@ export class InternalEngine implements ConversationEngine {
         if (ran.trace) toolTraces.push(ran.trace);
         messages.push({ role: 'tool', tool_call_id: call.id, content: ran.content });
       }
+      roundStep = 'tool_followup';
     }
     throw new EngineError(
       'NOT_READY',

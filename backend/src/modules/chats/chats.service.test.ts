@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { Env } from '../../config/env';
-import type { ResponseTraceRepository } from '../engine';
+import type { EngineFailureRepository, ResponseTraceRepository } from '../engine';
 import type { ChatsRepository, MessageRow } from './chats.repository';
 import { ChatsService } from './chats.service';
 
@@ -20,13 +20,14 @@ function build(
   parts: {
     repository?: Partial<Record<keyof ChatsRepository, unknown>>;
     traces?: Partial<Record<keyof ResponseTraceRepository, unknown>>;
+    failures?: Partial<Record<keyof EngineFailureRepository, unknown>>;
   } = {},
 ) {
   const repository = {
     findAgent: vi.fn().mockResolvedValue({ id: AGENT, provider: 'openrouter' }),
     listDialogs: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
     contactNames: vi.fn().mockResolvedValue(new Map()),
-    messages: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    messages: vi.fn().mockResolvedValue({ items: [], nextCursor: null, before: null }),
     hasAssistantMessage: vi.fn().mockResolvedValue(true),
     trainings: vi.fn().mockResolvedValue(new Map()),
     usageOf: vi.fn().mockResolvedValue(null),
@@ -37,12 +38,17 @@ function build(
     findByAssistantMessage: vi.fn().mockResolvedValue(null),
     ...parts.traces,
   };
+  const failures = {
+    inRange: vi.fn().mockResolvedValue([]),
+    ...parts.failures,
+  };
   const service = new ChatsService(
     repository as unknown as ChatsRepository,
     traces as unknown as ResponseTraceRepository,
+    failures as unknown as EngineFailureRepository,
     env,
   );
-  return { service, repository, traces };
+  return { service, repository, traces, failures };
 }
 
 const query = { limit: 30 };
@@ -374,6 +380,7 @@ describe('prompt enviado (só backoffice)', () => {
     });
     expect(traces.findByAssistantMessage).toHaveBeenCalledWith(TENANT, AGENT, messageId, {
       withPrompt: true,
+      withRounds: true,
     });
   });
 
@@ -385,6 +392,7 @@ describe('prompt enviado (só backoffice)', () => {
     expect(view).not.toHaveProperty('prompt');
     expect(traces.findByAssistantMessage).toHaveBeenCalledWith(TENANT, AGENT, messageId, {
       withPrompt: false,
+      withRounds: false,
     });
   });
 
@@ -411,6 +419,7 @@ describe('prompt enviado (só backoffice)', () => {
       lookup: null,
       prompt: null,
       usage: null,
+      rounds: null,
     });
   });
 
@@ -502,5 +511,152 @@ describe('consumo da resposta (só backoffice)', () => {
       code: 'MESSAGE_NOT_FOUND',
     });
     expect(usageOf).not.toHaveBeenCalled();
+  });
+});
+
+describe('falhas de resposta na lista de mensagens (spec engine-call-trace)', () => {
+  const DIALOG = 'chat12600';
+  const failure = {
+    id: randomUUID(),
+    createdAt: new Date('2026-12-08T12:05:00Z'),
+    reason: 'EMPTY_RESPONSE' as const,
+    attempts: 2,
+    rounds: [
+      {
+        step: 'first' as const,
+        finishReason: 'stop',
+        promptTokens: 100,
+        completionTokens: 2,
+        durationMs: 800,
+        toolCalls: 0,
+      },
+    ],
+    tools: [
+      { kind: 'bitrix' as const, name: 'registrar_x', outcome: 'ok' as const, durationMs: 5 },
+    ],
+    handedOff: true,
+  };
+  const withMessage = (over: object = {}) => ({
+    repository: {
+      messages: vi.fn().mockResolvedValue({
+        items: [message({ id: randomUUID(), role: 'USER' })],
+        nextCursor: null,
+        before: null,
+        ...over,
+      }),
+    },
+    failures: { inRange: vi.fn().mockResolvedValue([failure]) },
+  });
+
+  it('o portal recebe só a categoria e a transferência, sem código, rodadas nem ferramentas', async () => {
+    const { service } = build(withMessage());
+
+    const page = await service.messages(TENANT, AGENT, DIALOG, query);
+
+    expect(page.failures).toEqual([
+      {
+        id: failure.id,
+        createdAt: '2026-12-08T12:05:00.000Z',
+        category: 'RESPONSE',
+        handedOff: true,
+      },
+    ]);
+    expect(JSON.stringify(page.failures)).not.toContain('EMPTY_RESPONSE');
+    expect(JSON.stringify(page.failures)).not.toContain('promptTokens');
+  });
+
+  it('o backoffice recebe o detalhe técnico', async () => {
+    const { service } = build(withMessage());
+
+    const page = await service.messages(TENANT, AGENT, DIALOG, query, true);
+
+    expect(page.failures[0]!.detail).toMatchObject({
+      reason: 'EMPTY_RESPONSE',
+      attempts: 2,
+      rounds: [{ step: 'first', finishReason: 'stop', completionTokens: 2 }],
+      tools: [{ name: 'registrar_x', outcome: 'ok' }],
+    });
+  });
+
+  it('busca as falhas pelo diálogo do tenant e pelo intervalo da página', async () => {
+    const newest = new Date('2026-12-08T12:10:00Z');
+    const oldest = new Date('2026-12-08T11:00:00Z');
+    const parts = withMessage({
+      items: [
+        message({ id: randomUUID(), role: 'ASSISTANT', createdAt: newest }),
+        message({ id: randomUUID(), role: 'USER', createdAt: oldest }),
+      ],
+      nextCursor: 'proxima',
+      before: '2026-12-08 12:30:00+00',
+    });
+    const { service, failures } = build(parts);
+
+    await service.messages(TENANT, AGENT, DIALOG, query);
+
+    expect(failures.inRange).toHaveBeenCalledWith(
+      TENANT,
+      AGENT,
+      `${TENANT}:${DIALOG}`,
+      oldest,
+      new Date('2026-12-08 12:30:00+00'),
+    );
+  });
+
+  it('última página, sem cursor: sem limites no tempo', async () => {
+    const { service, failures } = build(withMessage());
+
+    await service.messages(TENANT, AGENT, DIALOG, query);
+
+    expect(failures.inRange).toHaveBeenCalledWith(TENANT, AGENT, `${TENANT}:${DIALOG}`, null, null);
+  });
+
+  it('diálogo sem falhas vem com lista vazia', async () => {
+    const { service } = build({
+      repository: withMessage().repository,
+    });
+
+    expect((await service.messages(TENANT, AGENT, DIALOG, query)).failures).toEqual([]);
+  });
+});
+
+describe('rodadas no rastro do backoffice', () => {
+  const MESSAGE = randomUUID();
+  const stored = {
+    assistantMessageId: MESSAGE,
+    messageId: 'm1',
+    knowledge: '[]',
+    tools: '[]',
+    prompt: null,
+    knowledgeLookup: null,
+  };
+  const rounds = [
+    {
+      step: 'first',
+      finishReason: 'stop',
+      promptTokens: 10,
+      completionTokens: 5,
+      durationMs: 300,
+      toolCalls: 0,
+    },
+  ];
+
+  it('o backoffice recebe as rodadas; o portal não', async () => {
+    const found = vi.fn().mockResolvedValue({ ...stored, rounds });
+    const { service } = build({ traces: { findByAssistantMessage: found } });
+
+    expect((await service.adminTrace(TENANT, AGENT, 'chat1', MESSAGE)).rounds).toEqual(rounds);
+    expect(found).toHaveBeenCalledWith(TENANT, AGENT, MESSAGE, {
+      withPrompt: true,
+      withRounds: true,
+    });
+    expect(await service.trace(TENANT, AGENT, 'chat1', MESSAGE)).not.toHaveProperty('rounds');
+  });
+
+  it('resposta anterior ao recurso: rodadas nulas, sem zerar números', async () => {
+    const { service } = build({
+      traces: { findByAssistantMessage: vi.fn().mockResolvedValue({ ...stored, rounds: null }) },
+    });
+
+    expect((await service.adminTrace(TENANT, AGENT, 'chat1', MESSAGE)).rounds).toBeNull();
   });
 });

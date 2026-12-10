@@ -23,6 +23,7 @@ import { totpCode } from '../../src/modules/backoffice/credentials';
 import { OperatorService } from '../../src/modules/backoffice/operator.service';
 import { ChatsRepository } from '../../src/modules/chats/chats.repository';
 import { ChatsService } from '../../src/modules/chats/chats.service';
+import { EngineFailureRepository } from '../../src/modules/engine/engine-failure.repository';
 import { ResponseTraceRepository } from '../../src/modules/engine/response-trace.repository';
 import { ToolCallRepository } from '../../src/modules/engine-tools/tool-call.repository';
 import { PricingSettingsService } from '../../src/modules/models/pricing-settings.service';
@@ -164,6 +165,7 @@ describe('backoffice: visão do agente', () => {
         ChatsService,
         ChatsRepository,
         ResponseTraceRepository,
+        EngineFailureRepository,
         { provide: ENV, useValue: env },
         { provide: DB, useValue: db },
         { provide: REDIS, useValue: redis },

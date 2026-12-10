@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -6,10 +7,16 @@ import {
   pgEnum,
   pgTable,
   text,
+  timestamp,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { KnowledgeLookupView } from '@gptmaker/contracts';
+import type {
+  ChatFailureReason,
+  ChatFailureToolView,
+  KnowledgeLookupView,
+  TraceRoundView,
+} from '@gptmaker/contracts';
 import { createdAt, encryptedText } from '../columns';
 import { agent } from './agents';
 import { aiModel } from './models';
@@ -156,10 +163,50 @@ export const engineResponseTrace = pgTable(
      * o motivo, nunca texto de cliente ou de treinamento, por isso sem cifra. Nulo antes do recurso.
      */
     knowledgeLookup: jsonb('knowledge_lookup').$type<KnowledgeLookupView>(),
+    /**
+     * Chamadas ao modelo desta resposta (spec engine-call-trace): `finishReason`, tokens, duração e
+     * etapa de cada uma. Só números e códigos, por isso sem cifra. Nulo antes do recurso.
+     */
+    rounds: jsonb('rounds').$type<TraceRoundView[]>(),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex('engine_response_trace_message_uq').on(t.assistantMessageId),
     index('engine_response_trace_dialog_idx').on(t.tenantId, t.agentId, t.dialogKey),
+  ],
+);
+
+/**
+ * Falha de resposta do motor interno (spec engine-call-trace): um registro por mensagem de entrada
+ * (`message_id` é o `messageIdOf` do canal), atualizado a cada nova tentativa. Só códigos, números
+ * e nomes de ferramenta: nada de texto da conversa, argumento, retorno nem mensagem de erro do
+ * provedor, por isso sem cifra. Retenção igual à do histórico.
+ */
+export const engineFailureTrace = pgTable(
+  'engine_failure_trace',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenant.id),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agent.id),
+    dialogKey: text('dialog_key').notNull(),
+    messageId: text('message_id').notNull(),
+    reason: text('reason').$type<ChatFailureReason>().notNull(),
+    attempts: integer('attempts').notNull().default(1),
+    rounds: jsonb('rounds').$type<TraceRoundView[]>().notNull(),
+    tools: jsonb('tools').$type<ChatFailureToolView[]>().notNull(),
+    handedOff: boolean('handed_off').notNull().default(false),
+    handedOffAt: timestamp('handed_off_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('engine_failure_trace_message_uq').on(t.tenantId, t.messageId),
+    index('engine_failure_trace_dialog_idx').on(t.tenantId, t.agentId, t.dialogKey, t.createdAt),
+    // Varredura do job de retenção.
+    index('engine_failure_trace_created_idx').on(t.createdAt),
   ],
 );
