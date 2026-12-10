@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { Env } from '../../config/env';
-import type { EngineFailureRepository, ResponseTraceRepository } from '../engine';
+import type {
+  CallPayloadRepository,
+  EngineFailureRepository,
+  ResponseTraceRepository,
+} from '../engine';
 import type { ChatsRepository, MessageRow } from './chats.repository';
 import { ChatsService } from './chats.service';
 
@@ -21,6 +25,7 @@ function build(
     repository?: Partial<Record<keyof ChatsRepository, unknown>>;
     traces?: Partial<Record<keyof ResponseTraceRepository, unknown>>;
     failures?: Partial<Record<keyof EngineFailureRepository, unknown>>;
+    payloads?: Partial<Record<keyof CallPayloadRepository, unknown>>;
   } = {},
 ) {
   const repository = {
@@ -42,13 +47,18 @@ function build(
     inRange: vi.fn().mockResolvedValue([]),
     ...parts.failures,
   };
+  const payloads = {
+    find: vi.fn().mockResolvedValue(null),
+    ...parts.payloads,
+  };
   const service = new ChatsService(
     repository as unknown as ChatsRepository,
     traces as unknown as ResponseTraceRepository,
     failures as unknown as EngineFailureRepository,
+    payloads as unknown as CallPayloadRepository,
     env,
   );
-  return { service, repository, traces, failures };
+  return { service, repository, traces, failures, payloads };
 }
 
 const query = { limit: 30 };
@@ -658,5 +668,106 @@ describe('rodadas no rastro do backoffice', () => {
     });
 
     expect((await service.adminTrace(TENANT, AGENT, 'chat1', MESSAGE)).rounds).toBeNull();
+  });
+});
+
+describe('conteúdo das chamadas ao modelo (só backoffice)', () => {
+  const DIALOG = 'chat12600';
+  const MESSAGE = randomUUID();
+  const stored = {
+    assistantMessageId: MESSAGE,
+    messageId: 'engine-msg-1',
+    knowledge: '[]',
+    tools: '[]',
+    prompt: null,
+    knowledgeLookup: null,
+  };
+  const payload = {
+    truncated: false,
+    errorKind: null,
+    request: { model: 'm', messages: [] },
+    response: { content: 'oi' },
+  };
+
+  it('resposta: lê pelo message_id do motor, sempre pelo tenant e pelo agente', async () => {
+    const find = vi.fn().mockResolvedValue(payload);
+    const { service } = build({
+      traces: { findByAssistantMessage: vi.fn().mockResolvedValue(stored) },
+      payloads: { find },
+    });
+
+    const view = await service.responseCall(TENANT, AGENT, DIALOG, MESSAGE, 1);
+
+    expect(view).toEqual({ expired: false, ...payload });
+    expect(find).toHaveBeenCalledWith(TENANT, AGENT, 'engine-msg-1', 1);
+  });
+
+  it('conteúdo apagado ou nunca gravado vem como expirado, sem erro', async () => {
+    const { service } = build({
+      traces: { findByAssistantMessage: vi.fn().mockResolvedValue(stored) },
+    });
+
+    expect(await service.responseCall(TENANT, AGENT, DIALOG, MESSAGE, 0)).toEqual({
+      expired: true,
+      truncated: false,
+      errorKind: null,
+      request: null,
+      response: null,
+    });
+  });
+
+  it('posição inválida vem como expirada, sem consultar o banco', async () => {
+    const find = vi.fn();
+    const { service } = build({
+      traces: { findByAssistantMessage: vi.fn().mockResolvedValue(stored) },
+      payloads: { find },
+    });
+
+    expect((await service.responseCall(TENANT, AGENT, DIALOG, MESSAGE, -1)).expired).toBe(true);
+    expect(find).not.toHaveBeenCalled();
+  });
+
+  it('mensagem que não é do diálogo responde não encontrada', async () => {
+    const { service } = build({
+      repository: { hasAssistantMessage: vi.fn().mockResolvedValue(false) },
+    });
+
+    await expect(service.responseCall(TENANT, AGENT, DIALOG, MESSAGE, 0)).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
+  it('falha: liga ao conteúdo pelo message_id gravado na falha', async () => {
+    const failureId = randomUUID();
+    const find = vi.fn().mockResolvedValue(payload);
+    const messageIdOf = vi.fn().mockResolvedValue('engine-msg-9');
+    const { service } = build({ payloads: { find }, failures: { messageIdOf } });
+
+    const view = await service.failureCall(TENANT, AGENT, DIALOG, failureId, 2);
+
+    expect(view.expired).toBe(false);
+    expect(messageIdOf).toHaveBeenCalledWith(TENANT, AGENT, `${TENANT}:${DIALOG}`, failureId);
+    expect(find).toHaveBeenCalledWith(TENANT, AGENT, 'engine-msg-9', 2);
+  });
+
+  it('falha de outro diálogo, tenant ou inexistente responde não encontrada', async () => {
+    const { service } = build({ failures: { messageIdOf: vi.fn().mockResolvedValue(null) } });
+
+    await expect(service.failureCall(TENANT, AGENT, DIALOG, randomUUID(), 0)).rejects.toMatchObject(
+      { code: 'FAILURE_NOT_FOUND', status: 404 },
+    );
+    await expect(service.failureCall(TENANT, AGENT, DIALOG, 'nao-uuid', 0)).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
+  it('agente do GPTMaker não tem conteúdo: responde não encontrado', async () => {
+    const { service } = build({
+      repository: { findAgent: vi.fn().mockResolvedValue({ id: AGENT, provider: 'gptmaker' }) },
+    });
+
+    await expect(service.responseCall(TENANT, AGENT, DIALOG, MESSAGE, 0)).rejects.toMatchObject({
+      status: 404,
+    });
   });
 });

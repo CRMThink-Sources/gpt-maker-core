@@ -20,6 +20,7 @@ export {
 export { ConversationHistoryService, approxTokens } from './conversation-history.service';
 export { ConversationRetentionJob } from './conversation-retention.job';
 export { EngineFailureRepository, type StoredFailure } from './engine-failure.repository';
+export { CallPayloadRepository, type StoredCallPayload } from './call-payload.repository';
 export { parseRounds } from './model-rounds';
 export { ResponseTraceRepository, type StoredResponseTrace } from './response-trace.repository';
 export {

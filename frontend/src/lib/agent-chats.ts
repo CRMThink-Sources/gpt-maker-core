@@ -1,5 +1,6 @@
 import type {
   AdminResponseTraceView,
+  CallPayloadView,
   ChatDialogPage,
   ChatMessagePage,
   ResponseTraceView,
@@ -23,6 +24,15 @@ export function chatsClient(api: Api, base: string) {
       api<ChatMessagePage>(`${dialog(dialogId)}/messages${page(cursor)}`),
     trace: (dialogId: string, messageId: string) =>
       api<ResponseTraceView>(`${dialog(dialogId)}/messages/${encodeURIComponent(messageId)}/trace`),
+    /** Só no backoffice: request e response de uma chamada ao modelo (spec engine-call-payload). */
+    responseCall: (dialogId: string, messageId: string, callIndex: number) =>
+      api<CallPayloadView>(
+        `${dialog(dialogId)}/messages/${encodeURIComponent(messageId)}/calls/${callIndex}`,
+      ),
+    failureCall: (dialogId: string, failureId: string, callIndex: number) =>
+      api<CallPayloadView>(
+        `${dialog(dialogId)}/failures/${encodeURIComponent(failureId)}/calls/${callIndex}`,
+      ),
     /** Só no backoffice: o rastro traz também o prompt enviado (a rota do portal nunca o devolve). */
     adminTrace: (dialogId: string, messageId: string) =>
       api<AdminResponseTraceView>(

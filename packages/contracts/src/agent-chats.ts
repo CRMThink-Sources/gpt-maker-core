@@ -71,6 +71,8 @@ export interface TraceRoundView {
   durationMs: number;
   /** Quantas ferramentas o modelo pediu nesta chamada. */
   toolCalls: number;
+  /** Posição da chamada para abrir o conteúdo (spec engine-call-payload); ausente se não gravado. */
+  callIndex?: number;
 }
 
 /** Motivos de falha de resposta do motor interno (spec engine-call-trace); sem texto de erro. */
@@ -233,4 +235,17 @@ export interface AdminResponseTraceView extends ResponseTraceView {
   usage: ResponseUsageView | null;
   /** Chamadas ao modelo desta resposta; nulo nas anteriores ao recurso (spec engine-call-trace). */
   rounds: TraceRoundView[] | null;
+}
+
+/**
+ * Request e response de uma chamada ao modelo (spec engine-call-payload). Só o backoffice a lê,
+ * por rota auditada. `expired` = nunca gravado ou já apagado pela retenção.
+ */
+export interface CallPayloadView {
+  expired: boolean;
+  truncated: boolean;
+  /** Tipo do erro quando a chamada falhou no provedor; a response vem nula. */
+  errorKind: string | null;
+  request: unknown;
+  response: unknown;
 }

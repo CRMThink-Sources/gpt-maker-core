@@ -11,9 +11,12 @@ const seconds = (ms: number) =>
 export function ModelRoundsTable({
   labels,
   rounds,
+  onOpen,
 }: {
   labels: TraceLabels;
   rounds: TraceRoundView[];
+  /** Só o backoffice passa: abre o conteúdo da chamada (spec engine-call-payload). */
+  onOpen?: (callIndex: number) => void;
 }) {
   const columns = labels.roundColumns;
   return (
@@ -31,17 +34,37 @@ export function ModelRoundsTable({
           </tr>
         </thead>
         <tbody className="text-zinc-800">
-          {rounds.map((round, index) => (
-            <tr key={index} className="border-t border-zinc-100">
-              <td className="py-1 pr-3">{index + 1}</td>
-              <td className="py-1 pr-3">{labels.roundSteps[round.step]}</td>
-              <td className="py-1 pr-3">{round.finishReason ?? labels.roundNoFinish}</td>
-              <td className="py-1 pr-3">{round.promptTokens.toLocaleString('pt-BR')}</td>
-              <td className="py-1 pr-3">{round.completionTokens.toLocaleString('pt-BR')}</td>
-              <td className="py-1 pr-3">{seconds(round.durationMs)}</td>
-              <td className="py-1">{round.toolCalls}</td>
-            </tr>
-          ))}
+          {rounds.map((round, index) => {
+            const callIndex = round.callIndex;
+            const open = onOpen && callIndex !== undefined ? () => onOpen(callIndex) : null;
+            return (
+              <tr
+                key={index}
+                onClick={open ?? undefined}
+                className={`border-t border-zinc-100 ${open ? 'cursor-pointer hover:bg-zinc-50' : ''}`}
+              >
+                <td className="py-1 pr-3">{index + 1}</td>
+                <td className="py-1 pr-3">
+                  {open ? (
+                    <button
+                      type="button"
+                      aria-label={`${labels.callOpen}: ${index + 1}`}
+                      className="font-medium text-brand-700 hover:underline"
+                    >
+                      {labels.roundSteps[round.step]}
+                    </button>
+                  ) : (
+                    labels.roundSteps[round.step]
+                  )}
+                </td>
+                <td className="py-1 pr-3">{round.finishReason ?? labels.roundNoFinish}</td>
+                <td className="py-1 pr-3">{round.promptTokens.toLocaleString('pt-BR')}</td>
+                <td className="py-1 pr-3">{round.completionTokens.toLocaleString('pt-BR')}</td>
+                <td className="py-1 pr-3">{seconds(round.durationMs)}</td>
+                <td className="py-1">{round.toolCalls}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

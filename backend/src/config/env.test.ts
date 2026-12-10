@@ -164,6 +164,19 @@ describe('loadEnv', () => {
       expect(env.ENGINE_DAILY_LIMIT_PER_TENANT).toBe(5000);
     });
 
+    it('conteúdo das chamadas ao modelo: desligado e com 7 dias por padrão', () => {
+      const env = loadEnv(base);
+      expect(env.ENGINE_CALL_PAYLOAD_ENABLED).toBe(false);
+      expect(env.ENGINE_CALL_PAYLOAD_RETENTION_DAYS).toBe(7);
+      const on = loadEnv({
+        ...base,
+        ENGINE_CALL_PAYLOAD_ENABLED: 'true',
+        ENGINE_CALL_PAYLOAD_RETENTION_DAYS: '3',
+      });
+      expect(on.ENGINE_CALL_PAYLOAD_ENABLED).toBe(true);
+      expect(on.ENGINE_CALL_PAYLOAD_RETENTION_DAYS).toBe(3);
+    });
+
     it('lê o prazo de retenção dos registros de ferramenta', () => {
       expect(
         loadEnv({ ...base, ENGINE_TOOL_CALL_RETENTION_DAYS: '7' }).ENGINE_TOOL_CALL_RETENTION_DAYS,
@@ -187,6 +200,7 @@ describe('loadEnv', () => {
     it.each([
       ['retenção zero', { ENGINE_HISTORY_RETENTION_DAYS: '0' }],
       ['retenção das ferramentas zero', { ENGINE_TOOL_CALL_RETENTION_DAYS: '0' }],
+      ['retenção do conteúdo zero', { ENGINE_CALL_PAYLOAD_RETENTION_DAYS: '0' }],
       ['ciclos negativos', { ENGINE_MAX_TOOL_ROUNDS: '-1' }],
       ['limite diário fracionado', { ENGINE_DAILY_LIMIT_PER_AGENT: '1.5' }],
       ['booleano inválido', { INTERNAL_ENGINE_ENABLED: 'sim' }],

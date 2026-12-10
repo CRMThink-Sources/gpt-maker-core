@@ -1,9 +1,10 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe, ParseUUIDPipe, Query } from '@nestjs/common';
 import {
   type AdminAgentToolCalls,
   type ChatDialogPage,
   type ChatMessagePage,
   type AdminResponseTraceView,
+  type CallPayloadView,
   chatDialogsQuerySchema,
   chatMessagesQuerySchema,
   type AdminAgentUsage,
@@ -94,5 +95,40 @@ export class AgentAdminController {
     @Param('messageId') messageId: string,
   ): Promise<AdminResponseTraceView> {
     return this.agents.chatTrace(tenantId, agentId, actor.id, dialogId, messageId);
+  }
+
+  /** Request e response de uma chamada ao modelo de uma resposta (spec engine-call-payload). */
+  @Get('chats/:dialogId/messages/:messageId/calls/:callIndex')
+  @AdminAuth()
+  chatResponseCall(
+    @CurrentOperator() actor: Operator,
+    @Param('id', ParseUUIDPipe) tenantId: string,
+    @Param('agentId', ParseUUIDPipe) agentId: string,
+    @Param('dialogId') dialogId: string,
+    @Param('messageId') messageId: string,
+    @Param('callIndex', ParseIntPipe) callIndex: number,
+  ): Promise<CallPayloadView> {
+    return this.agents.chatResponseCall(
+      tenantId,
+      agentId,
+      actor.id,
+      dialogId,
+      messageId,
+      callIndex,
+    );
+  }
+
+  /** O mesmo para uma falha de resposta. */
+  @Get('chats/:dialogId/failures/:failureId/calls/:callIndex')
+  @AdminAuth()
+  chatFailureCall(
+    @CurrentOperator() actor: Operator,
+    @Param('id', ParseUUIDPipe) tenantId: string,
+    @Param('agentId', ParseUUIDPipe) agentId: string,
+    @Param('dialogId') dialogId: string,
+    @Param('failureId') failureId: string,
+    @Param('callIndex', ParseIntPipe) callIndex: number,
+  ): Promise<CallPayloadView> {
+    return this.agents.chatFailureCall(tenantId, agentId, actor.id, dialogId, failureId, callIndex);
   }
 }

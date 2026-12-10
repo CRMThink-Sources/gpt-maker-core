@@ -9,6 +9,7 @@ import type { Env } from '../../src/config/env';
 import { ConversationHistoryRepository } from '../../src/modules/engine/conversation-history.repository';
 import { ConversationHistoryService } from '../../src/modules/engine/conversation-history.service';
 import { ConversationRetentionJob } from '../../src/modules/engine/conversation-retention.job';
+import { CallPayloadRepository } from '../../src/modules/engine/call-payload.repository';
 import { EngineFailureRepository } from '../../src/modules/engine/engine-failure.repository';
 import { configureFieldCipher } from '../../src/shared/crypto/field-cipher';
 import type { Database } from '../../src/shared/database/database.module';
@@ -43,7 +44,8 @@ describe('histórico das conversas do motor interno', () => {
     job = new ConversationRetentionJob(
       repository,
       new EngineFailureRepository(db as unknown as Database),
-      { ENGINE_HISTORY_RETENTION_DAYS: 90 } as Env,
+      new CallPayloadRepository(db as unknown as Database),
+      { ENGINE_HISTORY_RETENTION_DAYS: 90, ENGINE_CALL_PAYLOAD_RETENTION_DAYS: 7 } as Env,
       { set: async () => null, eval: async () => null } as unknown as Redis,
     );
     const [model] = await db
@@ -252,6 +254,35 @@ describe('histórico das conversas do motor interno', () => {
         .from(conversationMessage)
         .where(eq(conversationMessage.tenantId, tenantId));
       expect(left).toHaveLength(1);
+    });
+
+    it('conteúdo das chamadas ao modelo tem retenção própria de 7 dias e não toca no histórico', async () => {
+      const { tenantId, agentId } = await newAgent();
+      await insertAt(tenantId, agentId, daysAgo(10), 'mensagem de 10 dias');
+      await db.insert(schema.engineCallPayload).values([
+        {
+          tenantId,
+          agentId,
+          messageId: 'velho',
+          callIndex: 0,
+          request: 'x',
+          createdAt: daysAgo(8),
+        },
+        { tenantId, agentId, messageId: 'novo', callIndex: 0, request: 'x', createdAt: daysAgo(2) },
+      ]);
+
+      await job.purge(now);
+
+      const payloads = await db
+        .select()
+        .from(schema.engineCallPayload)
+        .where(eq(schema.engineCallPayload.tenantId, tenantId));
+      expect(payloads.map((p) => p.messageId)).toEqual(['novo']);
+      const messages = await db
+        .select()
+        .from(conversationMessage)
+        .where(eq(conversationMessage.tenantId, tenantId));
+      expect(messages).toHaveLength(1);
     });
 
     describe('nome do contato (spec agent-chats)', () => {

@@ -27,6 +27,7 @@ import { EngineError } from './engine.errors';
 import type { ConversationEngine, EngineInput, EngineReply } from './engine.types';
 import type { TraceRoundView } from '@gptmaker/contracts';
 import { EMPTY_AFTER_TOOL_NUDGE, EMPTY_AFTER_TOOL_REPLY, emptyReplyStep } from './empty-reply';
+import { CallPayloadRepository } from './call-payload.repository';
 import { EngineFailureRepository } from './engine-failure.repository';
 import { failureReasonOf, failureTools, newSink, type CallSink } from './model-rounds';
 import {
@@ -66,6 +67,7 @@ export class InternalEngine implements ConversationEngine {
     @Optional() @Inject(ENGINE_TOOLBOX) private readonly toolbox: EngineToolbox = noTools,
     @Optional() private readonly traces?: ResponseTraceRepository,
     @Optional() private readonly failures?: EngineFailureRepository,
+    @Optional() private readonly payloads?: CallPayloadRepository,
   ) {}
 
   async reply(input: EngineInput, now = new Date()): Promise<EngineReply | null> {
@@ -177,7 +179,9 @@ export class InternalEngine implements ConversationEngine {
           : { role: 'assistant', content: m.content },
       ),
     ];
-    const sink = newSink();
+    const sink = newSink(
+      this.env.ENGINE_CALL_PAYLOAD_ENABLED === true && input.source === 'channel',
+    );
     let completion: Awaited<ReturnType<InternalEngine['converse']>>;
     try {
       completion = await this.converse(
@@ -224,6 +228,7 @@ export class InternalEngine implements ConversationEngine {
     ]);
     // Só conversa real: o teste do agente não deixa rastro nem nome (spec agent-response-trace).
     if (input.source === 'channel') {
+      this.rememberPayloads(input, sink);
       const assistant = saved.find((m) => m.role === 'ASSISTANT');
       if (assistant) {
         // O prompt como foi enviado (spec internal-engine, design D3): montado uma vez por resposta.
@@ -264,6 +269,7 @@ export class InternalEngine implements ConversationEngine {
    * erro. Falha ao gravar vira só log técnico.
    */
   private rememberFailure(input: EngineInput, error: unknown, sink: CallSink): void {
+    this.rememberPayloads(input, sink);
     const failures = this.failures;
     if (!failures || input.source !== 'channel') return;
     Promise.resolve()
@@ -282,6 +288,24 @@ export class InternalEngine implements ConversationEngine {
         this.logger.warn(
           { agentId: input.agentId, err: writeError },
           'falha da resposta não gravada',
+        );
+      });
+  }
+
+  /**
+   * Conteúdo das chamadas ao modelo (spec engine-call-payload): só com a gravação ligada, sem
+   * esperar e sem mudar o resultado da mensagem. Falha ao gravar vira só log, sem o conteúdo.
+   */
+  private rememberPayloads(input: EngineInput, sink: CallSink): void {
+    const payloads = this.payloads;
+    const calls = sink.recorder?.calls;
+    if (!payloads || !calls?.length) return;
+    Promise.resolve()
+      .then(() => payloads.saveAll(input.tenantId, input.agentId, input.messageId, calls))
+      .catch((error: unknown) => {
+        this.logger.warn(
+          { agentId: input.agentId, err: error instanceof Error ? error.name : 'UNKNOWN' },
+          'conteúdo das chamadas ao modelo não gravado',
         );
       });
   }
@@ -386,15 +410,13 @@ export class InternalEngine implements ConversationEngine {
     for (let round = 0; round <= this.env.ENGINE_MAX_TOOL_ROUNDS; round++) {
       let result: ChatCompletion;
       const callStarted = Date.now();
+      const request = { model, messages, tools, maxTokens, reasoningEffort };
+      // A request é congelada agora: `messages` muda a cada rodada (spec engine-call-payload).
+      const capture = sink.recorder?.open(request);
       try {
-        result = await this.chat.complete({
-          model,
-          messages,
-          tools,
-          maxTokens,
-          reasoningEffort,
-        });
+        result = await this.chat.complete(request);
       } catch (error) {
+        capture?.failed(error instanceof OpenRouterChatError ? error.kind : 'UNKNOWN');
         if (withImage && error instanceof OpenRouterChatError && error.kind === 'VALIDATION') {
           // Modelo sem visão: responde ao texto em vez de falhar a conversa inteira.
           this.logger.warn(
@@ -406,6 +428,16 @@ export class InternalEngine implements ConversationEngine {
           round--;
           continue;
         }
+        // Chamada que falhou também aparece na lista, para o conteúdo dela ser aberto.
+        sink.rounds.push({
+          step: roundStep,
+          finishReason: 'error',
+          promptTokens: 0,
+          completionTokens: 0,
+          durationMs: Date.now() - callStarted,
+          toolCalls: 0,
+          ...(capture && { callIndex: capture.index }),
+        });
         if (
           round === 0 &&
           tools?.length &&
@@ -427,6 +459,7 @@ export class InternalEngine implements ConversationEngine {
         }
         throw error;
       }
+      capture?.done(result);
       sink.rounds.push({
         step: roundStep,
         finishReason: result.finishReason ?? null,
@@ -434,6 +467,7 @@ export class InternalEngine implements ConversationEngine {
         completionTokens: result.usage.completionTokens,
         durationMs: Date.now() - callStarted,
         toolCalls: result.toolCalls.length,
+        ...(capture && { callIndex: capture.index }),
       });
       total.promptTokens += result.usage.promptTokens;
       total.completionTokens += result.usage.completionTokens;

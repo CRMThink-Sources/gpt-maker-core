@@ -107,7 +107,17 @@
       "retry_nudge": "Nuevo intento con instrucción",
       "plan_b": "Respuesta neutra"
     },
-    "roundNoFinish": "—"
+    "roundNoFinish": "—",
+    "callOpen": "Ver request y response",
+    "callTitle": "Llamada {n} al modelo",
+    "callRequest": "Request",
+    "callResponse": "Response",
+    "callLoading": "Cargando…",
+    "callFailed": "No se pudo cargar el contenido de esta llamada.",
+    "callExpired": "El contenido de esta llamada expiró o no se guardó. Se conserva pocos días y solo con la grabación activada.",
+    "callTruncated": "Parte del contenido era demasiado grande y se cortó.",
+    "callError": "La llamada falló en el proveedor: {kind}.",
+    "callNoResponse": "Sin response: la llamada nunca fue respondida."
   },
   "errors": {
     "AGENT_NOT_FOUND": "Agente no encontrado.",

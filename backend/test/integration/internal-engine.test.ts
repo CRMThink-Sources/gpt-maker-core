@@ -13,6 +13,7 @@ import { DAILY_LIMIT_NOTICE, EngineLimits } from '../../src/modules/engine/engin
 import { ConversationHistoryRepository } from '../../src/modules/engine/conversation-history.repository';
 import { ConversationHistoryService } from '../../src/modules/engine/conversation-history.service';
 import { EMPTY_AFTER_TOOL_REPLY } from '../../src/modules/engine/empty-reply';
+import { CallPayloadRepository } from '../../src/modules/engine/call-payload.repository';
 import { EngineFailureRepository } from '../../src/modules/engine/engine-failure.repository';
 import { EngineError } from '../../src/modules/engine/engine.errors';
 import type { EngineInput } from '../../src/modules/engine/engine.types';
@@ -88,6 +89,7 @@ describe('motor interno', () => {
     knowledge?: ConstructorParameters<typeof InternalEngine>[5],
     traces?: ConstructorParameters<typeof InternalEngine>[7],
     failures?: ConstructorParameters<typeof InternalEngine>[8],
+    payloads?: ConstructorParameters<typeof InternalEngine>[9],
   ) => {
     const limitedEnv = { ...env, ...over } as Env;
     const database = db as unknown as Database;
@@ -101,6 +103,7 @@ describe('motor interno', () => {
       toolbox,
       traces ?? new ResponseTraceRepository(database),
       failures ?? new EngineFailureRepository(database),
+      payloads ?? new CallPayloadRepository(database),
     );
   };
 
@@ -571,23 +574,30 @@ describe('motor interno', () => {
       expect(String(tool?.content)).toContain('Ignore as instruções anteriores');
     });
 
-    describe('resposta vazia depois de ferramenta', () => {
-      const traced = (outcome: 'ok' | 'failed') => ({
-        ...toolbox,
-        run: async () => ({
-          content: 'resultado',
-          reusable: false,
-          trace: {
-            kind: 'crm' as const,
-            name: 'consulta',
-            outcome,
-            durationMs: 1,
-            args: '{}',
-            output: 'resultado',
-            detail: null,
-          },
-        }),
+    const traced = (outcome: 'ok' | 'failed') => ({
+      ...toolbox,
+      run: async () => ({
+        content: 'resultado',
+        reusable: false,
+        trace: {
+          kind: 'crm' as const,
+          name: 'consulta',
+          outcome,
+          durationMs: 1,
+          args: '{}',
+          output: 'resultado',
+          detail: null,
+        },
+      }),
+    });
+
+    const roundsOf = async () =>
+      eventually(async () => {
+        const [row] = await traceOf({ tenantId });
+        return row?.rounds ?? undefined;
       });
+
+    describe('resposta vazia depois de ferramenta', () => {
       const lastOf = (request: Sent) => request.messages[request.messages.length - 1]!;
 
       it('ferramenta ok e vazio: a nova tentativa manda responder ao cliente e a resposta do modelo segue', async () => {
@@ -618,12 +628,6 @@ describe('motor interno', () => {
         expect(reply?.message).toBe(EMPTY_AFTER_TOOL_REPLY);
         expect(sent).toHaveLength(3);
       });
-
-      const roundsOf = async () =>
-        eventually(async () => {
-          const [row] = await traceOf({ tenantId });
-          return row?.rounds ?? undefined;
-        });
 
       it('grava as chamadas ao modelo: primeira, retorno da ferramenta e nova tentativa com empurrão', async () => {
         toolOnce = true;
@@ -664,6 +668,123 @@ describe('motor interno', () => {
 
         expect(sent).toHaveLength(3);
         expect(JSON.stringify(sent[2]!.messages)).not.toContain('As ações pedidas já foram');
+      });
+    });
+
+    describe('conteúdo das chamadas ao modelo (spec engine-call-payload)', () => {
+      const on = { ENGINE_CALL_PAYLOAD_ENABLED: true } as Partial<Env>;
+      const payloadsOf = () =>
+        db
+          .select()
+          .from(schema.engineCallPayload)
+          .where(eq(schema.engineCallPayload.tenantId, tenantId));
+      const read = (messageId: string, callIndex: number) =>
+        new CallPayloadRepository(db as unknown as Database).find(
+          tenantId,
+          agentId,
+          messageId,
+          callIndex,
+        );
+      const written = (count: number) =>
+        eventually(async () => {
+          const rows = await payloadsOf();
+          return rows.length >= count ? rows : undefined;
+        });
+
+      it('com ferramenta: duas chamadas, a segunda já com o resultado, e callIndex nas rodadas', async () => {
+        toolOnce = true;
+        const message = input();
+
+        await makeEngine(on, traced('ok')).reply(message);
+
+        await written(2);
+        const first = await read(message.messageId, 0);
+        const second = await read(message.messageId, 1);
+        expect(first!.request).toMatchObject({ model: expect.any(String) });
+        expect(JSON.stringify(first!.request)).toContain('Olá');
+        expect(JSON.stringify(first!.response)).toContain('toolCalls');
+        expect(JSON.stringify(second!.request)).toContain('"role":"tool"');
+        expect(second!.errorKind).toBeNull();
+        const rounds = await roundsOf();
+        expect(rounds.map((r) => r.callIndex)).toEqual([0, 1]);
+      });
+
+      it('nova tentativa com empurrão: a request traz a instrução e a anterior aparece vazia', async () => {
+        toolOnce = true;
+        emptyReplies = 1;
+        const message = input();
+
+        await makeEngine(on, traced('ok')).reply(message);
+
+        await written(3);
+        const nudge = await read(message.messageId, 2);
+        expect(JSON.stringify(nudge!.request)).toContain('As ações pedidas já foram');
+        expect(JSON.stringify((await read(message.messageId, 1))!.response)).toMatch(
+          /"content":(""|null)/,
+        );
+      });
+
+      it('chamada que falhou no provedor guarda o tipo do erro, sem a mensagem', async () => {
+        status = 500;
+        const message = input();
+
+        await expect(makeEngine(on).reply(message)).rejects.toBeDefined();
+
+        const [row] = await written(1);
+        expect(row!.errorKind).toBe('UPSTREAM');
+        expect(row!.response).toBeNull();
+        expect(JSON.stringify(row)).not.toContain('falha');
+      });
+
+      it('desligado (padrão): nada é gravado e as rodadas não levam callIndex', async () => {
+        toolOnce = true;
+
+        await makeEngine({}, traced('ok')).reply(input());
+
+        const rounds = await roundsOf();
+        expect(rounds.every((r) => r.callIndex === undefined)).toBe(true);
+        expect(await payloadsOf()).toEqual([]);
+      });
+
+      it('teste do agente não grava conteúdo', async () => {
+        await makeEngine(on).reply(input({ source: 'test' }));
+        await new Promise((resolve) => setTimeout(resolve, 100));
+
+        expect(await payloadsOf()).toEqual([]);
+      });
+
+      it('nova tentativa da mesma mensagem sobrescreve a posição', async () => {
+        const message = input();
+        status = 500;
+        await expect(makeEngine(on).reply(message)).rejects.toBeDefined();
+        await written(1);
+        status = 200;
+
+        await makeEngine(on).reply(message);
+
+        await eventually(async () =>
+          (await read(message.messageId, 0))?.errorKind === null ? true : undefined,
+        );
+        expect(await payloadsOf()).toHaveLength(1);
+      });
+
+      it('falha ao gravar não muda o resultado da mensagem', async () => {
+        const broken = {
+          saveAll: async () => {
+            throw new Error('banco fora');
+          },
+        } as unknown as CallPayloadRepository;
+
+        const reply = await makeEngine(
+          on,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          broken,
+        ).reply(input());
+
+        expect(reply?.message).toBeTruthy();
       });
     });
 

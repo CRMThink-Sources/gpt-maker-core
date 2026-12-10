@@ -58,6 +58,13 @@ export const envSchema = z
     ENGINE_HISTORY_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
     /** Retenção dos registros de ferramenta do motor (spec engine-tool-call-log, design D6). */
     ENGINE_TOOL_CALL_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
+    /**
+     * Grava a request e a response de cada chamada ao modelo (spec engine-call-payload). Desligado
+     * por padrão: só o ambiente que quer depurar o motor liga.
+     */
+    ENGINE_CALL_PAYLOAD_ENABLED: booleanFromString.default(false),
+    /** Quanto tempo o conteúdo das chamadas ao modelo fica guardado, em dias. */
+    ENGINE_CALL_PAYLOAD_RETENTION_DAYS: z.coerce.number().int().positive().default(7),
     /** Máximo de ciclos modelo→ferramenta→modelo em uma resposta. */
     ENGINE_MAX_TOOL_ROUNDS: z.coerce.number().int().positive().default(5),
     /** Teto de tokens gerados em uma resposta. */
