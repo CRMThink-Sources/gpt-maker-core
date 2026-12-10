@@ -51,10 +51,26 @@ describe('mcpConnectionInputSchemaFor', () => {
     expect(schema.safeParse(base).success).toBe(true);
   });
 
-  it('recusa OAuth como não suportado', () => {
+  it('aceita OAuth sem cabeçalhos (quem recusa no agente do GPTMaker é o service)', () => {
     const r = schema.safeParse({ ...base, authType: 'OAUTH', headers: [] });
+    expect(r.success).toBe(true);
+    expect(r.data?.authType).toBe('OAUTH');
+  });
+
+  it('recusa OAuth com cabeçalhos', () => {
+    const r = schema.safeParse({ ...base, authType: 'OAUTH' });
     expect(r.success).toBe(false);
     expect(JSON.stringify(r.error?.issues)).toContain('OAuth');
+  });
+
+  it('OAuth segue a mesma regra de URL (https, sem destino interno)', () => {
+    const r = schema.safeParse({
+      ...base,
+      authType: 'OAUTH',
+      headers: [],
+      url: 'https://10.0.0.5/mcp',
+    });
+    expect(r.success).toBe(false);
   });
 
   it('recusa cabeçalhos repetidos e cabeçalhos sem autenticação por cabeçalho', () => {

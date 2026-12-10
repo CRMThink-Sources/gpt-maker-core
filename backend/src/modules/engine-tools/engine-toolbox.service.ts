@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
 import { agent, agentIntention, tenant } from '../../shared/database/schema/index';
 import type { EngineInput, EngineToolbox, ToolRunResult } from '../engine';
+import { McpRuntimeService } from '../agent-mcp';
 import { isTestDialog } from '../agent-test';
 import { CrmToolsService, type ToolResult } from '../crm-tools';
 import { ApiCallError, ApiIntentionCaller, dialogFromChat, IntentionRunner } from '../intentions';
@@ -21,8 +22,14 @@ import {
   parseIntentionArguments,
 } from './intention-tools';
 
-/** Tempo máximo por origem, em ms (design D8). O de CRM cobre o do `ToolRunner` (10 s). */
-export const TOOL_TIMEOUTS_MS = { crm: 11_000, api: 11_000, bitrix: 20_000 } as const;
+/**
+ * Tempo máximo por origem, em ms (design D8). O de CRM cobre o do `ToolRunner` (10 s). O de MCP
+ * (21 s) cobre os 20 s do cliente MCP, que cancela a chamada de verdade antes (design D6 de
+ * `mcp-no-motor-interno`).
+ */
+export const TOOL_TIMEOUTS_MS = { crm: 11_000, api: 11_000, bitrix: 20_000, mcp: 21_000 } as const;
+
+type ToolTimeouts = Record<'crm' | 'api' | 'bitrix', number> & { mcp?: number };
 
 const TOOL_NAME_LOG_MAX = 80;
 
@@ -53,6 +60,7 @@ const CRM_TIMEOUT =
 const TIMEOUT_TEXT = {
   crm: CRM_TIMEOUT,
   api: API_UNAVAILABLE,
+  mcp: 'A ação demorou demais e pode ainda não ter terminado. Peça desculpas ao cliente e diga que a equipe vai confirmar.',
   bitrix:
     'A ação demorou demais e pode ainda não ter terminado. Peça desculpas ao cliente e diga que a equipe vai confirmar.',
 } as const;
@@ -77,7 +85,9 @@ export class EngineToolboxService implements EngineToolbox {
     private readonly calls: ToolCallRepository,
     @Optional()
     @Inject(ENGINE_TOOL_TIMEOUTS)
-    private readonly timeouts: Record<'crm' | 'api' | 'bitrix', number> = TOOL_TIMEOUTS_MS,
+    private readonly timeouts: ToolTimeouts = TOOL_TIMEOUTS_MS,
+    /** Ferramentas MCP do cliente (spec engine-mcp-connections); sem ele não há ferramentas MCP. */
+    @Optional() private readonly mcp?: McpRuntimeService,
   ) {}
 
   async definitions(input: EngineInput): Promise<ChatTool[]> {
@@ -86,7 +96,48 @@ export class EngineToolboxService implements EngineToolbox {
     // CRM só se o acesso do agente estiver habilitado (design D6); com o tenant fora do ar a
     // ferramenta ainda é oferecida e a chamada responde com a orientação.
     const lookup = await this.crm.callerFor(input.tenantId, input.agentId);
-    return lookup.status === 'disabled' ? tools : [...CRM_TOOL_DEFINITIONS, ...tools];
+    const own = lookup.status === 'disabled' ? tools : [...CRM_TOOL_DEFINITIONS, ...tools];
+    const mcp = await this.mcpOffers(input, rows);
+    return [...own, ...mcp];
+  }
+
+  /**
+   * Ferramentas MCP ativas do agente, lidas do banco (sem rede). Uma falha ao lê-las não derruba a
+   * conversa: o agente segue com as demais ferramentas.
+   */
+  private async mcpOffers(
+    input: EngineInput,
+    rows: Awaited<ReturnType<EngineToolboxService['activeIntentions']>>,
+  ): Promise<ChatTool[]> {
+    if (!this.mcp) return [];
+    try {
+      const offers = await this.mcp.offers(input.tenantId, input.agentId, this.reservedNames(rows));
+      return offers.map((offer): ChatTool => ({
+        type: 'function',
+        function: {
+          name: offer.name,
+          description: offer.description,
+          parameters: offer.parameters,
+        },
+      }));
+    } catch (error) {
+      // Só a categoria: o erro cru pode carregar detalhe do servidor do cliente.
+      this.logger.warn(
+        { agentId: input.agentId, kind: (error as Error)?.name ?? 'UNKNOWN' },
+        'ferramentas MCP não carregadas',
+      );
+      return [];
+    }
+  }
+
+  /** Nomes que as ferramentas MCP nunca podem repetir: CRM e intenções do mesmo agente. */
+  private reservedNames(
+    rows: Awaited<ReturnType<EngineToolboxService['activeIntentions']>>,
+  ): string[] {
+    return [
+      ...CRM_TOOL_DEFINITIONS.map((tool) => tool.function.name),
+      ...rows.map((row) => intentionToolName(row.intention)),
+    ];
   }
 
   async run(call: ChatToolCall, input: EngineInput): Promise<ToolRunResult> {
@@ -178,7 +229,12 @@ export class EngineToolboxService implements EngineToolbox {
 
     const rows = await this.activeIntentions(input);
     const found = rows.find((row) => intentionToolName(row.intention) === call.function.name);
-    if (!found) return { text: NOT_FOUND, kind: 'unknown', outcome: 'not_found' };
+    if (!found) {
+      if (this.mcp && call.function.name.startsWith('mcp_')) {
+        return this.runMcp(this.mcp, call, input, rows, resolved);
+      }
+      return { text: NOT_FOUND, kind: 'unknown', outcome: 'not_found' };
+    }
 
     const kind: ToolKind = found.intention.kind === 'WEBHOOK' ? 'api' : 'bitrix';
     resolved.kind = kind;
@@ -209,6 +265,34 @@ export class EngineToolboxService implements EngineToolbox {
   }
 
   /**
+   * Ferramenta MCP do cliente (spec engine-mcp-connections). O agente e o tenant vêm da conversa; o
+   * nome só escolhe entre as ferramentas ativas das conexões desse agente. Roda de verdade também
+   * no chat de teste (decisão do produto); o resultado não é reaproveitado nas mensagens seguintes.
+   */
+  private async runMcp(
+    mcp: McpRuntimeService,
+    call: ChatToolCall,
+    input: EngineInput,
+    rows: Awaited<ReturnType<EngineToolboxService['activeIntentions']>>,
+    resolved: { kind: ToolKind | null },
+  ): Promise<Done> {
+    const taken = this.reservedNames(rows);
+    return this.withTimeout('mcp', async () => {
+      const result = await mcp.run(
+        input.tenantId,
+        input.agentId,
+        call.function.name,
+        call.function.arguments,
+        taken,
+      );
+      // Nome que não é de ferramenta oferecida ao agente conta como desconhecido (não é gravado).
+      const kind: ToolKind = result.outcome === 'not_found' ? 'unknown' : 'mcp';
+      resolved.kind = kind;
+      return { text: result.text, kind, outcome: result.outcome };
+    });
+  }
+
+  /**
    * Tempo máximo da ferramenta (design D8): quem espera é o cliente. Estourou, o modelo recebe o
    * texto de indisponibilidade; a execução em andamento não é cancelável (a deduplicação evita
    * repeti-la se o modelo chamar de novo) e uma falha tardia dela é descartada em silêncio.
@@ -217,7 +301,7 @@ export class EngineToolboxService implements EngineToolbox {
     kind: Exclude<ToolKind, 'unknown'>,
     fn: () => Promise<Done>,
   ): Promise<Done> {
-    const ms = this.timeouts[kind];
+    const ms = this.timeouts[kind] ?? TOOL_TIMEOUTS_MS[kind];
     const work = fn();
     work.catch(() => undefined);
     let timer: NodeJS.Timeout | undefined;

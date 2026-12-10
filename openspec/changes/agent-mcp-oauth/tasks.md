@@ -12,7 +12,7 @@
 
 ## 3. Persistência
 
-- [ ] 3.1 No schema de `agent_mcp_connection`, adicionar `PENDING_AUTH` ao enum e as colunas `oauth_state`, `authorization_url`, `oauth_started_at`; `authType` passa a aceitar `OAUTH`; gerar migration nova com `npm run db:generate -w backend`; verificar que `git status backend/drizzle` mostra só a migration nova e passar pelo `guardiao-migracoes`.
+- [ ] 3.1 (nota: `PENDING_AUTH` e `REAUTH_REQUIRED` já foram criados no enum pela change `mcp-no-motor-interno`, migration 0040; aqui só falta o que ainda não existir) No schema de `agent_mcp_connection`, adicionar `PENDING_AUTH` ao enum e as colunas `oauth_state`, `authorization_url`, `oauth_started_at`; `authType` passa a aceitar `OAUTH`; gerar migration nova com `npm run db:generate -w backend`; verificar que `git status backend/drizzle` mostra só a migration nova e passar pelo `guardiao-migracoes`.
 - [ ] 3.2 Ajustar `agent-mcp.repository.ts` para gravar e limpar os campos de OAuth, sempre filtrando por `tenantId` e `agentId`; verificar com teste de integração (Testcontainers) de isolamento entre tenants e de que `authorization_url` e `oauth_state` são limpos ao concluir.
 
 ## 4. Serviço e API

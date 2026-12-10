@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ENV } from '../../config/config.module';
 import { DB } from '../../shared/database/database.module';
 import { REDIS } from '../../shared/redis/redis.module';
+import { AgentMcpModule, McpRuntimeService } from '../agent-mcp';
 import { CrmToolsModule, CrmToolsService } from '../crm-tools';
 import { ENGINE_TOOLBOX, noTools, type EngineToolbox } from '../engine';
 import { ApiIntentionCaller, IntentionRunner, IntentionsModule } from '../intentions';
@@ -45,6 +46,12 @@ class FakeIntentionsModule {}
 })
 class FakeCrmToolsModule {}
 
+@Module({
+  providers: [{ provide: McpRuntimeService, useValue: {} }],
+  exports: [McpRuntimeService],
+})
+class FakeAgentMcpModule {}
+
 describe('EngineToolsModule', () => {
   it('entrega o ENGINE_TOOLBOX real a um módulo que não o importa', async () => {
     const moduleRef = await Test.createTestingModule({
@@ -54,6 +61,8 @@ describe('EngineToolsModule', () => {
       .useModule(FakeIntentionsModule)
       .overrideModule(CrmToolsModule)
       .useModule(FakeCrmToolsModule)
+      .overrideModule(AgentMcpModule)
+      .useModule(FakeAgentMcpModule)
       .compile();
 
     expect(moduleRef.get(Consumer).toolbox).toBeInstanceOf(EngineToolboxService);

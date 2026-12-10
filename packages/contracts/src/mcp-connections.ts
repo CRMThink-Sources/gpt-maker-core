@@ -1,9 +1,13 @@
 import { z } from 'zod';
 
-/** Transportes e autenticações aceitos (spec agent-mcp-connections; `OAUTH` fica fora da v1). */
+/**
+ * Transportes e autenticações aceitos (spec agent-mcp-connections e engine-mcp-oauth). `OAUTH` só
+ * vale no agente de motor interno: quem recusa no agente com espelho no GPTMaker é o service
+ * (design D14 de `mcp-no-motor-interno`), pois o schema não conhece o motor do agente.
+ */
 export const mcpUrlTypeSchema = z.enum(['SSE', 'STREAMABLEHTTP']);
 export type McpUrlType = z.infer<typeof mcpUrlTypeSchema>;
-export const mcpAuthTypeSchema = z.enum(['NO_OAUTH', 'HEADERS']);
+export const mcpAuthTypeSchema = z.enum(['NO_OAUTH', 'HEADERS', 'OAUTH']);
 export type McpAuthType = z.infer<typeof mcpAuthTypeSchema>;
 
 export const MCP_MAX_HEADERS = 10;
@@ -96,25 +100,24 @@ export function mcpConnectionInputSchemaFor(allowHttp: boolean) {
       description: z.string().trim().min(1).max(1000),
       url: z.string().trim().min(1).max(2000),
       urlType: mcpUrlTypeSchema,
-      // `OAUTH` é recusado com mensagem própria (não suportado na v1).
-      authType: z.enum(['NO_OAUTH', 'HEADERS', 'OAUTH']),
+      authType: mcpAuthTypeSchema,
       headers: z.array(mcpHeaderInputSchema).max(MCP_MAX_HEADERS).default([]),
     })
     .superRefine((v, ctx) => {
       const problem = mcpUrlProblem(v.url, allowHttp);
       if (problem) ctx.addIssue({ code: 'custom', path: ['url'], message: problem });
-      if (v.authType === 'OAUTH') {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['authType'],
-          message: 'Autenticação OAuth ainda não é suportada',
-        });
-      }
       if (v.authType === 'NO_OAUTH' && v.headers.length > 0) {
         ctx.addIssue({
           code: 'custom',
           path: ['headers'],
           message: 'Cabeçalhos exigem autenticação por cabeçalho',
+        });
+      }
+      if (v.authType === 'OAUTH' && v.headers.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['headers'],
+          message: 'A autenticação OAuth não usa cabeçalhos',
         });
       }
       const seen = new Set<string>();
@@ -129,12 +132,17 @@ export function mcpConnectionInputSchemaFor(allowHttp: boolean) {
         }
         seen.add(key);
       }
-    })
-    .transform((v) => ({ ...v, authType: v.authType as McpAuthType }));
+    });
 }
 export type McpConnectionInput = z.output<ReturnType<typeof mcpConnectionInputSchemaFor>>;
 
-export const mcpConnectionStatusSchema = z.enum(['connected', 'error']);
+/** `pending_auth` aguarda o usuário autorizar; `reauth_required` perdeu a autorização (OAuth). */
+export const mcpConnectionStatusSchema = z.enum([
+  'connected',
+  'error',
+  'pending_auth',
+  'reauth_required',
+]);
 export type McpConnectionStatus = z.infer<typeof mcpConnectionStatusSchema>;
 
 /** Resposta da API: só os nomes dos cabeçalhos, nunca os valores. */
@@ -148,14 +156,24 @@ export interface McpConnectionView {
   headerNames: string[];
   status: McpConnectionStatus;
   lastError: string | null;
+  /**
+   * Endereço de autorização do provedor, só nas respostas que iniciam a autorização (cadastro e
+   * "Autorizar"); nunca é guardado nem volta na listagem.
+   */
+  authorizationUrl: string | null;
+  /** O servidor expôs mais ferramentas do que o limite e as excedentes foram descartadas. */
+  toolsTruncated: boolean;
   createdAt: string;
 }
 
 export interface McpToolView {
+  /** No agente de motor interno é o próprio nome da ferramenta (único na conexão). */
   id: string;
   name: string;
   description: string | null;
   active: boolean;
+  /** Ferramenta deixada inativa por limite (esquema de entrada grande demais). */
+  notice: 'schema_too_large' | null;
 }
 
 export const mcpToolToggleSchema = z.object({ active: z.boolean() });

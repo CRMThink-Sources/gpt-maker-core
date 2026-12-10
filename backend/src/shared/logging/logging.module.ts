@@ -40,5 +40,6 @@ export class LoggingModule {}
 
 /** `/mcp?t=segredo&x=1` ⇒ `/mcp?t=[redacted]&x=1`. */
 export function redactUrlToken(url: string | undefined): string | undefined {
-  return url?.replace(/([?&]t=)[^&#]*/g, '$1[redacted]');
+  // `code` e `state` do retorno do OAuth MCP (`/oauth/mcp/callback`) também nunca vão a log.
+  return url?.replace(/([?&](?:t|code|state)=)[^&#]*/g, '$1[redacted]');
 }
