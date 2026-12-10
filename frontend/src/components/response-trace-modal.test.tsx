@@ -159,6 +159,7 @@ describe('ResponseTraceModal', () => {
         tools: [],
         lookup: null,
         usage: null,
+        rounds: null,
         prompt,
         ...over,
       } as AdminResponseTraceView,
@@ -403,6 +404,7 @@ describe('ResponseTraceModal', () => {
         lookup: null,
         prompt: null,
         usage,
+        rounds: null,
         ...over,
       } as AdminResponseTraceView,
     });
@@ -464,5 +466,79 @@ describe('ResponseTraceModal', () => {
 
       expect(screen.queryByRole('region', { name: 'Consumo' })).toBeNull();
     });
+  });
+});
+
+describe('chamadas ao modelo (só backoffice)', () => {
+  const rounds = [
+    {
+      step: 'first',
+      finishReason: 'tool_calls',
+      promptTokens: 4651,
+      completionTokens: 40,
+      durationMs: 1200,
+      toolCalls: 1,
+    },
+    {
+      step: 'tool_followup',
+      finishReason: 'length',
+      promptTokens: 4800,
+      completionTokens: 500,
+      durationMs: 3400,
+      toolCalls: 0,
+    },
+  ];
+  const state = (over: Record<string, unknown>): TraceState => ({
+    status: 'ready',
+    trace: {
+      messageId: 'm1',
+      recorded: true,
+      knowledge: [],
+      tools: [],
+      lookup: null,
+      prompt: null,
+      usage: null,
+      rounds,
+      ...over,
+    } as AdminResponseTraceView,
+  });
+
+  it('lista cada chamada com etapa, encerramento, tokens e duração', () => {
+    render(
+      <ResponseTraceModal
+        labels={ADMIN_TRACE_LABELS}
+        state={state({})}
+        onClose={vi.fn()}
+        showPrompt
+      />,
+    );
+
+    const section = screen.getByRole('region', { name: 'Chamadas ao modelo' });
+    expect(within(section).getByText('Primeira chamada')).toBeTruthy();
+    expect(within(section).getByText('Depois das ferramentas')).toBeTruthy();
+    expect(within(section).getByText('length')).toBeTruthy();
+    expect(within(section).getByText('4.651')).toBeTruthy();
+    expect(within(section).getByText('3,4 s')).toBeTruthy();
+  });
+
+  it('resposta anterior ao recurso explica em vez de mostrar tabela', () => {
+    render(
+      <ResponseTraceModal
+        labels={ADMIN_TRACE_LABELS}
+        state={state({ rounds: null })}
+        onClose={vi.fn()}
+        showPrompt
+      />,
+    );
+
+    const section = screen.getByRole('region', { name: 'Chamadas ao modelo' });
+    expect(within(section).getByText(/não foram gravadas/)).toBeTruthy();
+    expect(within(section).queryByRole('table')).toBeNull();
+  });
+
+  it('o portal não desenha a seção, mesmo que o campo venha na resposta', () => {
+    render(<ResponseTraceModal labels={ADMIN_TRACE_LABELS} state={state({})} onClose={vi.fn()} />);
+
+    expect(screen.queryByRole('region', { name: 'Chamadas ao modelo' })).toBeNull();
   });
 });

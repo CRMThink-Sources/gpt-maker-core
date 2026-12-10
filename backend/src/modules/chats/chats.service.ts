@@ -1,20 +1,25 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { failureCategory } from '@gptmaker/contracts';
 import type {
   ChatDialogPage,
   ChatDialogsQuery,
+  ChatFailureView,
   ChatMessagePage,
   ChatMessagesQuery,
   AdminResponseTraceView,
   PromptSentView,
   ResponseTraceView,
   ResponseUsageView,
+  TraceRoundView,
 } from '@gptmaker/contracts';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { DomainError } from '../../shared/http/api-exception.filter';
 import { isTestDialog } from '../agent-test';
 import {
+  EngineFailureRepository,
   ResponseTraceRepository,
+  parseRounds,
   parseLookup,
   parsePromptBlob,
   parseTraceBlob,
@@ -45,6 +50,7 @@ export class ChatsService {
   constructor(
     private readonly repository: ChatsRepository,
     private readonly traces: ResponseTraceRepository,
+    private readonly failures: EngineFailureRepository,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -93,6 +99,7 @@ export class ChatsService {
     agentId: string,
     dialogId: string,
     query: ChatMessagesQuery,
+    operator = false,
   ): Promise<ChatMessagePage> {
     const { supported } = await this.access(tenantId, agentId);
     if (!supported || isTestDialog(dialogId)) throw chatNotFound();
@@ -108,10 +115,35 @@ export class ChatsService {
     if (page.items.length === 0 && !query.cursor) throw chatNotFound();
 
     const assistantIds = page.items.filter((m) => m.role === 'ASSISTANT').map((m) => m.id);
-    const [withTrace, names] = await Promise.all([
+    // As falhas entram pelo intervalo de tempo da página: [mais antiga, cursor) e, na última
+    // página, desde o começo (spec engine-call-trace).
+    const oldest = page.items.at(-1)?.createdAt ?? null;
+    const [withTrace, names, stored] = await Promise.all([
       this.traces.withTrace(tenantId, agentId, assistantIds),
       this.repository.contactNames(tenantId, [dialogId]),
+      this.failures.inRange(
+        tenantId,
+        agentId,
+        `${tenantId}:${dialogId}`,
+        page.nextCursor ? oldest : null,
+        page.before ? new Date(page.before) : null,
+      ),
     ]);
+    const failures = stored.map((failure): ChatFailureView => ({
+      id: failure.id,
+      createdAt: failure.createdAt.toISOString(),
+      category: failureCategory(failure.reason),
+      handedOff: failure.handedOff,
+      // O código, as rodadas e as ferramentas só vão ao backoffice (que já auditou a leitura).
+      ...(operator && {
+        detail: {
+          reason: failure.reason,
+          attempts: failure.attempts,
+          rounds: failure.rounds,
+          tools: failure.tools,
+        },
+      }),
+    }));
     return {
       dialogId,
       contactName: names.get(dialogId) ?? null,
@@ -123,6 +155,7 @@ export class ChatsService {
         createdAt: message.createdAt.toISOString(),
         hasTrace: withTrace.has(message.id),
       })),
+      failures,
       nextCursor: page.nextCursor,
     };
   }
@@ -147,8 +180,14 @@ export class ChatsService {
     dialogId: string,
     messageId: string,
   ): Promise<AdminResponseTraceView> {
-    const { view, prompt, usage } = await this.load(tenantId, agentId, dialogId, messageId, true);
-    return { ...view, prompt, usage };
+    const { view, prompt, usage, rounds } = await this.load(
+      tenantId,
+      agentId,
+      dialogId,
+      messageId,
+      true,
+    );
+    return { ...view, prompt, usage, rounds };
   }
 
   private async load(
@@ -161,6 +200,7 @@ export class ChatsService {
     view: ResponseTraceView;
     prompt: PromptSentView | null;
     usage: ResponseUsageView | null;
+    rounds: TraceRoundView[] | null;
   }> {
     const { supported } = await this.access(tenantId, agentId);
     if (!supported || isTestDialog(dialogId)) throw chatNotFound();
@@ -175,8 +215,9 @@ export class ChatsService {
 
     const stored = await this.traces.findByAssistantMessage(tenantId, agentId, messageId, {
       withPrompt: operator,
+      withRounds: operator,
     });
-    if (!stored) return { view: noTrace(messageId), prompt: null, usage: null };
+    if (!stored) return { view: noTrace(messageId), prompt: null, usage: null, rounds: null };
 
     const knowledge = parseTraceBlob<StoredTraceKnowledge>(stored.knowledge);
     const trainings = await this.repository.trainings(tenantId, agentId, [
@@ -199,6 +240,7 @@ export class ChatsService {
       ),
       prompt: operator && stored.prompt ? parsePromptBlob(stored.prompt) : null,
       usage,
+      rounds: operator ? parseRounds(stored.rounds) : null,
     };
   }
 }

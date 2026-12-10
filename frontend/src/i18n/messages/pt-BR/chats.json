@@ -17,7 +17,13 @@
     "customer": "Cliente",
     "agent": "Atendente",
     "viewTrace": "Ver o que o atendente usou",
-    "loadOlder": "Carregar mensagens anteriores"
+    "loadOlder": "Carregar mensagens anteriores",
+    "failureTitle": "Falha ao responder uma mensagem do cliente",
+    "failureResponse": "O atendente não conseguiu gerar a resposta.",
+    "failureProvider": "O serviço do modelo de IA não respondeu.",
+    "failureConfiguration": "O atendente não está configurado para responder.",
+    "failureHandedOff": "A conversa foi encaminhada para um atendente.",
+    "failureDetails": "Ver detalhes"
   },
   "trace": {
     "title": "O que o atendente usou nesta resposta",
@@ -82,11 +88,48 @@
       "rate_limited": "Limite de uso",
       "timeout": "Tempo esgotado",
       "failed": "Falha"
-    }
+    },
+    "roundsTitle": "Chamadas ao modelo",
+    "roundsHint": "Cada chamada feita ao provedor do modelo nesta resposta, na ordem. Tokens e duração são medidos por chamada.",
+    "roundsMissing": "As chamadas ao modelo desta resposta não foram gravadas: ela é anterior a este recurso.",
+    "roundColumns": {
+      "step": "Etapa",
+      "finish": "Encerramento",
+      "promptTokens": "Tokens de entrada",
+      "completionTokens": "Tokens de saída",
+      "duration": "Duração",
+      "toolCalls": "Ferramentas pedidas"
+    },
+    "roundSteps": {
+      "first": "Primeira chamada",
+      "tool_followup": "Depois das ferramentas",
+      "retry": "Nova tentativa",
+      "retry_nudge": "Nova tentativa com instrução",
+      "plan_b": "Resposta neutra"
+    },
+    "roundNoFinish": "—"
   },
   "errors": {
     "AGENT_NOT_FOUND": "Atendente não encontrado.",
     "CHAT_NOT_FOUND": "Conversa não encontrada.",
     "MESSAGE_NOT_FOUND": "Resposta não encontrada."
+  },
+  "failure": {
+    "title": "Falha ao responder",
+    "reason": "Motivo",
+    "attempts": "Tentativas",
+    "handedOff": "Conversa transferida ao atendente",
+    "yes": "Sim",
+    "no": "Não",
+    "toolsTitle": "Ferramentas que rodaram antes da falha",
+    "toolsEmpty": "Nenhuma ferramenta rodou.",
+    "reasons": {
+      "EMPTY_RESPONSE": "O modelo respondeu vazio",
+      "PROVIDER_UNAVAILABLE": "Provedor do modelo indisponível",
+      "PROVIDER_REJECTED": "Provedor recusou a requisição",
+      "TOOL_ROUNDS_EXCEEDED": "Excedeu os ciclos de ferramenta",
+      "NOT_CONFIGURED": "Atendente ou modelo não configurado",
+      "UNKNOWN": "Motivo desconhecido"
+    }
   }
 }

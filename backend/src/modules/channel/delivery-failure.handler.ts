@@ -1,12 +1,14 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { DB, type Database } from '../../shared/database/database.module';
 import { messageLog, tenant } from '../../shared/database/schema/index';
 import { REDIS } from '../../shared/redis/redis.module';
 import { BitrixClient } from '../bitrix';
+import { EngineFailureRepository } from '../engine';
 import { HumanAttendance } from './human-attendance';
 import type { InboundMessage } from './inbound-message';
+import { messageIdOf } from './inbound-retry';
 import { sentMarkerKey } from './reply-publisher';
 
 export type DeliveryFailureOutcome = 'transferred' | 'already-answered' | 'transfer-failed';
@@ -26,6 +28,8 @@ export class DeliveryFailureHandler {
     @Inject(DB) private readonly db: Database,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly human: HumanAttendance,
+    /** Marca no registro de falha do motor interno que o diálogo foi transferido (spec engine-call-trace). */
+    @Optional() private readonly engineFailures?: EngineFailureRepository,
   ) {}
 
   async handle(
@@ -78,6 +82,14 @@ export class DeliveryFailureHandler {
           this.logger.warn(
             { messageId: message.messageId, err: markError },
             'diálogo transferido, mas não marcado como atendimento humano',
+          ),
+        );
+      await this.engineFailures
+        ?.markHandedOff(message.tenantId, messageIdOf(message))
+        .catch((markError: unknown) =>
+          this.logger.warn(
+            { messageId: message.messageId, err: markError },
+            'diálogo transferido, mas a falha do motor não foi marcada',
           ),
         );
       this.logger.warn(

@@ -1,6 +1,6 @@
 'use client';
 
-import type { ChatMessageView } from '@gptmaker/contracts';
+import type { ChatFailureView, ChatMessageView } from '@gptmaker/contracts';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { buttonClass } from '@/components/ui';
 
@@ -10,6 +10,10 @@ export type ChatThreadLabels = {
   viewTrace: string;
   loadOlder: string;
   loading: string;
+  failureTitle: string;
+  failureCategories: Record<ChatFailureView['category'], string>;
+  failureHandedOff: string;
+  failureDetails: string;
 };
 
 /**
@@ -28,7 +32,9 @@ export function ChatThread({
   hasOlder,
   loadingOlder,
   onOlder,
+  failures = [],
   onViewTrace,
+  onViewFailure,
   formatTime,
   formatDay,
   header,
@@ -40,7 +46,11 @@ export function ChatThread({
   hasOlder: boolean;
   loadingOlder: boolean;
   onOlder: () => void;
+  /** Falhas de resposta na ordem do tempo; cada uma aparece depois da última mensagem anterior a ela. */
+  failures?: ChatFailureView[];
   onViewTrace: (messageId: string) => void;
+  /** Só o backoffice passa: abre o detalhe técnico da falha. */
+  onViewFailure?: (failure: ChatFailureView) => void;
   formatTime: (iso: string) => string;
   formatDay: (iso: string) => string;
   /** Conteúdo à esquerda do título (ex.: botão de voltar). */
@@ -94,7 +104,22 @@ export function ChatThread({
             </button>
           </div>
         )}
+        {failures
+          .filter((f) => messages.length > 0 && f.createdAt < messages[0]!.createdAt)
+          .map((f) => (
+            <FailureNotice
+              key={f.id}
+              failure={f}
+              labels={labels}
+              onViewFailure={onViewFailure}
+              formatTime={formatTime}
+            />
+          ))}
         {messages.map((message, index) => {
+          const next = messages[index + 1];
+          const after = failures.filter(
+            (f) => f.createdAt >= message.createdAt && (!next || f.createdAt < next.createdAt),
+          );
           const fromAgent = message.role === 'AGENT';
           const day = formatDay(message.createdAt);
           const previous = messages[index - 1];
@@ -134,10 +159,56 @@ export function ChatThread({
                   </div>
                 </div>
               </div>
+              {after.map((f) => (
+                <FailureNotice
+                  key={f.id}
+                  failure={f}
+                  labels={labels}
+                  onViewFailure={onViewFailure}
+                  formatTime={formatTime}
+                />
+              ))}
             </div>
           );
         })}
       </div>
     </section>
+  );
+}
+
+/** Aviso no meio da conversa: a resposta falhou. O portal vê só a categoria; o backoffice abre o detalhe. */
+function FailureNotice({
+  failure,
+  labels,
+  onViewFailure,
+  formatTime,
+}: {
+  failure: ChatFailureView;
+  labels: ChatThreadLabels;
+  onViewFailure?: (failure: ChatFailureView) => void;
+  formatTime: (iso: string) => string;
+}) {
+  return (
+    <div role="note" className="my-2 flex justify-center">
+      <div className="max-w-[90%] rounded-lg bg-amber-50 px-3 py-1.5 text-center text-xs text-amber-900 ring-1 ring-inset ring-amber-200">
+        <p className="font-medium">{labels.failureTitle}</p>
+        <p>{labels.failureCategories[failure.category]}</p>
+        {failure.handedOff && <p>{labels.failureHandedOff}</p>}
+        <div className="mt-0.5 flex items-center justify-center gap-3">
+          {failure.detail && onViewFailure && (
+            <button
+              type="button"
+              onClick={() => onViewFailure(failure)}
+              className="font-medium text-brand-700 hover:underline"
+            >
+              {labels.failureDetails}
+            </button>
+          )}
+          <time dateTime={failure.createdAt} className="text-[11px] text-amber-800">
+            {formatTime(failure.createdAt)}
+          </time>
+        </div>
+      </div>
+    </div>
   );
 }

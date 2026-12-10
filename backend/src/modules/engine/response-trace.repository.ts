@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, inArray } from 'drizzle-orm';
+import type { TraceRoundView } from '@gptmaker/contracts';
 import type { KnowledgeLookup } from '../knowledge';
 import { DB, type Database } from '../../shared/database/database.module';
 import { engineResponseTrace } from '../../shared/database/schema/index';
@@ -18,6 +19,8 @@ export interface ResponseTraceEntry {
   prompt?: string;
   /** Resultado da busca de conhecimento (só números e o motivo; sem cifra). */
   knowledgeLookup?: KnowledgeLookup | null;
+  /** Chamadas ao modelo desta resposta (só números e códigos; sem cifra). */
+  rounds?: TraceRoundView[];
 }
 
 export interface StoredResponseTrace {
@@ -30,6 +33,8 @@ export interface StoredResponseTrace {
   prompt?: string | null;
   /** JSON como veio do banco; quem lê valida com `parseLookup`. */
   knowledgeLookup: unknown;
+  /** Só vem quando a leitura pediu `withRounds` (backoffice); nulo se não foi gravado. */
+  rounds?: unknown;
 }
 
 /**
@@ -52,7 +57,7 @@ export class ResponseTraceRepository {
     tenantId: string,
     agentId: string,
     assistantMessageId: string,
-    options: { withPrompt?: boolean } = {},
+    options: { withPrompt?: boolean; withRounds?: boolean } = {},
   ): Promise<StoredResponseTrace | null> {
     const [row] = await this.db
       .select({
@@ -62,6 +67,7 @@ export class ResponseTraceRepository {
         tools: engineResponseTrace.tools,
         knowledgeLookup: engineResponseTrace.knowledgeLookup,
         ...(options.withPrompt && { prompt: engineResponseTrace.prompt }),
+        ...(options.withRounds && { rounds: engineResponseTrace.rounds }),
       })
       .from(engineResponseTrace)
       .where(

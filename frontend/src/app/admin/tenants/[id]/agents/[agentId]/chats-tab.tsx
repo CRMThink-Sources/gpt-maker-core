@@ -1,6 +1,7 @@
-import type { ChatDialogView, ChatMessageView } from '@gptmaker/contracts';
+import type { ChatDialogView, ChatFailureView, ChatMessageView } from '@gptmaker/contracts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChatThread } from '@/components/chat-thread';
+import { FailureDetailModal } from '@/components/failure-detail-modal';
 import { ADMIN_TRACE_LABELS, ResponseTraceModal } from '@/components/response-trace-modal';
 import { Alert, buttonClass, Card, Loading } from '@/components/ui';
 import {
@@ -158,6 +159,8 @@ function ChatView({
   onBack: () => void;
 }) {
   const [items, setItems] = useState<ChatMessageView[] | null>(null);
+  const [failures, setFailures] = useState<ChatFailureView[]>([]);
+  const [openFailure, setOpenFailure] = useState<ChatFailureView | null>(null);
   const [contactName, setContactName] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -176,6 +179,7 @@ function ChatView({
       .then((page) => {
         if (cancelled) return;
         setItems(page.items);
+        setFailures(page.failures);
         setContactName(page.contactName);
         setCursor(page.nextCursor);
       })
@@ -193,6 +197,7 @@ function ChatView({
     try {
       const page = await client.messages(dialogId, cursor);
       setItems((current) => mergeById(page.items, current ?? []));
+      setFailures((current) => mergeById(page.failures, current));
       setCursor(page.nextCursor);
     } catch (e) {
       setError(messageOf(e, 'Não foi possível carregar as mensagens anteriores.'));
@@ -229,7 +234,17 @@ function ChatView({
             viewTrace: 'Ver o que o atendente usou',
             loadOlder: 'Carregar mensagens anteriores',
             loading: 'Carregando…',
+            failureTitle: 'Falha ao responder uma mensagem do cliente',
+            failureCategories: {
+              RESPONSE: 'O atendente não conseguiu gerar a resposta.',
+              PROVIDER: 'O serviço do modelo de IA não respondeu.',
+              CONFIGURATION: 'O atendente não está configurado para responder.',
+            },
+            failureHandedOff: 'A conversa foi encaminhada para um atendente.',
+            failureDetails: 'Ver detalhes',
           }}
+          failures={failures}
+          onViewFailure={setOpenFailure}
           hasOlder={cursor !== null}
           loadingOlder={false}
           onOlder={() => void older()}
@@ -240,6 +255,13 @@ function ChatView({
           formatDay={(iso) =>
             new Date(iso).toLocaleDateString('pt-BR', { timeZone: TZ, dateStyle: 'medium' })
           }
+        />
+      )}
+      {openFailure?.detail && (
+        <FailureDetailModal
+          detail={openFailure.detail}
+          handedOff={openFailure.handedOff}
+          onClose={() => setOpenFailure(null)}
         />
       )}
       {viewer.state && (

@@ -146,7 +146,7 @@ export class AgentAdminService {
     query: ChatMessagesQuery,
   ): Promise<ChatMessagePage> {
     await this.auditChats(tenantId, agentId, operatorId, { dialogId });
-    return this.chats.messages(tenantId, agentId, dialogId, query);
+    return this.chats.messages(tenantId, agentId, dialogId, query, true);
   }
 
   async chatTrace(

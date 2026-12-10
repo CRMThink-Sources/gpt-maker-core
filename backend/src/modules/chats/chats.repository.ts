@@ -41,6 +41,8 @@ export interface MessagePage {
   /** Da mais nova para a mais antiga, como lidas; o serviço inverte para a tela. */
   items: MessageRow[];
   nextCursor: string | null;
+  /** Limite superior desta página no tempo (o cursor recebido); nulo na primeira página. */
+  before: string | null;
 }
 
 export interface TrainingLabel {
@@ -201,6 +203,7 @@ export class ChatsRepository {
       items: page,
       nextCursor:
         rows.length > limit && last ? encode({ at: last.createdAtText, key: last.id }) : null,
+      before: position?.at ?? null,
     };
   }
 

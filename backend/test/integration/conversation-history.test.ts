@@ -9,6 +9,7 @@ import type { Env } from '../../src/config/env';
 import { ConversationHistoryRepository } from '../../src/modules/engine/conversation-history.repository';
 import { ConversationHistoryService } from '../../src/modules/engine/conversation-history.service';
 import { ConversationRetentionJob } from '../../src/modules/engine/conversation-retention.job';
+import { EngineFailureRepository } from '../../src/modules/engine/engine-failure.repository';
 import { configureFieldCipher } from '../../src/shared/crypto/field-cipher';
 import type { Database } from '../../src/shared/database/database.module';
 import { runMigrations } from '../../src/shared/database/migrate';
@@ -41,6 +42,7 @@ describe('histórico das conversas do motor interno', () => {
     // O job não usa o Redis na `purge`; o lock só entra no `run` agendado.
     job = new ConversationRetentionJob(
       repository,
+      new EngineFailureRepository(db as unknown as Database),
       { ENGINE_HISTORY_RETENTION_DAYS: 90 } as Env,
       { set: async () => null, eval: async () => null } as unknown as Redis,
     );

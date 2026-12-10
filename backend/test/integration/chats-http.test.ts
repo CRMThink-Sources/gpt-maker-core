@@ -14,6 +14,7 @@ import type { Env } from '../../src/config/env';
 import { ChatsController } from '../../src/modules/chats/chats.controller';
 import { ChatsRepository } from '../../src/modules/chats/chats.repository';
 import { ChatsService } from '../../src/modules/chats/chats.service';
+import { EngineFailureRepository } from '../../src/modules/engine/engine-failure.repository';
 import { ResponseTraceRepository } from '../../src/modules/engine/response-trace.repository';
 import { buildTraceBlobs } from '../../src/modules/engine/response-trace';
 import { AppSessionGuard } from '../../src/modules/tenancy/app-session.guard';
@@ -68,6 +69,7 @@ describe('portal: conversas do agente e rastro da resposta (rotas HTTP)', () => 
         ChatsService,
         ChatsRepository,
         ResponseTraceRepository,
+        EngineFailureRepository,
         TenantService,
         PermissionService,
         AppSessionGuard,

@@ -17,7 +17,13 @@
     "customer": "Customer",
     "agent": "Agent",
     "viewTrace": "See what the agent used",
-    "loadOlder": "Load earlier messages"
+    "loadOlder": "Load earlier messages",
+    "failureTitle": "Failed to reply to a customer message",
+    "failureResponse": "The agent could not generate a reply.",
+    "failureProvider": "The AI model service did not respond.",
+    "failureConfiguration": "The agent is not set up to reply.",
+    "failureHandedOff": "The conversation was forwarded to a human agent.",
+    "failureDetails": "View details"
   },
   "trace": {
     "title": "What the agent used in this reply",
@@ -82,11 +88,48 @@
       "rate_limited": "Usage limit",
       "timeout": "Timed out",
       "failed": "Failed"
-    }
+    },
+    "roundsTitle": "Model calls",
+    "roundsHint": "Each call made to the model provider for this reply, in order. Tokens and duration are measured per call.",
+    "roundsMissing": "The model calls for this reply were not recorded: it predates this feature.",
+    "roundColumns": {
+      "step": "Step",
+      "finish": "Finish",
+      "promptTokens": "Input tokens",
+      "completionTokens": "Output tokens",
+      "duration": "Duration",
+      "toolCalls": "Tools requested"
+    },
+    "roundSteps": {
+      "first": "First call",
+      "tool_followup": "After the tools",
+      "retry": "Retry",
+      "retry_nudge": "Retry with instruction",
+      "plan_b": "Neutral reply"
+    },
+    "roundNoFinish": "—"
   },
   "errors": {
     "AGENT_NOT_FOUND": "Agent not found.",
     "CHAT_NOT_FOUND": "Conversation not found.",
     "MESSAGE_NOT_FOUND": "Reply not found."
+  },
+  "failure": {
+    "title": "Reply failure",
+    "reason": "Reason",
+    "attempts": "Attempts",
+    "handedOff": "Conversation forwarded to a human agent",
+    "yes": "Yes",
+    "no": "No",
+    "toolsTitle": "Tools that ran before the failure",
+    "toolsEmpty": "No tool ran.",
+    "reasons": {
+      "EMPTY_RESPONSE": "The model replied with nothing",
+      "PROVIDER_UNAVAILABLE": "Model provider unavailable",
+      "PROVIDER_REJECTED": "Provider rejected the request",
+      "TOOL_ROUNDS_EXCEEDED": "Exceeded the tool cycles",
+      "NOT_CONFIGURED": "Agent or model not configured",
+      "UNKNOWN": "Unknown reason"
+    }
   }
 }
