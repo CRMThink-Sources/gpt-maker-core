@@ -9,6 +9,7 @@ import {
   OpenRouterChatError,
   type ChatMessage,
   type ChatCompletion,
+  type ChatToolCall,
 } from '../models';
 import {
   KNOWLEDGE_PROVIDER,
@@ -35,6 +36,7 @@ import {
   noTools,
   type EngineToolbox,
   type ToolOffer,
+  type ToolRunResult,
   type ToolTrace,
 } from './internal-extensions';
 import { applyReplySettings, buildSystemPrompt, type PromptAgent } from './internal-prompt';
@@ -45,6 +47,14 @@ import { buildTraceBlobs, type PromptSent } from './response-trace';
 /** Contexto assumido quando o catálogo não informa o tamanho (comum a modelos baratos). */
 const DEFAULT_CONTEXT_TOKENS = 32_000;
 const IMAGE_MARKER = '[o cliente enviou uma imagem]';
+/** Ferramenta que o motor executa sozinho na primeira mensagem da sessão (spec agent-engine-tools). */
+const CLIENT_LOOKUP_TOOL = 'consultar_cliente';
+
+/** Consulta do cliente feita pelo motor antes do modelo: a chamada e o que a ferramenta devolveu. */
+interface PreLookup {
+  call: ChatToolCall;
+  ran: ToolRunResult;
+}
 
 /**
  * Motor próprio sobre o OpenRouter (spec internal-engine, design D7): prompt do agente, histórico
@@ -130,16 +140,20 @@ export class InternalEngine implements ConversationEngine {
             return null;
           })
       : null;
-    const found = await this.knowledge.search({
-      tenantId: input.tenantId,
-      agentId: input.agentId,
-      text: buildKnowledgeQuery(text, lastAgent),
-    });
     // Com `offers` vêm também os nomes que o cliente usa nas instruções (guia do prompt).
     const offered: ToolOffer[] = this.toolbox.offers
       ? await this.toolbox.offers(input)
       : (await this.toolbox.definitions(input)).map((tool) => ({ tool }));
     const tools = offered.map((offer) => offer.tool);
+    // A consulta do cliente roda junto com a busca de conhecimento: não soma latência.
+    const [found, preLookup] = await Promise.all([
+      this.knowledge.search({
+        tenantId: input.tenantId,
+        agentId: input.agentId,
+        text: buildKnowledgeQuery(text, lastAgent),
+      }),
+      this.lookupClientFirst(input, tools, since),
+    ]);
     const toolLabels = offered.map((offer) => ({
       name: offer.tool.function.name,
       ...(offer.label ? { label: offer.label } : {}),
@@ -191,6 +205,7 @@ export class InternalEngine implements ConversationEngine {
         tools.length ? tools : undefined,
         input,
         sink,
+        preLookup,
       );
     } catch (error) {
       this.rememberFailure(input, error, sink);
@@ -367,6 +382,43 @@ export class InternalEngine implements ConversationEngine {
   }
 
   /**
+   * Na primeira mensagem da sessão de uma conversa real, o motor consulta o cliente do diálogo sem
+   * esperar o modelo (spec agent-engine-tools, "Consulta do cliente na primeira mensagem"). Só roda
+   * se a ferramenta é oferecida, ou seja, o agente tem acesso ao CRM. Nunca lança: falha, limite ou
+   * leitura do histórico que não deu certo apenas dispensam a consulta, e o modelo segue podendo
+   * chamar a ferramenta.
+   */
+  private async lookupClientFirst(
+    input: EngineInput,
+    tools: readonly { function: { name: string } }[],
+    since: Date | null,
+  ): Promise<PreLookup | null> {
+    if (input.source !== 'channel') return null;
+    if (!tools.some((tool) => tool.function.name === CLIENT_LOOKUP_TOOL)) return null;
+    try {
+      const started = await this.history.hasMessages(
+        input.tenantId,
+        input.agentId,
+        input.contextId,
+        since,
+      );
+      if (started) return null;
+      const call: ChatToolCall = {
+        id: `pre_${input.messageId}`,
+        type: 'function',
+        function: { name: CLIENT_LOOKUP_TOOL, arguments: '{}' },
+      };
+      return { call, ran: await this.toolbox.run(call, input) };
+    } catch (error: unknown) {
+      this.logger.warn(
+        { agentId: input.agentId, err: error instanceof Error ? error.name : 'UNKNOWN' },
+        'consulta do cliente na primeira mensagem não feita; a resposta segue sem ela',
+      );
+      return null;
+    }
+  }
+
+  /**
    * Chama o chat e, se o modelo pedir ferramentas, executa e devolve o resultado, até o máximo de
    * ciclos. Imagem recusada pelo modelo (sem suporte a visão) refaz a chamada só com o texto.
    */
@@ -377,6 +429,7 @@ export class InternalEngine implements ConversationEngine {
     tools: Parameters<OpenRouterChatClient['complete']>[0]['tools'],
     input: EngineInput,
     sink: CallSink,
+    pre: PreLookup | null = null,
   ): Promise<
     ChatCompletion & {
       toolResults: { name: string; content: string }[];
@@ -399,6 +452,19 @@ export class InternalEngine implements ConversationEngine {
         : { role: 'user', content: user.text };
 
     const messages: ChatMessage[] = [...base, userMessage()];
+    const userIndex = messages.length - 1;
+    // Consulta feita pelo motor: entra como se o modelo a tivesse pedido e já respondida. Só com
+    // sucesso (`reusable`); sem ele o modelo não vê nada e pode pedir a ferramenta por conta própria.
+    if (pre) {
+      if (pre.ran.trace) toolTraces.push(pre.ran.trace);
+      if (pre.ran.reusable) {
+        toolResults.push({ name: pre.call.function.name, content: pre.ran.content });
+        messages.push(
+          { role: 'assistant', content: null, tool_calls: [pre.call] },
+          { role: 'tool', tool_call_id: pre.call.id, content: pre.ran.content },
+        );
+      }
+    }
     // Resposta vazia (comum em modelo de raciocínio que gasta o teto pensando): uma nova tentativa
     // com o dobro do teto e raciocínio curto, antes de a mensagem seguir para a DLQ.
     let emptyRetried = false;
@@ -424,7 +490,7 @@ export class InternalEngine implements ConversationEngine {
             'modelo recusou a imagem; seguindo só com o texto',
           );
           withImage = false;
-          messages[messages.length - 1] = userMessage();
+          messages[userIndex] = userMessage();
           round--;
           continue;
         }

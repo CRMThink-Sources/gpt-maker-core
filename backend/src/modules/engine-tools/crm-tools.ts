@@ -27,8 +27,10 @@ export const CRM_TOOL_DEFINITIONS: ChatTool[] = [
       name: 'consultar_cliente',
       description:
         'Identifica no CRM o cliente desta conversa e devolve seus dados, os negócios em andamento ' +
-        'e a referência do cliente para as outras ferramentas. Use no início do atendimento ou ' +
-        'quando precisar de dados do cliente. Não recebe argumentos: o cliente é o da conversa.',
+        'e a referência do cliente para as outras ferramentas. Na primeira mensagem da conversa o ' +
+        'sistema já a executa: se o resultado já está na conversa, não chame de novo. Use quando ' +
+        'precisar de dados do cliente e ainda não os tiver. Não recebe argumentos: o cliente é o ' +
+        'da conversa.',
       parameters: { type: 'object', properties: {}, additionalProperties: false },
     },
   },

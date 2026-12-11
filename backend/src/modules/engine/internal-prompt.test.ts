@@ -297,3 +297,17 @@ describe('buildSystemPrompt: guia das ferramentas', () => {
     expect(prompt).not.toContain('chame a ferramenta correspondente');
   });
 });
+
+describe('guia e a consulta do cliente na primeira mensagem', () => {
+  it('com consultar_cliente, avisa que a primeira consulta já vem feita', () => {
+    const guide = toolGuideSection([
+      { name: 'consultar_cliente', label: 'Consultar cliente no CRM' },
+    ]);
+
+    expect(guide).toContain('já consulta o cliente no CRM por você');
+  });
+
+  it('sem consultar_cliente, o aviso não aparece', () => {
+    expect(toolGuideSection([{ name: 'registrar_pedido' }])).not.toContain('já consulta o cliente');
+  });
+});
