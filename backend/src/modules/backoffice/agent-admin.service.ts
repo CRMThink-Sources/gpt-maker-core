@@ -29,13 +29,14 @@ import {
   aiModel,
   creditLedger,
   engineUsage,
+  responseAnalysis,
   training,
 } from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
 import { ChatsService } from '../chats';
 import { ToolCallRepository } from '../engine-tools';
 import { engineOf, PricingSettingsService } from '../models';
-import { buildAgentUsage } from './agent-usage';
+import { buildAgentUsage, buildAnalysisUsage } from './agent-usage';
 import { AuditService } from './audit.service';
 
 const DAY_MS = 86_400_000;
@@ -331,6 +332,7 @@ export class AgentAdminService {
         measured: false,
         ...header,
         ...buildAgentUsage({ ...header, usage: [], credits: [], rates }),
+        analyses: buildAnalysisUsage({ analyses: [], credits: [], rates }),
       };
     }
 
@@ -340,7 +342,8 @@ export class AgentAdminService {
     const usageDay = sql<string>`to_char((${engineUsage.createdAt} at time zone ${TZ_SQL})::date, 'YYYY-MM-DD')`;
     const creditDay = sql<string>`to_char((${creditLedger.createdAt} at time zone ${TZ_SQL})::date, 'YYYY-MM-DD')`;
 
-    const [usage, credits] = await Promise.all([
+    const analysisDay = sql<string>`to_char((${responseAnalysis.createdAt} at time zone ${TZ_SQL})::date, 'YYYY-MM-DD')`;
+    const [usage, credits, analyses, analysisCredits] = await Promise.all([
       this.db
         .select({
           date: usageDay,
@@ -379,6 +382,46 @@ export class AgentAdminService {
           ),
         )
         .groupBy(creditDay),
+      // Análises por IA de respostas: custo informado pelo provedor (nulo fica de fora da soma).
+      this.db
+        .select({
+          date: analysisDay,
+          analyses: sql<number>`count(*)::int`,
+          partial: sql<number>`count(*) filter (where ${responseAnalysis.partial})::int`,
+          truncated: sql<number>`count(*) filter (where ${responseAnalysis.truncated})::int`,
+          withoutCost: sql<number>`count(*) filter (where ${responseAnalysis.reportedCostUsd} is null)::int`,
+          promptTokens: sql<number>`coalesce(sum(${responseAnalysis.promptTokens}), 0)::int`,
+          completionTokens: sql<number>`coalesce(sum(${responseAnalysis.completionTokens}), 0)::int`,
+          costUsd: sql<string>`coalesce(sum(${responseAnalysis.reportedCostUsd}), 0)`,
+        })
+        .from(responseAnalysis)
+        .where(
+          and(
+            eq(responseAnalysis.tenantId, tenantId),
+            eq(responseAnalysis.agentId, agentId),
+            gte(responseAnalysis.createdAt, start),
+            lt(responseAnalysis.createdAt, end),
+          ),
+        )
+        .groupBy(analysisDay),
+      // O que o razão debitou pelas análises (o fato), não o valor gravado na linha.
+      this.db
+        .select({
+          date: creditDay,
+          credits: sql<number>`coalesce(-sum(${creditLedger.amount}), 0)::int`,
+        })
+        .from(creditLedger)
+        .where(
+          and(
+            eq(creditLedger.tenantId, tenantId),
+            eq(creditLedger.agentId, agentId),
+            eq(creditLedger.type, 'DEBIT'),
+            eq(creditLedger.refType, 'response_analysis'),
+            gte(creditLedger.createdAt, start),
+            lt(creditLedger.createdAt, end),
+          ),
+        )
+        .groupBy(creditDay),
     ]);
 
     return {
@@ -388,6 +431,11 @@ export class AgentAdminService {
         ...header,
         usage: usage.map((u) => ({ ...u, costUsd: Number(u.costUsd) })),
         credits,
+        rates,
+      }),
+      analyses: buildAnalysisUsage({
+        analyses: analyses.map((a) => ({ ...a, costUsd: Number(a.costUsd) })),
+        credits: analysisCredits,
         rates,
       }),
     };

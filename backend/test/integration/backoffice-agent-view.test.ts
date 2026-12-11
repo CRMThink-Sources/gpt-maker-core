@@ -49,9 +49,11 @@ const {
   agentIntention,
   aiModel,
   auditLog,
+  conversationMessage,
   creditLedger,
   engineToolCall,
   engineUsage,
+  responseAnalysis,
   tenant,
   training,
 } = schema;
@@ -604,6 +606,94 @@ describe('backoffice: visão do agente', () => {
       const res = await usage(t.id, a.id, 'from=2026-12-01&to=2026-12-04').expect(200);
       expect(res.body.days).toEqual([]);
       expect(res.body.totals.responses).toBe(0);
+    });
+
+    const analysis = async (
+      t: string,
+      a: string,
+      when: string,
+      over: Partial<typeof responseAnalysis.$inferInsert> = {},
+    ) => {
+      const [message] = await db
+        .insert(conversationMessage)
+        .values({
+          tenantId: t,
+          agentId: a,
+          dialogKey: `${t}:chat-${randomUUID()}`,
+          role: 'ASSISTANT',
+          content: 'Olá!',
+        })
+        .returning();
+      await db.insert(responseAnalysis).values({
+        tenantId: t,
+        agentId: a,
+        assistantMessageId: message!.id,
+        requestHash: randomUUID(),
+        result: '{}',
+        model: 'x/y',
+        promptTokens: 1000,
+        completionTokens: 100,
+        reportedCostUsd: '0.04',
+        creditsCharged: 5,
+        createdAt: at(when),
+        ...over,
+      });
+    };
+
+    it('análises de resposta: custo informado, créditos do razão e fora dos totais das respostas', async () => {
+      const t = await newTenant();
+      const a = await newAgent(t.id, {}, true);
+      await analysis(t.id, a.id, '2026-12-02T15:00:00Z');
+      await analysis(t.id, a.id, '2026-12-02T16:00:00Z', { partial: true, truncated: true });
+      await analysis(t.id, a.id, '2026-12-03T15:00:00Z', { reportedCostUsd: null });
+      await debit(t.id, a.id, '2026-12-02T15:00:00Z', 5, 'response_analysis');
+      await debit(t.id, a.id, '2026-12-02T16:00:00Z', 5, 'response_analysis');
+      // A terceira análise está gravada, mas o razão ainda não tem o débito dela.
+      await useResponse(t.id, a.id, '2026-12-02T15:00:00Z');
+      await debit(t.id, a.id, '2026-12-02T15:00:00Z', 2);
+
+      const res = await usage(t.id, a.id, 'from=2026-12-01&to=2026-12-04').expect(200);
+
+      expect(res.body.analyses.totals).toMatchObject({
+        analyses: 3,
+        partial: 1,
+        truncated: 1,
+        withoutCost: 1,
+        promptTokens: 3000,
+        completionTokens: 300,
+        costUsd: 0.08,
+        credits: 10,
+      });
+      expect(res.body.analyses.days.map((d: { date: string }) => d.date)).toEqual([
+        '2026-12-02',
+        '2026-12-03',
+      ]);
+      // As respostas seguem como antes: só o débito `message`.
+      expect(res.body.totals).toMatchObject({ responses: 1, credits: 2 });
+    });
+
+    it('análises de outro agente, de outro tenant ou fora do período não entram', async () => {
+      const t = await newTenant();
+      const a = await newAgent(t.id, {}, true);
+      const other = await newAgent(t.id, {}, true);
+      const otherTenant = await newTenant();
+      const foreign = await newAgent(otherTenant.id, {}, true);
+      await analysis(t.id, other.id, '2026-12-02T15:00:00Z');
+      await analysis(otherTenant.id, foreign.id, '2026-12-02T15:00:00Z');
+      await analysis(t.id, a.id, '2026-11-20T15:00:00Z');
+      await debit(t.id, other.id, '2026-12-02T15:00:00Z', 5, 'response_analysis');
+
+      const res = await usage(t.id, a.id, 'from=2026-12-01&to=2026-12-04').expect(200);
+
+      expect(res.body.analyses.days).toEqual([]);
+      expect(res.body.analyses.totals).toMatchObject({ analyses: 0, credits: 0 });
+    });
+
+    it('agente do GPTMaker: análises zeradas', async () => {
+      const t = await newTenant();
+      const a = await newAgent(t.id);
+      const res = await usage(t.id, a.id, 'from=2026-12-01&to=2026-12-04').expect(200);
+      expect(res.body.analyses).toMatchObject({ days: [], totals: { analyses: 0 } });
     });
 
     it('período sem uso devolve vazio, não erro', async () => {

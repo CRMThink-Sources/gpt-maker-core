@@ -1,5 +1,9 @@
-import type { AdminAgentUsage, AdminAgentView } from '@gptmaker/contracts';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type {
+  AdminAgentAnalysisTotals,
+  AdminAgentUsage,
+  AdminAgentView,
+} from '@gptmaker/contracts';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@/lib/platform-session';
 import AdminAgentPage from './page';
@@ -68,6 +72,22 @@ const totals = {
   marginBrl: 1.75,
 };
 
+const analysisTotals = (over: Partial<AdminAgentAnalysisTotals>): AdminAgentAnalysisTotals => ({
+  analyses: 0,
+  partial: 0,
+  truncated: 0,
+  withoutCost: 0,
+  promptTokens: 0,
+  completionTokens: 0,
+  costUsd: 0,
+  costBrl: 0,
+  credits: 0,
+  creditsValueBrl: 0,
+  marginBrl: 0,
+  avgCostBrl: null,
+  ...over,
+});
+
 const usage = (over: Partial<AdminAgentUsage> = {}): AdminAgentUsage => ({
   measured: true,
   from: '2026-11-05',
@@ -77,6 +97,7 @@ const usage = (over: Partial<AdminAgentUsage> = {}): AdminAgentUsage => ({
   days: [{ date: '2026-12-02', ...totals }],
   totals,
   test: { responses: 0, promptTokens: 0, completionTokens: 0, costUsd: 0, costBrl: 0 },
+  analyses: { days: [], totals: analysisTotals({}) },
   ...over,
 });
 
@@ -212,6 +233,47 @@ describe('visão do agente no backoffice', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Uso e custo' }));
     expect(await screen.findByText(/Sem medição/)).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('mostra o custo, os créditos e a margem das análises à parte das respostas', async () => {
+    const analyses = analysisTotals({
+      analyses: 4,
+      partial: 1,
+      truncated: 2,
+      withoutCost: 1,
+      promptTokens: 4000,
+      completionTokens: 400,
+      costUsd: 0.12,
+      costBrl: 0.6,
+      credits: 15,
+      creditsValueBrl: 1.5,
+      marginBrl: 0.9,
+      avgCostBrl: 0.2,
+    });
+    mockApi(
+      view(),
+      usage({ analyses: { days: [{ date: '2026-12-03', ...analyses }], totals: analyses } }),
+    );
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    fireEvent.click(screen.getByRole('tab', { name: 'Uso e custo' }));
+
+    const section = await screen.findByRole('region', { name: 'Análises de resposta' });
+    expect(within(section).getByText('1 parciais, 2 cortadas')).toBeTruthy();
+    expect(within(section).getByText('03/12/2026')).toBeTruthy();
+    expect(within(section).getByText(/1 análise\(s\) sem custo informado/)).toBeTruthy();
+    expect(within(section).getByText('Custo médio')).toBeTruthy();
+  });
+
+  it('sem análises no período, diz isso sem tabela e sem aviso de custo parcial', async () => {
+    mockApi(view());
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    fireEvent.click(screen.getByRole('tab', { name: 'Uso e custo' }));
+    const section = await screen.findByRole('region', { name: 'Análises de resposta' });
+    expect(within(section).getByText('Nenhuma análise no período.')).toBeTruthy();
+    expect(within(section).queryByRole('table')).toBeNull();
+    expect(within(section).queryByText(/sem custo informado/)).toBeNull();
   });
 
   it('período sem uso mostra a mensagem, não um erro', async () => {
