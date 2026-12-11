@@ -61,14 +61,14 @@ describe('reconciliação diária', () => {
     )[0];
 
   /** Débito com data fixa (o ledger aceita INSERT; só bloqueia UPDATE e DELETE). */
-  async function debit(at: string, amount: number) {
+  async function debit(at: string, amount: number, modelCode = 'GPT_5_MINI') {
     await db.insert(creditLedger).values({
       tenantId,
       wallet: 'PLAN',
       type: 'DEBIT',
       amount: -amount,
       agentId: row.id,
-      modelCode: 'GPT_5_MINI',
+      modelCode,
       unitCost: amount,
       refType: 'message',
       refId: randomUUID(),
@@ -183,6 +183,32 @@ describe('reconciliação diária', () => {
     expect(await record()).toMatchObject({ adjustedTotal: 3 });
     const posted = (await adjustments()).filter((a) => a.refType === 'reconciliation');
     expect(posted.reduce((sum, a) => sum + a.amount, 0)).toBe(3);
+  });
+
+  it('débito do motor interno não entra na conta: não devolve o que o GPTMaker não consumiu', async () => {
+    const code = `openai/gpt-${randomBytes(3).toString('hex')}`;
+    await db.insert(aiModel).values({
+      code,
+      displayName: 'Interno',
+      creditsPerResponse: 1,
+      provider: 'openrouter',
+      openrouterModelId: code,
+      pricePromptUsd: '0.000001',
+      priceCompletionUsd: '0.000002',
+      priceSnapshotAt: new Date(),
+    });
+    // Agente que trocou de motor: mantém o espelho, e o GPTMaker só viu as 5 respostas dele.
+    await debit('2026-10-03T15:00:00Z', 5);
+    await debit('2026-10-03T16:00:00Z', 8, code);
+    spent.set(row.gptmakerAgentId, [{ model: 'GPT_5_MINI', credits: 5 }]);
+
+    expect(await service.reconcileAgentDay(row, DAY)).toMatchObject({
+      real: 5,
+      debited: 5,
+      status: 'WITHIN_TOLERANCE',
+      posted: 0,
+    });
+    expect((await adjustments()).filter((a) => a.refType === 'reconciliation')).toHaveLength(0);
   });
 
   it('consumo por modelo gravado; outro dia na resposta é ignorado', async () => {
