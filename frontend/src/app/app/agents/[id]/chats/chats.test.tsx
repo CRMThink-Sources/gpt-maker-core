@@ -147,6 +147,8 @@ describe('conversa e rastro da resposta', () => {
   });
 
   it('abre a janela com o treinamento e a ação da resposta', async () => {
+    // Depois das duas respostas, o painel de análise lê o estado dele (indisponível aqui).
+    api.mockResolvedValue({ available: false, credits: 5, items: [] });
     api.mockResolvedValueOnce(messages);
     api.mockResolvedValueOnce({
       messageId: 'm2',
@@ -178,7 +180,8 @@ describe('conversa e rastro da resposta', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ver o que o atendente usou' }));
     expect(await screen.findByText('Horário')).toBeTruthy();
     expect(screen.getByText('retorno bruto')).toBeTruthy();
-    expect(api).toHaveBeenLastCalledWith('/app/agents/ag1/chats/chat1/messages/m2/trace');
+    expect(api).toHaveBeenCalledWith('/app/agents/ag1/chats/chat1/messages/m2/trace');
+    expect(api).toHaveBeenCalledWith('/app/agents/ag1/chats/chat1/messages/m2/analysis');
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
     await waitFor(() => expect(screen.queryByText('retorno bruto')).toBeNull());
   });

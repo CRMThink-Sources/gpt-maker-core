@@ -1,5 +1,8 @@
 import type {
   AdminResponseTraceView,
+  ResponseAnalysisRequest,
+  ResponseAnalysisResult,
+  ResponseAnalysisState,
   CallPayloadView,
   ChatDialogPage,
   ChatMessagePage,
@@ -24,6 +27,16 @@ export function chatsClient(api: Api, base: string) {
       api<ChatMessagePage>(`${dialog(dialogId)}/messages${page(cursor)}`),
     trace: (dialogId: string, messageId: string) =>
       api<ResponseTraceView>(`${dialog(dialogId)}/messages/${encodeURIComponent(messageId)}/trace`),
+    /** Só no portal: análises por IA já feitas da resposta e o custo de uma nova (spec agent-response-analysis). */
+    analysisState: (dialogId: string, messageId: string) =>
+      api<ResponseAnalysisState>(
+        `${dialog(dialogId)}/messages/${encodeURIComponent(messageId)}/analysis`,
+      ),
+    analyze: (dialogId: string, messageId: string, body: ResponseAnalysisRequest) =>
+      api<ResponseAnalysisResult>(
+        `${dialog(dialogId)}/messages/${encodeURIComponent(messageId)}/analysis`,
+        { method: 'POST', body: JSON.stringify(body) },
+      ),
     /** Só no backoffice: request e response de uma chamada ao modelo (spec engine-call-payload). */
     responseCall: (dialogId: string, messageId: string, callIndex: number) =>
       api<CallPayloadView>(

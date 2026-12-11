@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChatThread } from '@/components/chat-thread';
-import { ResponseTraceModal } from '@/components/response-trace-modal';
+import { ResponseTraceModal, type TraceAnalysis } from '@/components/response-trace-modal';
 import { Alert, Loading } from '@/components/ui';
 import { MESSAGES } from '@/i18n/config';
 import { useErrorMessage, useFormat, useLocale, useT } from '@/i18n';
@@ -43,6 +43,21 @@ export default function AgentChatPage() {
     [errorMessage, locale],
   );
   const viewer = useTraceViewer(loadTrace, traceFailure);
+
+  // Estável entre renderizações: o painel recarrega quando `load` muda.
+  const analysis = useMemo<TraceAnalysis>(
+    () => ({
+      labels: MESSAGES[locale].chats.analysis,
+      load: (messageId) => client.analysisState(dialogId, messageId),
+      run: (messageId, expectation) =>
+        client.analyze(dialogId, messageId, {
+          expectation: expectation.trim() || undefined,
+          locale,
+        }),
+      errorMessage,
+    }),
+    [client, dialogId, locale, errorMessage],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -132,6 +147,7 @@ export default function AgentChatPage() {
           labels={MESSAGES[locale].chats.trace}
           state={viewer.state}
           onClose={viewer.close}
+          analysis={analysis}
         />
       )}
     </>

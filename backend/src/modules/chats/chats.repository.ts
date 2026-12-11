@@ -207,6 +207,56 @@ export class ChatsRepository {
     };
   }
 
+  /**
+   * A resposta do agente e as `limit` mensagens de conversa que vieram antes dela, em ordem
+   * cronológica (spec agent-response-analysis). Filtra tenant, agente e diálogo; resposta que não
+   * é do assistente ou de outro diálogo ⇒ `null`.
+   */
+  async replyWithContext(
+    tenantId: string,
+    agentId: string,
+    dialogKey: string,
+    messageId: string,
+    limit: number,
+  ): Promise<{ reply: MessageRow; before: MessageRow[] } | null> {
+    const scope = [
+      eq(conversationMessage.tenantId, tenantId),
+      eq(conversationMessage.agentId, agentId),
+      eq(conversationMessage.dialogKey, dialogKey),
+    ];
+    const columns = {
+      id: conversationMessage.id,
+      role: conversationMessage.role,
+      content: conversationMessage.content,
+      createdAt: conversationMessage.createdAt,
+      createdAtText: sql<string>`${conversationMessage.createdAt}::text`,
+    };
+    const [reply] = await this.db
+      .select(columns)
+      .from(conversationMessage)
+      .where(
+        and(
+          ...scope,
+          eq(conversationMessage.id, messageId),
+          eq(conversationMessage.role, 'ASSISTANT'),
+        ),
+      );
+    if (!reply) return null;
+    const before = await this.db
+      .select(columns)
+      .from(conversationMessage)
+      .where(
+        and(
+          ...scope,
+          inArray(conversationMessage.role, ['USER', 'ASSISTANT']),
+          sql`(${conversationMessage.createdAt}, ${conversationMessage.id}) < (${reply.createdAtText}::timestamptz, ${reply.id}::uuid)`,
+        ),
+      )
+      .orderBy(sql`${conversationMessage.createdAt} desc`, sql`${conversationMessage.id} desc`)
+      .limit(limit);
+    return { reply: reply as MessageRow, before: (before as MessageRow[]).reverse() };
+  }
+
   /** A mensagem é do assistente, do diálogo, do agente e do tenant? Só então o rastro é lido. */
   async hasAssistantMessage(
     tenantId: string,

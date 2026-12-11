@@ -55,7 +55,8 @@ export const creditUsageQuerySchema = z
 export type CreditUsageQuery = z.infer<typeof creditUsageQuerySchema>;
 
 /** O que o consumo da linha pagou: respostas do agente ou revisões da função por IA. */
-export type CreditUsageKind = 'RESPONSE' | 'FUNCTION_REVIEW' | 'HALLUCINATION_ANALYSIS';
+export type CreditUsageKind =
+  'RESPONSE' | 'FUNCTION_REVIEW' | 'HALLUCINATION_ANALYSIS' | 'RESPONSE_ANALYSIS';
 
 export interface CreditUsageRow {
   /** AAAA-MM-DD no fuso de `CREDITS_TIMEZONE`. */

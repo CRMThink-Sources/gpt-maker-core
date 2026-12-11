@@ -122,7 +122,14 @@
   "errors": {
     "AGENT_NOT_FOUND": "Atendente não encontrado.",
     "CHAT_NOT_FOUND": "Conversa não encontrada.",
-    "MESSAGE_NOT_FOUND": "Resposta não encontrada."
+    "MESSAGE_NOT_FOUND": "Resposta não encontrada.",
+    "ANALYSIS_UNAVAILABLE": "A análise por IA não está disponível agora.",
+    "ANALYSIS_RATE_LIMITED": "Muitas análises em pouco tempo. Tente de novo mais tarde.",
+    "ANALYSIS_BAD_OUTPUT": "Não foi possível concluir a análise desta resposta. Nenhum crédito foi cobrado.",
+    "ANALYSIS_FAILED": "A análise por IA falhou agora. Tente de novo em instantes; você não paga por uma análise que falhou.",
+    "ANALYSIS_NO_TRACE": "Esta resposta não tem o que analisar: o rastro dela não foi gravado ou já foi apagado.",
+    "ANALYSIS_IN_PROGRESS": "Esta análise já está em andamento. Aguarde o resultado.",
+    "NO_CREDIT": "Seus créditos acabaram. Adicione créditos para analisar a resposta."
   },
   "failure": {
     "title": "Falha ao responder",
@@ -141,5 +148,44 @@
       "NOT_CONFIGURED": "Atendente ou modelo não configurado",
       "UNKNOWN": "Motivo desconhecido"
     }
+  },
+  "analysis": {
+    "title": "Analisar com IA",
+    "hint": "A IA lê as instruções do atendente, os treinamentos usados e as ferramentas desta resposta e sugere por que ela pode não ter saído como você esperava. Ela só sugere: nada é alterado no seu atendente.",
+    "privacy": "O texto desta conversa, das instruções e dos retornos das ferramentas é enviado a um provedor de IA para gerar a análise.",
+    "expectationLabel": "O que você esperava? (opcional)",
+    "expectationPlaceholder": "Ex.: devia ter consultado o CRM antes de responder",
+    "cost": "Cada análise nova consome {credits} crédito(s) do seu pacote.",
+    "costFree": "Esta análise não consome créditos.",
+    "submit": "Analisar esta resposta",
+    "running": "Analisando…",
+    "loading": "Carregando…",
+    "loadFailed": "Não foi possível carregar as análises desta resposta.",
+    "previousTitle": "Análises desta resposta",
+    "reused": "Você já tinha pedido esta análise. Nenhum crédito foi cobrado.",
+    "expected": "Você esperava: {text}",
+    "verdicts": {
+      "OK": "Nenhum problema encontrado",
+      "PROBLEM": "Problema encontrado",
+      "INCONCLUSIVE": "Inconclusivo"
+    },
+    "categories": {
+      "KNOWLEDGE_MISSING": "Falta treinamento",
+      "KNOWLEDGE_NOT_RETRIEVED": "Treinamento existe, mas não foi encontrado",
+      "INSTRUCTION_UNCLEAR": "Instrução ambígua ou ausente",
+      "INSTRUCTION_CONFLICT": "Instruções em conflito",
+      "TOOL_NOT_CALLED": "Ferramenta não foi usada",
+      "TOOL_MISUSED": "Ferramenta usada de forma errada",
+      "MODEL_IGNORED_INSTRUCTION": "O atendente ignorou uma instrução",
+      "OTHER": "Outro ponto"
+    },
+    "evidence": "O que mostra isso",
+    "suggestion": "Sugestão",
+    "noFindings": "Nenhum ponto de atenção.",
+    "partial": "Análise parcial: as instruções enviadas nesta resposta não foram gravadas.",
+    "truncated": "Parte do conteúdo era grande e foi cortada antes da análise.",
+    "charged": "{credits} crédito(s) cobrado(s)",
+    "disclaimer": "São causas prováveis, não certezas. Confira antes de mudar a configuração.",
+    "retry": "Tentar de novo"
   }
 }
