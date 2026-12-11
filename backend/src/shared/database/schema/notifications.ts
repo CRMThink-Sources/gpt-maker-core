@@ -1,4 +1,7 @@
+import { sql } from 'drizzle-orm';
 import {
+  boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -9,7 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { createdAt, timestamptz } from '../columns';
+import { createdAt, timestamptz, updatedAt } from '../columns';
 import { tenant } from './tenancy';
 
 export const notificationType = pgEnum('notification_type', [
@@ -20,6 +23,8 @@ export const notificationType = pgEnum('notification_type', [
   'MODEL_DOWNGRADED',
   'TEST',
   'BROADCAST',
+  'TRIAL_ACTIVATION',
+  'INVOICE_DUE',
 ]);
 
 export const broadcastAudienceMode = pgEnum('broadcast_audience_mode', ['FILTER', 'MANUAL']);
@@ -50,6 +55,50 @@ export const broadcast = pgTable('broadcast', {
   createdBy: text('created_by').notNull(),
   createdAt: createdAt(),
 });
+
+export const notificationRuleType = pgEnum('notification_rule_type', [
+  'TRIAL_ACTIVATION',
+  'INVOICE_DUE',
+]);
+
+/**
+ * Regra global de aviso automático (spec automatic-notifications): o time edita tipo, dias e texto
+ * por idioma no backoffice; o worker avalia e enfileira o aviso no `notification_log`.
+ */
+export const notificationRule = pgTable(
+  'notification_rule',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    type: notificationRuleType('type').notNull(),
+    days: integer('days').notNull(),
+    messages: jsonb('messages').$type<BroadcastMessages>().notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    /** Id do operador do backoffice. */
+    createdBy: text('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('notification_rule_type_days_uq').on(t.type, t.days),
+    check('notification_rule_days_range', sql`${t.days} >= 0 and ${t.days} <= 365`),
+  ],
+);
+
+/** Só guarda desativações: a regra desligada para um portal. Reativar apaga a linha. */
+export const notificationRuleTenantOverride = pgTable(
+  'notification_rule_tenant_override',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenant.id),
+    ruleId: uuid('rule_id')
+      .notNull()
+      .references(() => notificationRule.id, { onDelete: 'cascade' }),
+    createdBy: text('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.ruleId] })],
+);
 
 export const notificationStatus = pgEnum('notification_status', ['PENDING', 'SENT', 'FAILED']);
 
