@@ -82,6 +82,17 @@ export class ConversationHistoryService {
     return row?.content ?? null;
   }
 
+  /** A sessão atual já tem alguma mensagem? Sem ela, é a primeira mensagem da sessão. */
+  async hasMessages(
+    tenantId: string,
+    agentId: string,
+    dialogKey: string,
+    since: Date | null = null,
+  ): Promise<boolean> {
+    const rows = await this.repository.recent(tenantId, agentId, dialogKey, 1, { since });
+    return rows.length > 0;
+  }
+
   /** Resultados de ferramenta da sessão, só o mais recente por ferramenta, do mais novo ao mais antigo. */
   async loadToolResults(
     tenantId: string,

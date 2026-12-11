@@ -129,8 +129,12 @@ export function toolGuideSection(tools: { name: string; label?: string }[]): str
     .filter((tool) => tool.label && tool.label !== tool.name)
     .slice(0, GUIDE_MAX_LINES)
     .map((tool) => `- "${tool.label}" → ${tool.name}`);
+  const lookupDone = tools.some((tool) => tool.name === 'consultar_cliente')
+    ? ' Na primeira mensagem da sessão o sistema já consulta o cliente no CRM por você: se o resultado de "consultar_cliente" já está na conversa, não chame a ferramenta de novo.'
+    : '';
   const rule =
-    'Quando as instruções acima mandarem usar uma ação ou ferramenta pelo nome, chame a ferramenta correspondente. Uma instrução para a primeira mensagem vale para a primeira mensagem da sessão.';
+    'Quando as instruções acima mandarem usar uma ação ou ferramenta pelo nome, chame a ferramenta correspondente. Uma instrução para a primeira mensagem vale para a primeira mensagem da sessão.' +
+    lookupDone;
   return lines.length
     ? `${rule}\nNomes citados nas instruções e a ferramenta de cada um:\n${lines.join('\n')}`
     : rule;
