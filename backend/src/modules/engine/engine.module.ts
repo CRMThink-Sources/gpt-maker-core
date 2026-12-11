@@ -6,9 +6,12 @@ import { ConversationEngines } from './conversation-engines';
 import { ConversationHistoryRepository } from './conversation-history.repository';
 import { ConversationHistoryService } from './conversation-history.service';
 import { ConversationRetentionJob } from './conversation-retention.job';
+import { CallPayloadRepository } from './call-payload.repository';
+import { EngineFailureRepository } from './engine-failure.repository';
 import { EngineLimits } from './engine-limits';
 import { GptMakerEngine } from './gptmaker.engine';
 import { InternalEngine } from './internal.engine';
+import { ResponseTraceRepository } from './response-trace.repository';
 
 /** Motores de conversa do agente: GPTMaker e interno (spec internal-engine). */
 @Module({
@@ -20,8 +23,16 @@ import { InternalEngine } from './internal.engine';
     ConversationHistoryRepository,
     ConversationHistoryService,
     ConversationRetentionJob,
+    ResponseTraceRepository,
+    EngineFailureRepository,
+    CallPayloadRepository,
     EngineLimits,
   ],
-  exports: [ConversationEngines],
+  exports: [
+    ConversationEngines,
+    ResponseTraceRepository,
+    EngineFailureRepository,
+    CallPayloadRepository,
+  ],
 })
 export class EngineModule {}

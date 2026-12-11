@@ -7,6 +7,7 @@ import Redis from 'ioredis';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BitrixClient } from '../../src/modules/bitrix/bitrix.client';
+import { HumanAttendance } from '../../src/modules/channel/human-attendance';
 import { DeliveryFailureHandler } from '../../src/modules/channel/delivery-failure.handler';
 import type { InboundMessage } from '../../src/modules/channel/inbound-message';
 import { sentMarkerKey } from '../../src/modules/channel/reply-publisher';
@@ -120,7 +121,7 @@ describe('mensagem que o agente não responde', () => {
       { timeoutMs: 5000, maxAttempts: 1, acquire: async () => {} },
     );
     handler = new NoCreditHandler(bitrix, db, redis);
-    failures = new DeliveryFailureHandler(bitrix, db, redis);
+    failures = new DeliveryFailureHandler(bitrix, db, redis, new HumanAttendance(db, redis));
 
     const code = randomBytes(3).toString('hex');
     const [owner] = await db
@@ -234,6 +235,14 @@ describe('mensagem que o agente não responde', () => {
       expect(await logOf(inbound)).toMatchObject([
         { status: 'FAILED', attempts: 4, error: 'GPTMaker fora do ar' },
       ]);
+    });
+
+    it('depois de transferir, marca o diálogo como atendimento humano', async () => {
+      await stubPortal();
+      const inbound = message('chat322');
+      await failures.handle(inbound, 4, new Error('o modelo respondeu vazio'));
+      const human = new HumanAttendance(db, redis);
+      expect(await human.isActive(tenantId, 'chat322')).toBe(true);
     });
 
     it('resposta já entregue (falha depois do envio): não transfere', async () => {

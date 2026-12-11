@@ -1,8 +1,9 @@
 import type Redis from 'ioredis';
 
-/** Subconjunto de Redis em memória para testes unitários (get/set com PX/EX/NX, del, incr, expire, eval). */
+/** Subconjunto de Redis em memória para testes unitários (get/set com PX/EX/NX, del, incr, expire, eval, listas rpush/lrange/ltrim/lrem). */
 export class FakeRedis {
   readonly store = new Map<string, { value: string; expiresAt?: number }>();
+  readonly lists = new Map<string, string[]>();
   failing = false;
 
   constructor(private readonly now: () => number = Date.now) {}
@@ -56,9 +57,43 @@ export class FakeRedis {
 
   async expire(key: string, seconds: number): Promise<number> {
     this.check();
+    if (this.lists.has(key)) return 1;
     const entry = this.store.get(key);
     if (!entry) return 0;
     entry.expiresAt = this.now() + seconds * 1000;
+    return 1;
+  }
+
+  async rpush(key: string, ...values: string[]): Promise<number> {
+    this.check();
+    const list = this.lists.get(key) ?? [];
+    list.push(...values);
+    this.lists.set(key, list);
+    return list.length;
+  }
+
+  async lrange(key: string, start: number, stop: number): Promise<string[]> {
+    this.check();
+    const list = this.lists.get(key) ?? [];
+    return list.slice(start, stop === -1 ? undefined : stop + 1);
+  }
+
+  /** Só `stop = -1` (o resto da lista), o único uso dos testes. */
+  async ltrim(key: string, start: number, stop: number): Promise<'OK'> {
+    this.check();
+    const list = (this.lists.get(key) ?? []).slice(start, stop === -1 ? undefined : stop + 1);
+    if (list.length) this.lists.set(key, list);
+    else this.lists.delete(key);
+    return 'OK';
+  }
+
+  async lrem(key: string, count: number, value: string): Promise<number> {
+    this.check();
+    const list = this.lists.get(key) ?? [];
+    const index = list.indexOf(value);
+    if (index < 0 || count === 0) return 0;
+    list.splice(index, 1);
+    if (!list.length) this.lists.delete(key);
     return 1;
   }
 

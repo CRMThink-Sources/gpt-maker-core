@@ -64,6 +64,11 @@ export function FunctionPreviewView({
           {error}
         </Alert>
       ))}
+      {preview.unsupported.length > 0 && (
+        <Alert tone="warning">
+          {t('preview.unsupportedTransfer', { count: preview.unsupported.length })}
+        </Alert>
+      )}
       {plan.empty && preview.mediaToRemove.length === 0 && (
         <Alert tone="success">
           {modeChange ? t('preview.modeChange', { mode: modeChange }) : t('preview.nothingChanges')}

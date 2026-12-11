@@ -15,6 +15,7 @@ export function catalogModel(
     pricePromptUsd: perMillion ? perMillion.prompt / 1_000_000 : null,
     priceCompletionUsd: perMillion ? perMillion.completion / 1_000_000 : null,
     available: perMillion !== null,
+    capabilities: null,
     ...over,
   };
 }

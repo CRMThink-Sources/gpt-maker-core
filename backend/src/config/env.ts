@@ -56,6 +56,15 @@ export const envSchema = z
     KNOWLEDGE_MAX_DISTANCE: z.coerce.number().min(0).max(2).default(0.6),
     /** Retenção do texto das conversas do motor interno, em dias (decisão do dono do produto: 90). */
     ENGINE_HISTORY_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
+    /** Retenção dos registros de ferramenta do motor (spec engine-tool-call-log, design D6). */
+    ENGINE_TOOL_CALL_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
+    /**
+     * Grava a request e a response de cada chamada ao modelo (spec engine-call-payload). Desligado
+     * por padrão: só o ambiente que quer depurar o motor liga.
+     */
+    ENGINE_CALL_PAYLOAD_ENABLED: booleanFromString.default(false),
+    /** Quanto tempo o conteúdo das chamadas ao modelo fica guardado, em dias. */
+    ENGINE_CALL_PAYLOAD_RETENTION_DAYS: z.coerce.number().int().positive().default(7),
     /** Máximo de ciclos modelo→ferramenta→modelo em uma resposta. */
     ENGINE_MAX_TOOL_ROUNDS: z.coerce.number().int().positive().default(5),
     /** Teto de tokens gerados em uma resposta. */
@@ -210,6 +219,14 @@ export const envSchema = z
           .filter((item) => Number.isInteger(item) && item > 0),
       )
       .pipe(z.array(z.number()).min(1).max(10)),
+    /**
+     * Janela de junção das mensagens seguidas do cliente no mesmo diálogo (spec
+     * inbound-message-batching): o lote só segue ao agente depois desse tempo sem mensagem nova.
+     * `0` desliga e mantém uma resposta por mensagem.
+     */
+    CHANNEL_DEBOUNCE_MS: z.coerce.number().int().min(0).max(30_000).default(3000),
+    /** Teto do lote desde a primeira mensagem (com tolerância de uma janela). */
+    CHANNEL_DEBOUNCE_MAX_MS: z.coerce.number().int().positive().max(120_000).default(10_000),
 
     /** Chamadas por segundo por portal Bitrix24 (limite do plano ~2 req/s, design D13). */
     BITRIX_RATE_LIMIT_PER_SECOND: z.coerce.number().int().positive().default(2),
@@ -257,8 +274,24 @@ export const envSchema = z
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.coerce.number().int().nonnegative().optional(),
     ),
+    // Análise de uma resposta do agente por IA (spec agent-response-analysis).
+    /** Modelo do OpenRouter que faz a análise (precisa seguir o formato JSON pedido). */
+    RESPONSE_ANALYSIS_MODEL: z.string().trim().min(1).default('anthropic/claude-sonnet-4.5'),
+    /** Créditos do pacote por análise nova; 0 liga a análise sem cobrar. */
+    RESPONSE_ANALYSIS_CREDITS: z.coerce.number().int().nonnegative().default(5),
+    /** Análises novas por cliente na janela de uma hora. */
+    RESPONSE_ANALYSIS_TENANT_PER_HOUR: z.coerce.number().int().positive().default(20),
+    /** Análises novas por minuto, somando todos os clientes. */
+    RESPONSE_ANALYSIS_PLATFORM_RPM: z.coerce.number().int().positive().default(30),
   })
   .superRefine((env, ctx) => {
+    if (env.CHANNEL_DEBOUNCE_MAX_MS < env.CHANNEL_DEBOUNCE_MS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CHANNEL_DEBOUNCE_MAX_MS'],
+        message: 'não pode ser menor que CHANNEL_DEBOUNCE_MS',
+      });
+    }
     // Motor ligado sem chave: toda resposta falharia com erro permanente e iria para a DLQ.
     if (env.INTERNAL_ENGINE_ENABLED && !env.OPENROUTER_API_KEY) {
       ctx.addIssue({

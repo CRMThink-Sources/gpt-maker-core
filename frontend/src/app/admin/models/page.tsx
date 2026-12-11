@@ -10,7 +10,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { PlusIcon } from '@/components/icons';
 import { Modal } from '@/components/modal';
 import { Alert, Badge, buttonClass, Card, Loading, PageHeader, Spinner } from '@/components/ui';
-import { formatPricePerMillion } from '@/lib/admin-models';
+import {
+  CAPABILITIES_UNKNOWN_LABEL,
+  capabilitiesDriftSummary,
+  capabilityBadges,
+  formatPricePerMillion,
+} from '@/lib/admin-models';
 import { ApiRequestError } from '@/lib/platform-session';
 import { Field, inputClass } from '../../app/agents/agent-fields';
 import { useAdmin, useOperator } from '../admin-provider';
@@ -458,6 +463,29 @@ export default function AdminModelsPage() {
                             ? `Restrito a ${m.tenantsAllowed} portal(is)`
                             : 'Sem restrição de portal'}
                         </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {capabilityBadges(m.capabilities).map((badge) => (
+                            <Badge key={badge.key} tone={badge.tone}>
+                              {badge.label}
+                            </Badge>
+                          ))}
+                          {!m.capabilities && (
+                            <span className="text-zinc-400">{CAPABILITIES_UNKNOWN_LABEL}</span>
+                          )}
+                        </div>
+                        {m.capabilitiesDrift && (
+                          <div>
+                            <Badge
+                              tone={
+                                capabilitiesDriftSummary(m.capabilitiesDrift).critical
+                                  ? 'red'
+                                  : 'amber'
+                              }
+                            >
+                              {capabilitiesDriftSummary(m.capabilitiesDrift).headline}
+                            </Badge>
+                          </div>
+                        )}
                         {m.priceDrift && (
                           <div>
                             <Badge tone="amber">
@@ -516,13 +544,13 @@ export default function AdminModelsPage() {
                           Portais
                         </button>
                       )}
-                      {isAdmin && m.priceDrift && (
+                      {isAdmin && (m.priceDrift || m.capabilitiesDrift) && (
                         <button
                           type="button"
                           onClick={() => setDialog({ kind: 'refresh', model: m })}
                           className={buttonClass('ghost', 'sm')}
                         >
-                          Atualizar preço
+                          {m.priceDrift ? 'Atualizar preço' : 'Atualizar capacidades'}
                         </button>
                       )}
                       {isAdmin && (
@@ -629,7 +657,7 @@ export default function AdminModelsPage() {
           onClose={() => setDialog(null)}
           onSaved={() => {
             setDialog(null);
-            setNotice('Preço atualizado.');
+            setNotice(dialog.model.priceDrift ? 'Preço atualizado.' : 'Capacidades atualizadas.');
             reload();
           }}
         />

@@ -9,14 +9,18 @@ import { ApiRequestError } from '@/lib/platform-session';
 import { useAdmin } from '../../../../admin-provider';
 import { AgentEngine } from '../../../../agent-engine';
 import { ConfigTab, ContentTab } from './agent-tabs';
+import { ChatsTab } from './chats-tab';
+import { ToolCallsTab } from './tool-calls-tab';
 import { UsageTab } from './usage-tab';
 
-const TABS = [
+const ALL_TABS = [
   { id: 'config', label: 'Configuração' },
   { id: 'content', label: 'Conteúdo treinado' },
   { id: 'usage', label: 'Uso e custo' },
+  { id: 'tools', label: 'Chamadas de ferramenta' },
+  { id: 'chats', label: 'Conversas' },
 ] as const;
-type TabId = (typeof TABS)[number]['id'];
+type TabId = (typeof ALL_TABS)[number]['id'];
 
 /**
  * Visão do agente de um portal (spec agent-admin-view): somente leitura. Abrir a página grava
@@ -58,6 +62,9 @@ export default function AdminAgentPage() {
   }
   if (!agent) return <Loading />;
 
+  // Conversas só existem no motor interno; no GPTMaker ficam no próprio GPTMaker.
+  const TABS = ALL_TABS.filter((t) => t.id !== 'chats' || agent.engine === 'internal');
+
   /** Setas, Home e End movem a seleção entre as abas (padrão ARIA de tabs). */
   function onTabKey(event: KeyboardEvent, index: number) {
     const last = TABS.length - 1;
@@ -96,6 +103,13 @@ export default function AdminAgentPage() {
           </Badge>
         }
       />
+      {agent.toolsWarning && (
+        <Alert tone="warning" className="mb-4">
+          O modelo deste agente não executa intenções e ele tem{' '}
+          {agent.toolsWarning.activeIntentions} intenção(ões) ativa(s): elas não são usadas nas
+          conversas.
+        </Alert>
+      )}
       <p className="mb-4 text-xs text-zinc-500">
         Somente leitura. Esta consulta ao conteúdo do agente foi registrada na auditoria.
       </p>
@@ -131,6 +145,8 @@ export default function AdminAgentPage() {
         {tab === 'config' && <ConfigTab agent={agent} />}
         {tab === 'content' && <ContentTab agent={agent} />}
         {tab === 'usage' && <UsageTab tenantId={id} agentId={agentId} />}
+        {tab === 'tools' && <ToolCallsTab tenantId={id} agentId={agentId} />}
+        {tab === 'chats' && <ChatsTab tenantId={id} agentId={agentId} />}
       </div>
     </>
   );

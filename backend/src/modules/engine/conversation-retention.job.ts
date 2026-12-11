@@ -7,6 +7,8 @@ import { newTraceId, runWithContext } from '../../shared/context/request-context
 import { DistributedLock } from '../../shared/redis/distributed-lock';
 import { REDIS } from '../../shared/redis/redis.module';
 import { ConversationHistoryRepository } from './conversation-history.repository';
+import { CallPayloadRepository } from './call-payload.repository';
+import { EngineFailureRepository } from './engine-failure.repository';
 
 const BATCH_SIZE = 1000;
 /** Teto por rodada: um backlog grande é consumido nas rodadas seguintes, sem prender o banco. */
@@ -24,6 +26,8 @@ export class ConversationRetentionJob {
 
   constructor(
     private readonly repository: ConversationHistoryRepository,
+    private readonly failures: EngineFailureRepository,
+    private readonly payloads: CallPayloadRepository,
     @Inject(ENV) private readonly env: Env,
     @Inject(REDIS) redis: Redis,
   ) {
@@ -56,6 +60,24 @@ export class ConversationRetentionJob {
       total += deleted;
       if (deleted < BATCH_SIZE) break;
     }
+    // Os registros de falha de resposta seguem a mesma retenção (spec engine-call-trace).
+    for (let batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
+      const deleted = await this.failures.deleteOlderThan(cutoff, BATCH_SIZE);
+      total += deleted;
+      if (deleted < BATCH_SIZE) break;
+    }
+    // O conteúdo das chamadas ao modelo tem retenção própria, bem mais curta (spec
+    // engine-call-payload); não entra na contagem do histórico apagado.
+    const payloadCutoff = new Date(
+      now.getTime() - this.env.ENGINE_CALL_PAYLOAD_RETENTION_DAYS * DAY_MS,
+    );
+    for (let batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
+      const deleted = await this.payloads.deleteOlderThan(payloadCutoff, BATCH_SIZE);
+      if (deleted < BATCH_SIZE) break;
+    }
+    // O nome do contato mora em `dialog_state`, que esta rotina não apaga: sem isso ele
+    // sobreviveria às mensagens (spec agent-chats, "Nome do contato da conversa").
+    if (total > 0) await this.repository.clearOrphanContactNames();
     return total;
   }
 }

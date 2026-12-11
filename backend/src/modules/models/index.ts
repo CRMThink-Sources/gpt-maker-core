@@ -16,6 +16,7 @@ export {
   isAssignable,
   isInternalEngineEnabled,
 } from './internal-model-guard';
+export { lacksTools } from './model-capabilities';
 export { InternalModelService, type TenantAccessChange } from './internal-model.service';
 export {
   OpenRouterChatClient,

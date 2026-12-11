@@ -46,6 +46,29 @@ export interface IntentionReply {
 
 export type RunOutcome = { kind: 'unauthorized' } | { kind: 'reply'; reply: IntentionReply };
 
+type IntentionRow = typeof agentIntention.$inferSelect;
+
+/**
+ * Tudo que a execução de uma intenção `BITRIX` precisa, venha da rota do GPTMaker ou do motor
+ * interno (spec agent-engine-tools, design D4 de `motor-intencoes-crm`).
+ */
+export interface BitrixRunContext {
+  intention: IntentionRow;
+  agentName: string;
+  installationId: number | string;
+  tenantStatus: string;
+  /** Campos já normalizados, um por `jsonName` da intenção. */
+  fields: Record<string, string>;
+  dialogId: string | null;
+  /** Chat do GPTMaker; ausente no motor interno, que não tem chat nem espelho. */
+  chat?: string;
+  /** Escopo da deduplicação: o chat no GPTMaker, o `contextId` no motor interno. */
+  dedupeScope: string;
+  contact: { name: string | null; phone: string | null };
+  /** Corpo original, exposto aos modelos de texto como `{{payload.*}}`. */
+  payload: unknown;
+}
+
 function text(value: unknown): string {
   if (typeof value === 'string') return UNFILLED.test(value) ? '' : value.trim();
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
@@ -152,6 +175,28 @@ export class IntentionRunner {
       payload.contact && typeof payload.contact === 'object' ? payload.contact : {}
     ) as Record<string, unknown>;
 
+    const reply = await this.executeBitrix({
+      intention,
+      agentName: row.agentName,
+      installationId: row.installationId,
+      tenantStatus: row.tenantStatus,
+      fields,
+      dialogId,
+      chat,
+      dedupeScope: chat,
+      contact: { name: text(contact.name) || null, phone: text(contact.phone) || null },
+      payload: body,
+    });
+    return { kind: 'reply', reply };
+  }
+
+  /**
+   * Executa as ações de uma intenção `BITRIX` já autenticada e registra a execução. Usado pela rota
+   * do GPTMaker (`run`) e pelo motor interno, que não tem token nem chat. Síncrono e sem
+   * retentativa: quem chamou está esperando para responder ao cliente.
+   */
+  async executeBitrix(ctx: BitrixRunContext): Promise<IntentionReply> {
+    const { intention, fields, dialogId, chat, contact } = ctx;
     const started = Date.now();
     const record = async (status: 'SUCCESS' | 'FAILED' | 'REJECTED', reply: IntentionReply) => {
       await this.db.insert(intentionExecution).values({
@@ -164,7 +209,7 @@ export class IntentionRunner {
         results: reply.results,
         durationMs: Date.now() - started,
       });
-      return { kind: 'reply' as const, reply };
+      return reply;
     };
 
     if (intention.deletedAt || !intention.active) {
@@ -174,7 +219,7 @@ export class IntentionRunner {
         results: [],
       });
     }
-    if (row.tenantStatus !== 'ACTIVE') {
+    if (ctx.tenantStatus !== 'ACTIVE') {
       return record('REJECTED', {
         ok: false,
         message:
@@ -197,7 +242,7 @@ export class IntentionRunner {
         JSON.stringify([
           intention.id,
           intention.updatedAt.toISOString(),
-          chat,
+          ctx.dedupeScope,
           Object.entries(fields).sort(),
         ]),
       )
@@ -208,20 +253,22 @@ export class IntentionRunner {
         { intentionId: intention.id, dialogId },
         'chamada repetida da intenção: devolvido o resultado anterior sem executar',
       );
-      return { kind: 'reply', reply: JSON.parse(cached) as IntentionReply };
+      return JSON.parse(cached) as IntentionReply;
     }
 
     const template: TemplateContext = {
-      contact: { name: text(contact.name) || null, phone: text(contact.phone) || null },
+      contact,
       message: { text: null, role: null },
-      agent: { id: intention.agentId, name: row.agentName },
+      agent: { id: intention.agentId, name: ctx.agentName },
       event: { name: 'intention', date: new Date(started).toISOString() },
       dialog: { id: dialogId, chatId: dialogChatId(dialogId) },
       interaction: { id: null, protocol: null },
-      payload: body,
+      payload: ctx.payload,
       fields,
     };
     const results: IntentionReply['results'] = [];
+    // Compartilhado pelos passos: o negócio do `UPSERT_DEAL` vira o alvo dos seguintes.
+    const run: { deal?: number } = {};
     for (const [index, action] of intention.actions.entries()) {
       try {
         if (action.type === 'TRANSFER_TO_HUMAN') {
@@ -234,7 +281,7 @@ export class IntentionRunner {
             : config.userId;
           await this.handoffs.schedule(intention.tenantId, dialogId, {
             agentId: intention.agentId,
-            gptmakerChatId: chat,
+            ...(chat !== undefined ? { gptmakerChatId: chat } : {}),
             ...(userId ? { userId } : {}),
             ...(config.lineId ? { lineId: config.lineId } : {}),
           });
@@ -244,10 +291,11 @@ export class IntentionRunner {
         const result = await this.executor.execute(
           { ...(action as ExecutableAction), id: `${intention.id}:${index}`, secret: null },
           {
-            installationId: Number(row.installationId),
+            installationId: Number(ctx.installationId),
             agentEventId: `${intention.id}:${started}`,
             dialogId,
             template,
+            run,
           },
         );
         results.push({ type: action.type, ok: true, result });

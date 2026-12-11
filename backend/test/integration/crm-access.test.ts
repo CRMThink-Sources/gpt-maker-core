@@ -319,4 +319,89 @@ describe('acesso do agente ao CRM', () => {
       }),
     ).rejects.toMatchObject({ code: 'INTENTION_NAME_RESERVED' });
   });
+  describe('agente de motor interno (sem espelho no GPTMaker)', () => {
+    let localId: string;
+
+    beforeEach(async () => {
+      const [a] = await db
+        .insert(agent)
+        .values({
+          tenantId,
+          gptmakerAgentId: null,
+          name: 'Bruna',
+          type: 'SUPPORT',
+          communicationType: 'NORMAL',
+          modelId,
+          webhookTokenHash: randomUUID(),
+        })
+        .returning();
+      localId = a!.id;
+    });
+
+    const accessOf = async (id: string) =>
+      (await db.select().from(agentCrmAccess).where(eq(agentCrmAccess.agentId, id)))[0];
+
+    it('habilita direto em conectado: sem GPTMaker, sem credencial e sem intenção de sistema', async () => {
+      const view = await service.update(tenantId, localId, { enabled: true });
+
+      expect(view).toMatchObject({ status: 'CONNECTED', lastError: null });
+      expect(await accessOf(localId)).toMatchObject({
+        status: 'CONNECTED',
+        tokenHash: null,
+        tokenEncrypted: null,
+        gptmakerIntentionId: null,
+        gptmakerMcpId: null,
+      });
+      expect(await wiremock.unmatched()).toEqual([]);
+      expect(await wiremock.count('POST', INTENTIONS)).toBe(0);
+      expect(await wiremock.count('POST', MCP_ADD)).toBe(0);
+      expect((await service.view(tenantId, localId)).status).toBe('CONNECTED');
+    });
+
+    it('desabilita na hora e habilitar de novo volta a conectar', async () => {
+      await service.update(tenantId, localId, { enabled: true });
+      expect((await service.update(tenantId, localId, { enabled: false })).status).toBe('DISABLED');
+      expect((await accessOf(localId))?.status).toBe('DISABLED');
+      expect((await service.update(tenantId, localId, { enabled: true })).status).toBe('CONNECTED');
+      expect(await wiremock.unmatched()).toEqual([]);
+    });
+
+    it('desabilitar sem nunca ter habilitado não cria linha', async () => {
+      expect((await service.update(tenantId, localId, { enabled: false })).status).toBe('DISABLED');
+      expect(await accessOf(localId)).toBeUndefined();
+    });
+
+    it('dois agentes internos habilitados convivem (sem credencial, sem colisão de hash)', async () => {
+      const [other] = await db
+        .insert(agent)
+        .values({
+          tenantId,
+          gptmakerAgentId: null,
+          name: 'Caio',
+          type: 'SUPPORT',
+          communicationType: 'NORMAL',
+          modelId,
+          webhookTokenHash: randomUUID(),
+        })
+        .returning();
+      await service.update(tenantId, localId, { enabled: true });
+      await service.update(tenantId, other!.id, { enabled: true });
+      expect((await accessOf(other!.id))?.status).toBe('CONNECTED');
+    });
+
+    it('o acesso local não autentica no MCP nem na intenção de sistema', async () => {
+      await service.update(tenantId, localId, { enabled: true });
+      expect(await authenticate('qualquer-coisa')).toBe(401);
+    });
+
+    it('agente de outro tenant responde como inexistente', async () => {
+      const other = randomUUID();
+      for (const enabled of [true, false]) {
+        expect(
+          await service.update(other, localId, { enabled }).catch((e: { code?: string }) => e.code),
+        ).toBe('AGENT_NOT_FOUND');
+      }
+      expect(await accessOf(localId)).toBeUndefined();
+    });
+  });
 });

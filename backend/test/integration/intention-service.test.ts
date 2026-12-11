@@ -396,4 +396,210 @@ describe('serviço de intenções', () => {
   it('agente de outro tenant responde como inexistente', async () => {
     expect(await errorOf(service.list(randomUUID(), agentId))).toBe('AGENT_NOT_FOUND');
   });
+  // Agente de motor interno (spec agent-intentions, design D7 de `motor-intencoes-crm`): sem espelho
+  // no GPTMaker, tudo fica só no banco.
+  describe('agente de motor interno (sem espelho no GPTMaker)', () => {
+    let localId: string;
+
+    beforeEach(async () => {
+      const [a] = await db
+        .insert(agent)
+        .values({
+          tenantId,
+          gptmakerAgentId: null,
+          name: 'Bruna',
+          type: 'SUPPORT',
+          communicationType: 'NORMAL',
+          modelId,
+          webhookTokenHash: randomUUID(),
+        })
+        .returning();
+      localId = a!.id;
+    });
+
+    const noGptMakerCall = async () => expect(await wiremock.unmatched()).toEqual([]);
+
+    it('cria, lista, edita, desativa e apaga sem chamar o GPTMaker', async () => {
+      const created = await service.create(tenantId, localId, form());
+      expect(created).toMatchObject({ name: 'Consultar cotação', active: true, synced: true });
+      // Cabeçalho cifrado no banco, como no caminho do GPTMaker.
+      const [stored] = await db
+        .select()
+        .from(agentIntention)
+        .where(eq(agentIntention.id, created.id));
+      expect(stored!.gptmakerIntentionId).toBeNull();
+      expect(stored!.headers[0]!.valueEncrypted).toMatch(/^v1:/);
+      expect(JSON.stringify(stored)).not.toContain('chave-secreta');
+
+      expect(await service.list(tenantId, localId)).toHaveLength(1);
+
+      const edited = await service.update(
+        tenantId,
+        localId,
+        created.id,
+        form({ name: 'Cotação do dólar', headers: [{ name: 'X-Api-Key', value: null }] }),
+      );
+      expect(edited.name).toBe('Cotação do dólar');
+      const [kept] = await db
+        .select()
+        .from(agentIntention)
+        .where(eq(agentIntention.id, created.id));
+      expect(kept!.headers[0]!.valueEncrypted).toBe(stored!.headers[0]!.valueEncrypted);
+
+      const off = await service.update(tenantId, localId, created.id, form({ active: false }));
+      expect(off.active).toBe(false);
+
+      await service.remove(tenantId, localId, created.id);
+      expect(await service.list(tenantId, localId)).toEqual([]);
+      await noGptMakerCall();
+    });
+
+    it('ação no Bitrix24: guarda o token local e as ações, sem publicar', async () => {
+      const created = await service.create(
+        tenantId,
+        localId,
+        form({
+          kind: 'BITRIX',
+          actions: [{ type: 'CREATE_LEAD', config: { fields: { TITLE: 'Pedido' } } }],
+        } as Partial<IntentionInput>),
+      );
+      expect(created).toMatchObject({ kind: 'BITRIX', synced: true });
+      await noGptMakerCall();
+    });
+
+    it('mantém nome reservado e nome repetido recusados', async () => {
+      expect(
+        await errorOf(
+          service.create(tenantId, localId, form({ name: 'Consultar cliente no CRM' })),
+        ),
+      ).toBe('INTENTION_NAME_RESERVED');
+      await service.create(tenantId, localId, form());
+      expect(
+        await errorOf(service.create(tenantId, localId, form({ name: 'CONSULTAR COTAÇÃO' }))),
+      ).toBe('INTENTION_NAME_TAKEN');
+      await noGptMakerCall();
+    });
+
+    it('mantém os limites de campo do formulário', async () => {
+      const long = form({
+        fields: [{ name: 'Moeda', description: 'x'.repeat(300), type: 'STRING', required: true }],
+      });
+      await expect(service.create(tenantId, localId, long)).rejects.toThrow();
+      expect(await service.list(tenantId, localId)).toEqual([]);
+    });
+
+    it('a mesma intenção em outro agente do tenant não conflita; entre tenants responde 404', async () => {
+      const created = await service.create(tenantId, localId, form());
+      const other = randomUUID();
+      const attempts = [
+        () => service.list(other, localId),
+        () => service.create(other, localId, form({ name: 'Outra' })),
+        () => service.update(other, localId, created.id, form()),
+        () => service.remove(other, localId, created.id),
+      ];
+      for (const attempt of attempts) {
+        expect(await errorOf(attempt())).toBe('AGENT_NOT_FOUND');
+      }
+      // Id de intenção de outro agente também responde como inexistente.
+      const remote = await service.list(tenantId, agentId);
+      expect(remote).toEqual([]);
+      expect(await errorOf(service.update(tenantId, agentId, created.id, form()))).toBe(
+        'INTENTION_NOT_FOUND',
+      );
+      await noGptMakerCall();
+    });
+
+    it('intenção gerada pela função: a tela não edita nem remove, a publicação sim', async () => {
+      const created = await service.create(tenantId, localId, form(), { managed: true });
+      expect(await errorOf(service.update(tenantId, localId, created.id, form()))).toBe(
+        'INTENTION_MANAGED_BY_FUNCTION',
+      );
+      expect(await errorOf(service.remove(tenantId, localId, created.id))).toBe(
+        'INTENTION_MANAGED_BY_FUNCTION',
+      );
+      await service.remove(tenantId, localId, created.id, { managed: true });
+      expect(await service.list(tenantId, localId)).toEqual([]);
+    });
+
+    describe('modelo sem ferramentas (spec agent-engine-tools)', () => {
+      const withModel = async (supportsTools: boolean | null) => {
+        const code = `openai/modelo-${randomBytes(3).toString('hex')}`;
+        const [model] = await db
+          .insert(aiModel)
+          .values({
+            code,
+            displayName: 'Interno',
+            creditsPerResponse: 1,
+            provider: 'openrouter',
+            openrouterModelId: code,
+            pricePromptUsd: '0.0000004',
+            priceCompletionUsd: '0.0000016',
+            priceSnapshotAt: new Date(),
+            supportsTools,
+          })
+          .returning();
+        await db.update(agent).set({ modelId: model!.id }).where(eq(agent.id, localId));
+      };
+
+      it('recusa criar intenção ativa', async () => {
+        await withModel(false);
+        expect(await errorOf(service.create(tenantId, localId, form()))).toBe('MODEL_LACKS_TOOLS');
+        expect(await service.list(tenantId, localId)).toEqual([]);
+      });
+
+      it('aceita criar e editar intenção inativa', async () => {
+        await withModel(false);
+        const created = await service.create(tenantId, localId, form({ active: false }));
+        const edited = await service.update(
+          tenantId,
+          localId,
+          created.id,
+          form({ active: false, whenToUse: 'Quando pedirem outra coisa' }),
+        );
+        expect(edited.active).toBe(false);
+      });
+
+      it('recusa ativar intenção inativa e ela continua inativa', async () => {
+        await withModel(null);
+        const created = await service.create(tenantId, localId, form({ active: false }));
+        await withModel(false);
+
+        expect(await errorOf(service.update(tenantId, localId, created.id, form()))).toBe(
+          'MODEL_LACKS_TOOLS',
+        );
+        const [row] = await db
+          .select()
+          .from(agentIntention)
+          .where(eq(agentIntention.id, created.id));
+        expect(row!.active).toBe(false);
+      });
+
+      it('capacidade desconhecida (null) aceita intenção ativa', async () => {
+        await withModel(null);
+        expect(await service.create(tenantId, localId, form())).toMatchObject({ active: true });
+      });
+
+      it('editar intenção que já estava ativa não é recusado', async () => {
+        await withModel(null);
+        const created = await service.create(tenantId, localId, form());
+        await withModel(false);
+        const edited = await service.update(
+          tenantId,
+          localId,
+          created.id,
+          form({ whenToUse: 'Texto novo' }),
+        );
+        expect(edited.whenToUse).toBe('Texto novo');
+      });
+    });
+
+    it('agente do GPTMaker continua indo ao GPTMaker (não pega o ramo local)', async () => {
+      await stubList([]);
+      await stubWrite('POST', LIST);
+      // Sem o id na resposta nem na listagem: a intenção fica pendente, mas a chamada foi feita.
+      const created = await service.create(tenantId, agentId, form());
+      expect(created.synced).toBe(false);
+      expect((await wiremock.unmatched()).length).toBe(0);
+    });
+  });
 });

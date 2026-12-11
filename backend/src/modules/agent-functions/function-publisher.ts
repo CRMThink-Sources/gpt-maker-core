@@ -28,6 +28,7 @@ import { GptMakerClient, GptMakerError } from '../gptmaker';
 import { IntentionService } from '../intentions';
 import { TrainingService } from '../training';
 import { FunctionCatalog } from './function-catalog.service';
+import { compiledForEngine, isInternalModel } from './function-engine';
 import {
   currentState,
   emptyState,
@@ -83,10 +84,14 @@ export class FunctionPublisher {
     const target = config.publicationTarget;
 
     try {
-      // Publicar a função cria treinamentos e intenções no GPTMaker; no motor interno ainda não.
-      const owner = requireGptmakerId(await this.agentRows.getById(config.tenantId, agentId));
+      const owner = await this.agentRows.getById(config.tenantId, agentId);
+      // Agente de motor interno: treinamentos e intenções são locais; transferência entre agentes e
+      // mídia do modo avançado são do GPTMaker e ficam de fora (design D1, D2, D3).
+      const internal = await isInternalModel(this.db, owner.modelId);
+      // No GPTMaker o espelho é indispensável: falha antes de qualquer etapa, sem publicar pela metade.
+      const mirror = internal ? null : requireGptmakerId(owner);
       const { content } = await this.catalog.versionById(target.versionId);
-      const compiled = compileAgent({
+      const full = compileAgent({
         content,
         answers: target.answers,
         agentName: owner.name,
@@ -94,18 +99,29 @@ export class FunctionPublisher {
         additionalInstructions: target.additionalInstructions,
         takenOverBehavior: target.takenOverBehavior,
       });
-      if (compiled.errors.length) throw new Error(compiled.errors.join('; '));
+      if (full.errors.length) throw new Error(full.errors.join('; '));
       // Destinos conferidos antes de qualquer chamada: falha não deixa a publicação pela metade.
-      const targets = await transferTargets(this.db, config.tenantId, agentId, compiled, content);
+      const targets = await transferTargets(
+        this.db,
+        config.tenantId,
+        agentId,
+        full,
+        content,
+        internal,
+      );
+      const compiled = compiledForEngine(full, internal);
 
       await this.applyProfile(config, compiled);
       await this.applyTrainings(config, compiled);
       await this.applyIntentions(config, compiled);
-      await this.applyTransfers(config, compiled, targets, owner.gptmakerAgentId);
+      if (mirror) {
+        await this.applyTransfers(config, compiled, targets, mirror.gptmakerAgentId);
+      }
       // Exigido pela função; tirar o bloco depois não desliga (o cliente pode ter ligado à mão).
       if (compiled.crmAccess) await this.crmAccess.ensureEnabled(config.tenantId, agentId);
-      // Fora do modo avançado, site e vídeo saem (spec "Desligar o modo avançado").
-      if (target.mode !== 'ADVANCED') {
+      // Fora do modo avançado, site e vídeo saem (spec "Desligar o modo avançado"); no motor
+      // interno eles nem existem.
+      if (mirror && target.mode !== 'ADVANCED') {
         for (const media of await mediaTrainings(this.db, agentId)) {
           await ignoreNotFound(() => this.trainings.remove(config.tenantId, agentId, media.id));
         }

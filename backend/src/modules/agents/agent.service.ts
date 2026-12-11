@@ -6,19 +6,24 @@ import {
   type AgentView,
   type AvailableModel,
   communicationTypeSchema,
+  MODEL_LACKS_TOOLS,
   agentProvisionSchema,
   type AgentProvisionInput,
   unsupportedFeaturesOf,
   updateAgentSchema,
   type UpdateAgentInput,
 } from '@gptmaker/contracts';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { currentContext } from '../../shared/context/request-context';
 import { DB, type Database } from '../../shared/database/database.module';
-import { agentCreationAttempt, subscriptionState } from '../../shared/database/schema/index';
+import {
+  agentCreationAttempt,
+  agentIntention,
+  subscriptionState,
+} from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
 import { DistributedLock } from '../../shared/redis/distributed-lock';
 import { REDIS } from '../../shared/redis/redis.module';
@@ -36,6 +41,7 @@ import {
   assertAssignable,
   engineOf,
   isAssignable,
+  lacksTools,
   ModelCatalogService,
 } from '../models';
 import { OUTBOX_OPERATIONS, PaymentsOutbox } from '../payments';
@@ -93,12 +99,21 @@ export class AgentService {
 
   async list(tenantId: string): Promise<AgentView[]> {
     const [rows, models] = await Promise.all([this.agents.list(tenantId), this.modelsById()]);
-    return rows.map((row) => toView(row, models.get(row.modelId)!));
+    // Só os agentes com modelo sem ferramentas precisam da contagem: uma consulta agrupada.
+    const counts = await this.activeIntentionCounts(
+      tenantId,
+      rows.filter((row) => lacksTools(models.get(row.modelId)!)).map((row) => row.id),
+    );
+    return rows.map((row) => toView(row, models.get(row.modelId)!, counts.get(row.id) ?? 0));
   }
 
   async get(tenantId: string, id: string): Promise<AgentView> {
     const [row, models] = await Promise.all([this.agents.getById(tenantId, id), this.modelsById()]);
-    return toView(row, models.get(row.modelId)!);
+    return toView(
+      row,
+      models.get(row.modelId)!,
+      await this.activeIntentionsOf(row, models.get(row.modelId)!),
+    );
   }
 
   /**
@@ -325,6 +340,12 @@ export class AgentService {
         : currentModel;
       // Trocar de motor recomeça a conversa sem contexto: só com o aviso confirmado (spec
       // internal-engine, "Trocar o modelo entre motores").
+      // Modelo que não chama ferramentas deixaria as intenções ativas sem execução (spec
+      // agent-engine-tools): recusa antes de qualquer chamada ao GPTMaker.
+      if (modelChanged && lacksTools(model)) {
+        const active = await this.activeIntentionsOf(current, model);
+        if (active > 0) throw modelLacksTools(active);
+      }
       const engineChanged = engineOf(model) !== engineOf(currentModel);
       if (engineChanged && !input.confirmEngineSwitch) throw engineSwitchNotConfirmed();
 
@@ -407,7 +428,7 @@ export class AgentService {
         if (created && (await this.discardRemote(created.remoteId))) await created.settle();
         throw error;
       }
-      const view = toView(updated, model);
+      const view = toView(updated, model, await this.activeIntentionsOf(updated, model));
       // O novo motor pode precisar preparar dados do agente (ex.: indexar os textos para o motor interno).
       if (engineChanged) {
         await this.events.emit({ agentId: id, tenantId: owner.tenantId, kind: 'engine-changed' });
@@ -530,7 +551,38 @@ export class AgentService {
   }
 
   private async view(row: Agent): Promise<AgentView> {
-    return toView(row, (await this.modelsById()).get(row.modelId)!);
+    const model = (await this.modelsById()).get(row.modelId)!;
+    return toView(row, model, await this.activeIntentionsOf(row, model));
+  }
+
+  /**
+   * Intenções ativas por agente, lidas direto do schema (o módulo `intentions` importa este, não o
+   * contrário). Filtra por tenant: a contagem nunca atravessa portais.
+   */
+  private async activeIntentionCounts(
+    tenantId: string,
+    agentIds: string[],
+  ): Promise<Map<string, number>> {
+    if (agentIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({ agentId: agentIntention.agentId, total: sql<number>`count(*)::int` })
+      .from(agentIntention)
+      .where(
+        and(
+          eq(agentIntention.tenantId, tenantId),
+          inArray(agentIntention.agentId, agentIds),
+          eq(agentIntention.active, true),
+          isNull(agentIntention.deletedAt),
+        ),
+      )
+      .groupBy(agentIntention.agentId);
+    return new Map(rows.map((row) => [row.agentId, row.total]));
+  }
+
+  /** Só consulta quando o modelo se sabe sem ferramentas; senão não há aviso possível. */
+  private async activeIntentionsOf(row: Agent, model: AiModel): Promise<number> {
+    if (!lacksTools(model)) return 0;
+    return (await this.activeIntentionCounts(row.tenantId, [row.id])).get(row.id) ?? 0;
   }
 
   /** Serializa alterações do mesmo agente; a segunda recebe 409 em vez de esperar. */
@@ -816,6 +868,14 @@ const engineSwitchNotConfirmed = () =>
     HttpStatus.UNPROCESSABLE_ENTITY,
   );
 
+const modelLacksTools = (activeIntentions: number) =>
+  new DomainError(
+    MODEL_LACKS_TOOLS,
+    `Este modelo não executa intenções e o agente tem ${activeIntentions} intenção(ões) ativa(s); troque por um modelo com ferramentas ou desative as intenções`,
+    HttpStatus.UNPROCESSABLE_ENTITY,
+    { activeIntentions },
+  );
+
 const modelNotAllowed = () =>
   new DomainError(
     'MODEL_NOT_ALLOWED',
@@ -823,7 +883,7 @@ const modelNotAllowed = () =>
     HttpStatus.UNPROCESSABLE_ENTITY,
   );
 
-function toView(row: Agent, model: AiModel): AgentView {
+function toView(row: Agent, model: AiModel, activeIntentions = 0): AgentView {
   return {
     id: row.id,
     name: row.name,
@@ -842,6 +902,7 @@ function toView(row: Agent, model: AiModel): AgentView {
     },
     engine: engineOf(model),
     unsupported: unsupportedFeaturesOf(engineOf(model)),
+    toolsWarning: lacksTools(model) && activeIntentions > 0 ? { activeIntentions } : null,
     settings: row.settings,
     businessHours: row.businessHours,
     outOfHoursMessage: row.outOfHoursMessage,

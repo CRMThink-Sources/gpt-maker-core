@@ -100,6 +100,11 @@ export function CrmAccessCard() {
   // O link fica no meio da frase: a tradução marca o lugar com {link}.
   const [introBefore, introAfter = ''] = t('crm.intro', { link: '\u0001' }).split('\u0001');
   const badgeTone = STATUS_TONE[access.status];
+  // Motor interno: não há credencial nem conexão com o GPTMaker, o acesso só fica habilitado.
+  const statusLabel =
+    agent.engine === 'internal' && access.status === 'CONNECTED'
+      ? t('crm.enabledInternal')
+      : t(`crm.status.${access.status}`);
 
   return (
     <Card className="mt-6">
@@ -107,7 +112,7 @@ export function CrmAccessCard() {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold text-zinc-900">{t('crm.title')}</h2>
-            <Badge tone={badgeTone}>{t(`crm.status.${access.status}`)}</Badge>
+            <Badge tone={badgeTone}>{statusLabel}</Badge>
           </div>
           <p className="mt-1 text-sm text-zinc-500">
             {introBefore}
@@ -129,7 +134,11 @@ export function CrmAccessCard() {
         {busy && (
           <p className="flex items-center gap-2 text-zinc-600" role="status">
             <Spinner className="size-4" />
-            {busy === 'off' ? t('crm.turningOff') : t('crm.connectingSlow')}
+            {busy === 'off'
+              ? t('crm.turningOff')
+              : agent.engine === 'internal'
+                ? t('crm.enablingInternal')
+                : t('crm.connectingSlow')}
           </p>
         )}
         {busy === null && access.status === 'CONNECTING' && (

@@ -52,7 +52,9 @@ export function CalendarCard() {
   // estado antigo e não pode sobrescrever o resultado de salvar ou remover.
   const writes = useRef(0);
 
-  const featureOn = session.features?.crmTools === true;
+  // A agenda não existe no motor interno (a tela do agente já avisa); sem o cartão, ninguém a configura.
+  const internalEngine = agent.engine === 'internal';
+  const featureOn = session.features?.crmTools === true && !internalEngine;
   const canManage = session.canManage && agent.status !== 'OUT_OF_SYNC';
 
   useEffect(() => {

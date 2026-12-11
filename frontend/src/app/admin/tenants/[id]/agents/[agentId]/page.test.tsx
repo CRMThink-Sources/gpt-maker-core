@@ -1,5 +1,9 @@
-import type { AdminAgentUsage, AdminAgentView } from '@gptmaker/contracts';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type {
+  AdminAgentAnalysisTotals,
+  AdminAgentUsage,
+  AdminAgentView,
+} from '@gptmaker/contracts';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@/lib/platform-session';
 import AdminAgentPage from './page';
@@ -18,6 +22,7 @@ const view = (over: Partial<AdminAgentView> = {}): AdminAgentView => ({
   engine: 'internal',
   gptmakerAgentId: null,
   model: 'Mini interno',
+  toolsWarning: null,
   status: 'ACTIVE',
   inactiveReason: null,
   behavior: 'Seja cordial.',
@@ -67,6 +72,22 @@ const totals = {
   marginBrl: 1.75,
 };
 
+const analysisTotals = (over: Partial<AdminAgentAnalysisTotals>): AdminAgentAnalysisTotals => ({
+  analyses: 0,
+  partial: 0,
+  truncated: 0,
+  withoutCost: 0,
+  promptTokens: 0,
+  completionTokens: 0,
+  costUsd: 0,
+  costBrl: 0,
+  credits: 0,
+  creditsValueBrl: 0,
+  marginBrl: 0,
+  avgCostBrl: null,
+  ...over,
+});
+
 const usage = (over: Partial<AdminAgentUsage> = {}): AdminAgentUsage => ({
   measured: true,
   from: '2026-11-05',
@@ -76,6 +97,7 @@ const usage = (over: Partial<AdminAgentUsage> = {}): AdminAgentUsage => ({
   days: [{ date: '2026-12-02', ...totals }],
   totals,
   test: { responses: 0, promptTokens: 0, completionTokens: 0, costUsd: 0, costBrl: 0 },
+  analyses: { days: [], totals: analysisTotals({}) },
   ...over,
 });
 
@@ -114,6 +136,37 @@ describe('visão do agente no backoffice', () => {
     expect(screen.getByText('Nenhuma função aplicada.')).toBeTruthy();
   });
 
+  it('agente interno: intenções locais (Bitrix24 e API) aparecem, sem aviso de recurso indisponível', async () => {
+    mockApi(
+      view({
+        intentions: [
+          {
+            id: 'i1',
+            name: 'Consultar pedido',
+            kind: 'WEBHOOK',
+            whenToUse: 'Quando perguntar do pedido',
+            active: true,
+            managed: false,
+          },
+          {
+            id: 'i2',
+            name: 'Registrar lead',
+            kind: 'BITRIX',
+            whenToUse: 'Quando pedir contato',
+            active: false,
+            managed: false,
+          },
+        ],
+      }),
+    );
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    fireEvent.click(screen.getByRole('tab', { name: 'Conteúdo treinado' }));
+    expect(screen.getByText('Consultar pedido')).toBeTruthy();
+    expect(screen.getByText('Registrar lead')).toBeTruthy();
+    expect(screen.queryByText(/indispon|não disponível|ainda não cobre/i)).toBeNull();
+  });
+
   it('agente interno: a aba de conteúdo explica que o estado é o da indexação', async () => {
     mockApi(view());
     render(<AdminAgentPage />);
@@ -122,12 +175,41 @@ describe('visão do agente no backoffice', () => {
     expect(screen.getByText(/estado de cada texto é o da indexação/)).toBeTruthy();
   });
 
+  it('mostra o aviso quando o modelo não executa intenções e há intenção ativa', async () => {
+    mockApi(view({ toolsWarning: { activeIntentions: 2 } }));
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    expect(
+      screen.getByText(/não executa intenções e ele tem 2 intenção\(ões\) ativa\(s\)/),
+    ).toBeTruthy();
+  });
+
+  it('sem aviso quando o servidor não manda toolsWarning', async () => {
+    mockApi(view());
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    expect(screen.queryByText(/não executa intenções/)).toBeNull();
+  });
+
   it('agente do GPTMaker: a aba de conteúdo não fala de indexação', async () => {
     mockApi(view({ engine: 'gptmaker', gptmakerAgentId: 'gm-1' }));
     render(<AdminAgentPage />);
     await screen.findByText('Seja cordial.');
     fireEvent.click(screen.getByRole('tab', { name: 'Conteúdo treinado' }));
     expect(screen.queryByText(/indexação/)).toBeNull();
+  });
+
+  it('a aba Conversas só aparece para agente do motor interno', async () => {
+    mockApi(view());
+    const { unmount } = render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    expect(screen.getByRole('tab', { name: 'Conversas' })).toBeTruthy();
+    unmount();
+
+    mockApi(view({ engine: 'gptmaker', gptmakerAgentId: 'gm-1' }));
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    expect(screen.queryByRole('tab', { name: 'Conversas' })).toBeNull();
   });
 
   it('a aba de uso mostra totais, margem e a tabela por dia', async () => {
@@ -153,12 +235,76 @@ describe('visão do agente no backoffice', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
+  it('mostra o custo, os créditos e a margem das análises à parte das respostas', async () => {
+    const analyses = analysisTotals({
+      analyses: 4,
+      partial: 1,
+      truncated: 2,
+      withoutCost: 1,
+      promptTokens: 4000,
+      completionTokens: 400,
+      costUsd: 0.12,
+      costBrl: 0.6,
+      credits: 15,
+      creditsValueBrl: 1.5,
+      marginBrl: 0.9,
+      avgCostBrl: 0.2,
+    });
+    mockApi(
+      view(),
+      usage({ analyses: { days: [{ date: '2026-12-03', ...analyses }], totals: analyses } }),
+    );
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    fireEvent.click(screen.getByRole('tab', { name: 'Uso e custo' }));
+
+    const section = await screen.findByRole('region', { name: 'Análises de resposta' });
+    expect(within(section).getByText('1 parciais, 2 cortadas')).toBeTruthy();
+    expect(within(section).getByText('03/12/2026')).toBeTruthy();
+    expect(within(section).getByText(/1 análise\(s\) sem custo informado/)).toBeTruthy();
+    expect(within(section).getByText('Custo médio')).toBeTruthy();
+  });
+
+  it('sem análises no período, diz isso sem tabela e sem aviso de custo parcial', async () => {
+    mockApi(view());
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    fireEvent.click(screen.getByRole('tab', { name: 'Uso e custo' }));
+    const section = await screen.findByRole('region', { name: 'Análises de resposta' });
+    expect(within(section).getByText('Nenhuma análise no período.')).toBeTruthy();
+    expect(within(section).queryByRole('table')).toBeNull();
+    expect(within(section).queryByText(/sem custo informado/)).toBeNull();
+  });
+
   it('período sem uso mostra a mensagem, não um erro', async () => {
     mockApi(view(), usage({ days: [] }));
     render(<AdminAgentPage />);
     await screen.findByText('Seja cordial.');
     fireEvent.click(screen.getByRole('tab', { name: 'Uso e custo' }));
     expect(await screen.findByText('Nenhum uso no período.')).toBeTruthy();
+  });
+
+  it('a aba de chamadas de ferramenta fica na ficha e só consulta ao ser aberta', async () => {
+    mockApi(view());
+    render(<AdminAgentPage />);
+    await screen.findByText('Seja cordial.');
+    expect(api.mock.calls.some(([p]) => String(p).includes('/tool-calls'))).toBe(false);
+    api.mockImplementation((path: string) =>
+      path.includes('/tool-calls')
+        ? Promise.resolve({
+            measured: true,
+            retentionDays: 30,
+            from: '2026-11-08',
+            to: '2026-12-07',
+            summary: [],
+            items: [],
+            nextCursor: null,
+          })
+        : Promise.resolve(view()),
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Chamadas de ferramenta' }));
+    expect(await screen.findByText('Nenhuma chamada de ferramenta no período.')).toBeTruthy();
+    expect(api.mock.calls.some(([p]) => String(p).includes('/tool-calls?from='))).toBe(true);
   });
 
   it('agente inexistente (404): mostra o erro e não o conteúdo', async () => {
@@ -222,10 +368,9 @@ describe('visão do agente no backoffice', () => {
     expect(content.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(content.id);
     fireEvent.keyDown(content, { key: 'End' });
-    expect(screen.getByRole('tab', { name: 'Uso e custo' }).getAttribute('aria-selected')).toBe(
-      'true',
-    );
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Uso e custo' }), { key: 'ArrowRight' });
+    const last = screen.getByRole('tab', { name: 'Conversas' });
+    expect(last.getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(last, { key: 'ArrowRight' });
     expect(config.getAttribute('aria-selected')).toBe('true');
   });
 

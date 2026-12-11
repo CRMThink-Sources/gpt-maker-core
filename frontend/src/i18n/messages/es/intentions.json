@@ -161,6 +161,7 @@
     "next": "Continuar"
   },
   "errors": {
+    "MODEL_LACKS_TOOLS": "El modelo actual del asistente no ejecuta intenciones. Cambie a un modelo con herramientas antes de activarla.",
     "VALIDATION_ERROR": "Algunos campos no son válidos. Revíselos e inténtelo de nuevo.",
     "INTENTION_NOT_FOUND": "Intención no encontrada",
     "INTENTION_MANAGED_BY_FUNCTION": "Esta intención viene de la función del asistente; modifíquela desde el formulario de la función",

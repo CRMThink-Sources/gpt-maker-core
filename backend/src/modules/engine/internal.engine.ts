@@ -9,18 +9,52 @@ import {
   OpenRouterChatError,
   type ChatMessage,
   type ChatCompletion,
+  type ChatToolCall,
 } from '../models';
-import { KNOWLEDGE_PROVIDER, noKnowledge, type KnowledgeProvider } from '../knowledge';
-import { approxTokens, ConversationHistoryService } from './conversation-history.service';
+import {
+  KNOWLEDGE_PROVIDER,
+  noKnowledge,
+  type KnowledgeLookup,
+  type KnowledgeProvider,
+  type KnowledgeSource,
+} from '../knowledge';
+import {
+  approxTokens,
+  ConversationHistoryService,
+  toolRowContent,
+} from './conversation-history.service';
 import { EngineLimits } from './engine-limits';
 import { EngineError } from './engine.errors';
 import type { ConversationEngine, EngineInput, EngineReply } from './engine.types';
-import { ENGINE_TOOLBOX, noTools, type EngineToolbox } from './internal-extensions';
+import type { TraceRoundView } from '@gptmaker/contracts';
+import { EMPTY_AFTER_TOOL_NUDGE, EMPTY_AFTER_TOOL_REPLY, emptyReplyStep } from './empty-reply';
+import { CallPayloadRepository } from './call-payload.repository';
+import { EngineFailureRepository } from './engine-failure.repository';
+import { failureReasonOf, failureTools, newSink, type CallSink } from './model-rounds';
+import {
+  ENGINE_TOOLBOX,
+  noTools,
+  type EngineToolbox,
+  type ToolOffer,
+  type ToolRunResult,
+  type ToolTrace,
+} from './internal-extensions';
 import { applyReplySettings, buildSystemPrompt, type PromptAgent } from './internal-prompt';
+import { ResponseTraceRepository } from './response-trace.repository';
+import { buildKnowledgeQuery } from './knowledge-query';
+import { buildTraceBlobs, type PromptSent } from './response-trace';
 
 /** Contexto assumido quando o catálogo não informa o tamanho (comum a modelos baratos). */
 const DEFAULT_CONTEXT_TOKENS = 32_000;
 const IMAGE_MARKER = '[o cliente enviou uma imagem]';
+/** Ferramenta que o motor executa sozinho na primeira mensagem da sessão (spec agent-engine-tools). */
+const CLIENT_LOOKUP_TOOL = 'consultar_cliente';
+
+/** Consulta do cliente feita pelo motor antes do modelo: a chamada e o que a ferramenta devolveu. */
+interface PreLookup {
+  call: ChatToolCall;
+  ran: ToolRunResult;
+}
 
 /**
  * Motor próprio sobre o OpenRouter (spec internal-engine, design D7): prompt do agente, histórico
@@ -41,6 +75,9 @@ export class InternalEngine implements ConversationEngine {
     @Inject(KNOWLEDGE_PROVIDER)
     private readonly knowledge: KnowledgeProvider = noKnowledge,
     @Optional() @Inject(ENGINE_TOOLBOX) private readonly toolbox: EngineToolbox = noTools,
+    @Optional() private readonly traces?: ResponseTraceRepository,
+    @Optional() private readonly failures?: EngineFailureRepository,
+    @Optional() private readonly payloads?: CallPayloadRepository,
   ) {}
 
   async reply(input: EngineInput, now = new Date()): Promise<EngineReply | null> {
@@ -85,14 +122,53 @@ export class InternalEngine implements ConversationEngine {
         : null;
     }
 
+    // Só a sessão atual do diálogo vale (spec internal-engine): o Bitrix reaproveita o diálogo ao
+    // reabrir a conversa. Sem marca (diálogo antigo ou teste do agente), o histórico inteiro.
+    const since = await this.sessionStart(input);
     // A busca nunca derruba a resposta (falha vira resposta sem trechos). Só o texto do cliente
-    // vira pergunta: imagem sem legenda não tem o que buscar.
-    const found = await this.knowledge.search({
-      tenantId: input.tenantId,
-      agentId: input.agentId,
-      text,
-    });
-    const system = buildSystemPrompt(promptAgent, now, found.snippets);
+    // vira pergunta: imagem sem legenda não tem o que buscar. Mensagem curta leva a última pergunta
+    // do agente como contexto (design D1); a falha em lê-la apenas a dispensa.
+    const lastAgent = text
+      ? await this.history
+          .lastAssistantMessage(input.tenantId, input.agentId, input.contextId, since)
+          .catch((error: unknown) => {
+            // Só a categoria: a conversa nunca vai para o log.
+            this.logger.warn(
+              { agentId: input.agentId, err: error instanceof Error ? error.name : 'UNKNOWN' },
+              'última mensagem do agente não lida; a busca segue sem contexto',
+            );
+            return null;
+          })
+      : null;
+    // Com `offers` vêm também os nomes que o cliente usa nas instruções (guia do prompt).
+    const offered: ToolOffer[] = this.toolbox.offers
+      ? await this.toolbox.offers(input)
+      : (await this.toolbox.definitions(input)).map((tool) => ({ tool }));
+    const tools = offered.map((offer) => offer.tool);
+    // A consulta do cliente roda junto com a busca de conhecimento: não soma latência.
+    const [found, preLookup] = await Promise.all([
+      this.knowledge.search({
+        tenantId: input.tenantId,
+        agentId: input.agentId,
+        text: buildKnowledgeQuery(text, lastAgent),
+      }),
+      this.lookupClientFirst(input, tools, since),
+    ]);
+    const toolLabels = offered.map((offer) => ({
+      name: offer.tool.function.name,
+      ...(offer.label ? { label: offer.label } : {}),
+    }));
+    const known = tools.length
+      ? await this.history.loadToolResults(input.tenantId, input.agentId, input.contextId, since)
+      : [];
+    const system = buildSystemPrompt(
+      promptAgent,
+      now,
+      found.snippets,
+      tools.length > 0,
+      known,
+      toolLabels,
+    );
     const userText = text || IMAGE_MARKER;
 
     const outputReserve = this.env.ENGINE_MAX_OUTPUT_TOKENS;
@@ -101,7 +177,13 @@ export class InternalEngine implements ConversationEngine {
       outputReserve -
       approxTokens(system) -
       approxTokens(userText);
-    const past = await this.history.load(input.tenantId, input.agentId, input.contextId, budget);
+    const past = await this.history.load(
+      input.tenantId,
+      input.agentId,
+      input.contextId,
+      budget,
+      since,
+    );
 
     const messages: ChatMessage[] = [
       { role: 'system', content: system },
@@ -111,26 +193,79 @@ export class InternalEngine implements ConversationEngine {
           : { role: 'assistant', content: m.content },
       ),
     ];
-    const tools = await this.toolbox.definitions(input);
-    const completion = await this.converse(
-      model.openrouterModelId,
-      messages,
-      image ? { text: userText, imageUrl: image.url } : { text: userText },
-      tools.length ? tools : undefined,
-      input,
+    const sink = newSink(
+      this.env.ENGINE_CALL_PAYLOAD_ENABLED === true && input.source === 'channel',
     );
+    let completion: Awaited<ReturnType<InternalEngine['converse']>>;
+    try {
+      completion = await this.converse(
+        model.openrouterModelId,
+        messages,
+        image ? { text: userText, imageUrl: image.url } : { text: userText },
+        tools.length ? tools : undefined,
+        input,
+        sink,
+        preLookup,
+      );
+    } catch (error) {
+      this.rememberFailure(input, error, sink);
+      throw error;
+    }
 
     const message = applyReplySettings(completion.content ?? '', promptAgent);
-    if (!message) throw new OpenRouterChatError('INVALID_RESPONSE', 'o modelo respondeu vazio');
+    if (!message) {
+      this.logger.warn(
+        {
+          messageId: input.messageId,
+          agentId: input.agentId,
+          finishReason: completion.finishReason,
+        },
+        'o modelo respondeu vazio também na nova tentativa',
+      );
+      const empty = new OpenRouterChatError('INVALID_RESPONSE', 'o modelo respondeu vazio');
+      this.rememberFailure(input, empty, sink);
+      throw empty;
+    }
 
-    await this.history.append(input.tenantId, input.agentId, input.contextId, [
+    const saved = await this.history.append(input.tenantId, input.agentId, input.contextId, [
       { role: 'USER', content: userText, inputTokens: approxTokens(userText) },
+      // Só o que terminou bem, truncado e sem argumentos (design D4): o modelo vê o resultado nas
+      // próximas mensagens da sessão e não repete a consulta.
+      ...completion.toolResults.map((r) => ({
+        role: 'TOOL' as const,
+        content: toolRowContent(r.name, r.content),
+      })),
       {
         role: 'ASSISTANT',
         content: completion.content!.trim(),
         outputTokens: completion.usage.completionTokens,
       },
     ]);
+    // Só conversa real: o teste do agente não deixa rastro nem nome (spec agent-response-trace).
+    if (input.source === 'channel') {
+      this.rememberPayloads(input, sink);
+      const assistant = saved.find((m) => m.role === 'ASSISTANT');
+      if (assistant) {
+        // O prompt como foi enviado (spec internal-engine, design D3): montado uma vez por resposta.
+        const sent: PromptSent = {
+          system,
+          model: model.openrouterModelId,
+          maxTokens: outputReserve,
+          historyMessages: past.length,
+          tools: tools.map((tool) => tool.function.name),
+        };
+        this.rememberTrace(
+          input,
+          assistant.id,
+          found.sources ?? [],
+          completion.toolTraces,
+          sent,
+          found.lookup ?? null,
+          sink.rounds,
+        );
+      }
+      this.rememberContact(input);
+    }
     return {
       message,
       usage: {
@@ -144,6 +279,146 @@ export class InternalEngine implements ConversationEngine {
   }
 
   /**
+   * Falha da mensagem (spec engine-call-trace): só conversa real, sem esperar e sem mudar o erro
+   * que segue para o consumidor. Grava códigos e números; nunca texto, argumento nem a mensagem do
+   * erro. Falha ao gravar vira só log técnico.
+   */
+  private rememberFailure(input: EngineInput, error: unknown, sink: CallSink): void {
+    this.rememberPayloads(input, sink);
+    const failures = this.failures;
+    if (!failures || input.source !== 'channel') return;
+    Promise.resolve()
+      .then(() =>
+        failures.record({
+          tenantId: input.tenantId,
+          agentId: input.agentId,
+          dialogKey: input.contextId,
+          messageId: input.messageId,
+          reason: failureReasonOf(error),
+          rounds: sink.rounds,
+          tools: failureTools(sink.tools),
+        }),
+      )
+      .catch((writeError: unknown) => {
+        this.logger.warn(
+          { agentId: input.agentId, err: writeError },
+          'falha da resposta não gravada',
+        );
+      });
+  }
+
+  /**
+   * Conteúdo das chamadas ao modelo (spec engine-call-payload): só com a gravação ligada, sem
+   * esperar e sem mudar o resultado da mensagem. Falha ao gravar vira só log, sem o conteúdo.
+   */
+  private rememberPayloads(input: EngineInput, sink: CallSink): void {
+    const payloads = this.payloads;
+    const calls = sink.recorder?.calls;
+    if (!payloads || !calls?.length) return;
+    Promise.resolve()
+      .then(() => payloads.saveAll(input.tenantId, input.agentId, input.messageId, calls))
+      .catch((error: unknown) => {
+        this.logger.warn(
+          { agentId: input.agentId, err: error instanceof Error ? error.name : 'UNKNOWN' },
+          'conteúdo das chamadas ao modelo não gravado',
+        );
+      });
+  }
+
+  /**
+   * Rastro da resposta para a janela de conversas (spec agent-response-trace, design D2): sem
+   * esperar e sem derrubar a resposta, como o registro de ferramenta. Falha vira só log técnico,
+   * sem o conteúdo, e não se repete em laço.
+   */
+  private rememberTrace(
+    input: EngineInput,
+    assistantMessageId: string,
+    sources: readonly KnowledgeSource[],
+    tools: readonly ToolTrace[],
+    prompt: PromptSent,
+    lookup: KnowledgeLookup | null,
+    rounds: TraceRoundView[],
+  ): void {
+    const traces = this.traces;
+    if (!traces) return;
+    Promise.resolve()
+      .then(() =>
+        traces.record({
+          tenantId: input.tenantId,
+          agentId: input.agentId,
+          dialogKey: input.contextId,
+          assistantMessageId,
+          messageId: input.messageId,
+          ...buildTraceBlobs(sources, tools, prompt),
+          knowledgeLookup: lookup,
+          rounds,
+        }),
+      )
+      .catch((error: unknown) => {
+        this.logger.warn({ agentId: input.agentId, err: error }, 'rastro da resposta não gravado');
+      });
+  }
+
+  /**
+   * Nome do contato do diálogo (spec agent-chats, design D9): o mais recente vence e um nome
+   * ausente nunca apaga o já conhecido. Mesmo padrão do rastro: sem esperar, falha só em log.
+   */
+  private rememberContact(input: EngineInput): void {
+    const name = input.chatName?.trim().slice(0, 200);
+    const prefix = `${input.tenantId}:`;
+    if (!name || !input.contextId.startsWith(prefix)) return;
+    Promise.resolve()
+      .then(() =>
+        this.history.saveContactName(
+          input.tenantId,
+          input.agentId,
+          input.contextId.slice(prefix.length),
+          name,
+        ),
+      )
+      .catch((error: unknown) => {
+        this.logger.warn({ agentId: input.agentId, err: error }, 'nome do contato não gravado');
+      });
+  }
+
+  /**
+   * Na primeira mensagem da sessão de uma conversa real, o motor consulta o cliente do diálogo sem
+   * esperar o modelo (spec agent-engine-tools, "Consulta do cliente na primeira mensagem"). Só roda
+   * se a ferramenta é oferecida, ou seja, o agente tem acesso ao CRM. Nunca lança: falha, limite ou
+   * leitura do histórico que não deu certo apenas dispensam a consulta, e o modelo segue podendo
+   * chamar a ferramenta.
+   */
+  private async lookupClientFirst(
+    input: EngineInput,
+    tools: readonly { function: { name: string } }[],
+    since: Date | null,
+  ): Promise<PreLookup | null> {
+    if (input.source !== 'channel') return null;
+    if (!tools.some((tool) => tool.function.name === CLIENT_LOOKUP_TOOL)) return null;
+    try {
+      const started = await this.history.hasMessages(
+        input.tenantId,
+        input.agentId,
+        input.contextId,
+        since,
+      );
+      if (started) return null;
+      const call: ChatToolCall = {
+        id: `pre_${input.messageId}`,
+        type: 'function',
+        function: { name: CLIENT_LOOKUP_TOOL, arguments: '{}' },
+      };
+      return { call, ran: await this.toolbox.run(call, input) };
+    } catch (error: unknown) {
+      this.logger.warn(
+        { agentId: input.agentId, err: error instanceof Error ? error.name : 'UNKNOWN' },
+        'consulta do cliente na primeira mensagem não feita; a resposta segue sem ela',
+      );
+      return null;
+    }
+  }
+
+  /**
    * Chama o chat e, se o modelo pedir ferramentas, executa e devolve o resultado, até o máximo de
    * ciclos. Imagem recusada pelo modelo (sem suporte a visão) refaz a chamada só com o texto.
    */
@@ -153,7 +428,17 @@ export class InternalEngine implements ConversationEngine {
     user: { text: string; imageUrl?: string },
     tools: Parameters<OpenRouterChatClient['complete']>[0]['tools'],
     input: EngineInput,
-  ): Promise<ChatCompletion> {
+    sink: CallSink,
+    pre: PreLookup | null = null,
+  ): Promise<
+    ChatCompletion & {
+      toolResults: { name: string; content: string }[];
+      toolTraces: ToolTrace[];
+    }
+  > {
+    const toolResults: { name: string; content: string }[] = [];
+    // Acumula no `sink` do chamador: se a mensagem falhar, o que já rodou vai ao registro da falha.
+    const toolTraces = sink.tools;
     let withImage = user.imageUrl !== undefined;
     const userMessage = (): ChatMessage =>
       withImage
@@ -167,17 +452,37 @@ export class InternalEngine implements ConversationEngine {
         : { role: 'user', content: user.text };
 
     const messages: ChatMessage[] = [...base, userMessage()];
+    const userIndex = messages.length - 1;
+    // Consulta feita pelo motor: entra como se o modelo a tivesse pedido e já respondida. Só com
+    // sucesso (`reusable`); sem ele o modelo não vê nada e pode pedir a ferramenta por conta própria.
+    if (pre) {
+      if (pre.ran.trace) toolTraces.push(pre.ran.trace);
+      if (pre.ran.reusable) {
+        toolResults.push({ name: pre.call.function.name, content: pre.ran.content });
+        messages.push(
+          { role: 'assistant', content: null, tool_calls: [pre.call] },
+          { role: 'tool', tool_call_id: pre.call.id, content: pre.ran.content },
+        );
+      }
+    }
+    // Resposta vazia (comum em modelo de raciocínio que gasta o teto pensando): uma nova tentativa
+    // com o dobro do teto e raciocínio curto, antes de a mensagem seguir para a DLQ.
+    let emptyRetried = false;
+    // Etapa da próxima chamada ao provedor, para o rastro das chamadas ao modelo.
+    let roundStep: TraceRoundView['step'] = 'first';
+    let maxTokens = this.env.ENGINE_MAX_OUTPUT_TOKENS;
+    let reasoningEffort: 'low' | undefined;
     const total = { promptTokens: 0, completionTokens: 0, reportedCostUsd: null as number | null };
     for (let round = 0; round <= this.env.ENGINE_MAX_TOOL_ROUNDS; round++) {
       let result: ChatCompletion;
+      const callStarted = Date.now();
+      const request = { model, messages, tools, maxTokens, reasoningEffort };
+      // A request é congelada agora: `messages` muda a cada rodada (spec engine-call-payload).
+      const capture = sink.recorder?.open(request);
       try {
-        result = await this.chat.complete({
-          model,
-          messages,
-          tools,
-          maxTokens: this.env.ENGINE_MAX_OUTPUT_TOKENS,
-        });
+        result = await this.chat.complete(request);
       } catch (error) {
+        capture?.failed(error instanceof OpenRouterChatError ? error.kind : 'UNKNOWN');
         if (withImage && error instanceof OpenRouterChatError && error.kind === 'VALIDATION') {
           // Modelo sem visão: responde ao texto em vez de falhar a conversa inteira.
           this.logger.warn(
@@ -185,32 +490,135 @@ export class InternalEngine implements ConversationEngine {
             'modelo recusou a imagem; seguindo só com o texto',
           );
           withImage = false;
-          messages[messages.length - 1] = userMessage();
+          messages[userIndex] = userMessage();
           round--;
           continue;
         }
+        // Chamada que falhou também aparece na lista, para o conteúdo dela ser aberto.
+        sink.rounds.push({
+          step: roundStep,
+          finishReason: 'error',
+          promptTokens: 0,
+          completionTokens: 0,
+          durationMs: Date.now() - callStarted,
+          toolCalls: 0,
+          ...(capture && { callIndex: capture.index }),
+        });
+        if (
+          round === 0 &&
+          tools?.length &&
+          error instanceof OpenRouterChatError &&
+          error.kind === 'VALIDATION'
+        ) {
+          // Já sem imagem e ainda recusado: o catálogo não diz quais modelos aceitam `tools`.
+          // Só vale no primeiro ciclo (depois dele o modelo já aceitou as ferramentas). Erro
+          // permanente: a conversa segue a um atendente, sem débito (design D8).
+          this.logger.warn(
+            { messageId: input.messageId, agentId: input.agentId, err: error.message },
+            'modelo recusou a requisição com ferramentas',
+          );
+          // O motivo real do provedor segue na mensagem: nem todo 4xx é falta de suporte a tools.
+          throw new EngineError(
+            'NOT_CONFIGURED',
+            `o provedor recusou a requisição: ${error.message}`,
+          );
+        }
         throw error;
       }
+      capture?.done(result);
+      sink.rounds.push({
+        step: roundStep,
+        finishReason: result.finishReason ?? null,
+        promptTokens: result.usage.promptTokens,
+        completionTokens: result.usage.completionTokens,
+        durationMs: Date.now() - callStarted,
+        toolCalls: result.toolCalls.length,
+        ...(capture && { callIndex: capture.index }),
+      });
       total.promptTokens += result.usage.promptTokens;
       total.completionTokens += result.usage.completionTokens;
       if (result.usage.reportedCostUsd !== null) {
         total.reportedCostUsd = (total.reportedCostUsd ?? 0) + result.usage.reportedCostUsd;
       }
-      if (result.toolCalls.length === 0) return { ...result, usage: total };
+      if (result.toolCalls.length === 0) {
+        if (!result.content?.trim()) {
+          const toolRanOk = toolTraces.some((trace) => trace.outcome === 'ok');
+          const step = emptyReplyStep(emptyRetried, toolRanOk);
+          if (step === 'retry' || step === 'retry_with_nudge') {
+            emptyRetried = true;
+            roundStep = step === 'retry_with_nudge' ? 'retry_nudge' : 'retry';
+            maxTokens *= 2;
+            reasoningEffort = 'low';
+            this.logger.warn(
+              {
+                messageId: input.messageId,
+                agentId: input.agentId,
+                finishReason: result.finishReason,
+                completionTokens: result.usage.completionTokens,
+                nudge: step === 'retry_with_nudge',
+              },
+              'o modelo respondeu vazio; tentando de novo com mais espaço e raciocínio curto',
+            );
+            // A ação já foi feita: o modelo é lembrado de responder ao cliente (não gravado).
+            if (step === 'retry_with_nudge') {
+              messages.push({ role: 'user', content: EMPTY_AFTER_TOOL_NUDGE });
+            }
+            round--;
+            continue;
+          }
+          if (step === 'fallback') {
+            // Sem conteúdo da conversa em log: só ids e os nomes das ferramentas que rodaram.
+            this.logger.warn(
+              {
+                messageId: input.messageId,
+                agentId: input.agentId,
+                finishReason: result.finishReason,
+                tools: toolTraces.map((trace) => trace.name),
+              },
+              'o modelo respondeu vazio depois das ferramentas; entregue a resposta neutra',
+            );
+            sink.rounds.push({
+              step: 'plan_b',
+              finishReason: null,
+              promptTokens: 0,
+              completionTokens: 0,
+              durationMs: 0,
+              toolCalls: 0,
+            });
+            return {
+              ...result,
+              content: EMPTY_AFTER_TOOL_REPLY,
+              usage: total,
+              toolResults,
+              toolTraces,
+            };
+          }
+        }
+        return { ...result, usage: total, toolResults, toolTraces };
+      }
 
       messages.push({ role: 'assistant', content: result.content, tool_calls: result.toolCalls });
       for (const call of result.toolCalls) {
-        messages.push({
-          role: 'tool',
-          tool_call_id: call.id,
-          content: await this.toolbox.run(call, input),
-        });
+        const ran = await this.toolbox.run(call, input);
+        if (ran.reusable) toolResults.push({ name: call.function.name, content: ran.content });
+        if (ran.trace) toolTraces.push(ran.trace);
+        messages.push({ role: 'tool', tool_call_id: call.id, content: ran.content });
       }
+      roundStep = 'tool_followup';
     }
     throw new EngineError(
       'NOT_READY',
       `o modelo excedeu ${this.env.ENGINE_MAX_TOOL_ROUNDS} ciclos de ferramenta sem responder`,
     );
+  }
+
+  /** `tenantId:dialogId` no canal; o teste do agente tem contexto próprio e nenhuma sessão. */
+  private sessionStart(input: EngineInput): Promise<Date | null> {
+    const prefix = `${input.tenantId}:`;
+    if (input.source !== 'channel' || !input.contextId.startsWith(prefix)) {
+      return Promise.resolve(null);
+    }
+    return this.history.sessionStart(input.tenantId, input.contextId.slice(prefix.length));
   }
 
   private async load(input: EngineInput) {

@@ -30,8 +30,9 @@ export class KnowledgeService implements KnowledgeProvider {
   ) {}
 
   async search(query: KnowledgeQuery): Promise<KnowledgeResult> {
+    const limit = this.env.KNOWLEDGE_MAX_DISTANCE;
     const text = query.text.trim();
-    if (!text) return { snippets: [] };
+    if (!text) return { snippets: [], lookup: { limit, nearest: null, empty: 'NO_TEXT' } };
     // O custo do embedding já foi pago mesmo que a busca no banco falhe: não se perde.
     let usage: KnowledgeResult['usage'];
     try {
@@ -42,14 +43,29 @@ export class KnowledgeService implements KnowledgeProvider {
           embedded.usage.reportedCostUsd ??
           embedded.usage.promptTokens * this.env.EMBEDDING_PRICE_USD_PER_TOKEN,
       };
-      const found = await this.repository.search({
+      // Sem filtro de distância no banco: o mais próximo, mesmo acima do limite, explica o vazio.
+      const nearestChunks = await this.repository.search({
         tenantId: query.tenantId,
         agentId: query.agentId,
         embedding: embedded.vectors[0]!,
         limit: this.env.KNOWLEDGE_TOP_K,
-        maxDistance: this.env.KNOWLEDGE_MAX_DISTANCE,
       });
-      return { snippets: found.map((chunk) => chunk.content), usage };
+      const found = nearestChunks.filter((chunk) => chunk.distance <= limit);
+      const nearest = nearestChunks[0]?.distance ?? null;
+      return {
+        snippets: found.map((chunk) => chunk.content),
+        sources: found.map(({ trainingId, distance, content }) => ({
+          trainingId,
+          distance,
+          content,
+        })),
+        usage,
+        lookup: {
+          limit,
+          nearest,
+          empty: found.length ? null : nearestChunks.length ? 'ABOVE_LIMIT' : 'NONE_INDEXED',
+        },
+      };
     } catch (error) {
       knowledgeSearchFailuresTotal.inc();
       // Só a categoria: a pergunta do cliente nunca vai para o log.
@@ -57,7 +73,8 @@ export class KnowledgeService implements KnowledgeProvider {
         { kind: error instanceof OpenRouterEmbeddingsError ? error.kind : 'UNKNOWN' },
         'busca de conhecimento falhou; resposta segue sem trechos',
       );
-      return usage ? { snippets: [], usage } : { snippets: [] };
+      const lookup = { limit, nearest: null, empty: 'FAILED' as const };
+      return usage ? { snippets: [], usage, lookup } : { snippets: [], lookup };
     }
   }
 

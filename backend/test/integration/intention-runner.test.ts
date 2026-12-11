@@ -164,6 +164,20 @@ describe('intenção com ações no Bitrix24', () => {
     ]);
   });
 
+  it('os passos da execução compartilham o mesmo estado (negócio do UPSERT_DEAL)', async () => {
+    await runner.run(intentionId, TOKEN, body());
+
+    expect(calls[0]!.context.run).toBeDefined();
+    expect(calls[1]!.context.run).toBe(calls[0]!.context.run);
+  });
+
+  it('cada execução começa com estado novo', async () => {
+    await runner.run(intentionId, TOKEN, body());
+    await runner.run(intentionId, TOKEN, body({ fields: { nome: 'Outra', pedido: '9' } }));
+
+    expect(calls[2]!.context.run).not.toBe(calls[0]!.context.run);
+  });
+
   it('conversa de teste do app: ações simuladas, nada executado no portal', async () => {
     const outcome = await runner.run(
       intentionId,
@@ -331,5 +345,81 @@ describe('intenção com ações no Bitrix24', () => {
     });
     expect(calls).toEqual([]);
     expect((await executions()).map((e) => e.status)).toEqual(['REJECTED', 'REJECTED']);
+  });
+
+  // Caminho do motor interno: sem token, sem chat do GPTMaker (spec agent-engine-tools).
+  describe('chamada pelo motor interno', () => {
+    const fromEngine = async (
+      overrides: Partial<Parameters<IntentionRunner['executeBitrix']>[0]> = {},
+    ) => {
+      const [intention] = await db
+        .select()
+        .from(agentIntention)
+        .where(eq(agentIntention.id, intentionId));
+      return runner.executeBitrix({
+        intention: intention!,
+        agentName: 'Ana',
+        installationId: '42',
+        tenantStatus: 'ACTIVE',
+        fields: { nome: 'Maria', pedido: '123' },
+        dialogId: 'chat9498',
+        dedupeScope: `${tenantId}:chat9498`,
+        contact: { name: null, phone: null },
+        payload: {},
+        ...overrides,
+      });
+    };
+
+    it('executa as ações em ordem no diálogo e registra a execução', async () => {
+      const reply = await fromEngine();
+      expect(reply).toMatchObject({ ok: true, message: expect.stringContaining('lead criado') });
+      expect(calls.map((c) => c.type)).toEqual(['CREATE_LEAD', 'TIMELINE_COMMENT']);
+      expect(calls[0]!.context).toMatchObject({ installationId: 42, dialogId: 'chat9498' });
+      expect(await executions()).toEqual([
+        expect.objectContaining({ status: 'SUCCESS', dialogId: 'chat9498' }),
+      ]);
+    });
+
+    it('repetição no mesmo contexto não executa de novo; outro contexto executa', async () => {
+      await fromEngine();
+      await fromEngine();
+      expect(calls).toHaveLength(2);
+      await fromEngine({ dedupeScope: `${tenantId}:outro-dialogo`, dialogId: 'outro-dialogo' });
+      expect(calls).toHaveLength(4);
+    });
+
+    it('conversa de teste: ações simuladas, nada executado no portal', async () => {
+      const reply = await fromEngine({ dialogId: 't-0a1b2c3d4e' });
+      expect(reply.message).toContain('Seriam: lead criado');
+      expect(calls).toEqual([]);
+    });
+
+    it('transferência agenda o diálogo sem chat do GPTMaker', async () => {
+      await db
+        .update(agentIntention)
+        .set({ actions: [{ type: 'TRANSFER_TO_HUMAN', config: { target: 'USER', userId: 9 } }] })
+        .where(eq(agentIntention.id, intentionId));
+      const reply = await fromEngine();
+      expect(reply.message).toContain('atendido por uma pessoa');
+      const pending = await new PendingHandoffs(redis).peek(tenantId, 'chat9498');
+      expect(pending).toMatchObject({ userId: 9 });
+      expect(pending).not.toHaveProperty('gptmakerChatId');
+    });
+
+    it('portal inativo e intenção desativada: recusa sem executar', async () => {
+      expect(await fromEngine({ tenantStatus: 'SUSPENDED' })).toMatchObject({
+        ok: false,
+        message: expect.stringContaining('CRM'),
+      });
+      await db
+        .update(agentIntention)
+        .set({ active: false })
+        .where(eq(agentIntention.id, intentionId));
+      expect(await fromEngine()).toMatchObject({
+        ok: false,
+        message: expect.stringContaining('desativada'),
+      });
+      expect(calls).toEqual([]);
+    });
   });
 });

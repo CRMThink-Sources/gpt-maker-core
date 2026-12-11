@@ -73,7 +73,7 @@ export class BroadcastAdminService {
       );
     }
 
-    const { broadcast: row, created } = await this.notifications.enqueueBroadcast({
+    const { broadcast: row } = await this.notifications.enqueueBroadcast({
       idempotencyKey: input.idempotencyKey,
       title: input.title,
       messages: input.messages,
@@ -82,7 +82,7 @@ export class BroadcastAdminService {
       tenantIds: input.tenantIds,
       createdBy: actorId,
     });
-    // Também quando outra requisição com a mesma chave criou primeiro (`created = false`).
+    // Sempre, inclusive quando outra requisição com a mesma chave criou a campanha primeiro.
     await this.ensureAudited(row);
     return this.view(row.id);
   }

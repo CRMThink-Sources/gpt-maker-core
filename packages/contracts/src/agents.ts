@@ -17,7 +17,7 @@ export const unsupportedFeatureSchema = z.enum([
   'website_training',
   'document_training',
   'training_image',
-  'knowledge_by_function',
+  'function_transfer',
   'audio_input',
   'reminder',
   'message_grouping',
@@ -33,7 +33,7 @@ export const UNSUPPORTED_ON_INTERNAL_ENGINE: readonly UnsupportedFeature[] = [
   'website_training',
   'document_training',
   'training_image',
-  'knowledge_by_function',
+  'function_transfer',
   'audio_input',
   'reminder',
   'message_grouping',
@@ -202,6 +202,11 @@ export interface AgentView {
   engine: EngineKind;
   /** Recursos que não funcionam no motor do agente (vazio no GPTMaker). */
   unsupported: UnsupportedFeature[];
+  /**
+   * Preenchido quando o modelo se sabe sem suporte a ferramentas e o agente tem intenção ativa:
+   * as intenções não serão executadas (spec agent-engine-tools).
+   */
+  toolsWarning: { activeIntentions: number } | null;
   settings: AgentSettings;
   businessHours: BusinessHours | null;
   outOfHoursMessage: string | null;

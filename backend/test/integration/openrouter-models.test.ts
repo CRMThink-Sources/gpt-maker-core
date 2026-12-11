@@ -287,6 +287,98 @@ describe('modelos internos (OpenRouter)', () => {
     });
   });
 
+  describe('capacidades', () => {
+    const withTools = {
+      supportsTools: true,
+      reasoning: false,
+      structuredOutputs: false,
+      parameters: ['tools'],
+      inputModalities: ['text'],
+      outputModalities: ['text'],
+    };
+    const withoutTools = { ...withTools, supportsTools: false, parameters: ['temperature'] };
+    const catalogWith = (capabilities: typeof withTools | null) => [
+      catalogModel(MINI, undefined, { capabilities }),
+    ];
+
+    it('cadastro grava as capacidades do catálogo do servidor, ignorando as da tela', async () => {
+      openrouter.models = catalogWith(withTools);
+      const model = await internal.create({
+        openrouterModelId: MINI,
+        displayName: 'Interno',
+        creditsPerResponse: 1,
+        capabilities: withoutTools,
+        supportsTools: false,
+      } as never);
+
+      expect(model.supportsTools).toBe(true);
+      expect(model.capabilities).toEqual(withTools);
+      expect(model.capabilitiesSnapshotAt).toBeInstanceOf(Date);
+    });
+
+    it('catálogo sem capacidades informadas grava desconhecido (null)', async () => {
+      const model = await register(MINI);
+      expect(model.supportsTools).toBeNull();
+      expect(model.capabilities).toBeNull();
+      expect(model.capabilitiesSnapshotAt).toBeNull();
+    });
+
+    it('modelo do GPTMaker segue sem capacidades na listagem', async () => {
+      const view = (await admin.list()).find((v) => v.id === gptmakerModelId)!;
+      expect(view.capabilities).toBeNull();
+      expect(view.capabilitiesDrift).toBeNull();
+    });
+
+    it('avisa a perda de ferramentas sem mudar o gravado e some após atualizar', async () => {
+      openrouter.models = catalogWith(withTools);
+      const model = await register(MINI, 2);
+      openrouter.models = catalogWith(withoutTools);
+
+      const drifted = (await admin.list()).find((v) => v.id === model.id)!;
+      expect(drifted.capabilities?.supportsTools).toBe(true);
+      expect(drifted.capabilitiesDrift).toMatchObject({ lostTools: true, removed: ['tools'] });
+
+      const after = await admin.refreshPrice(model.id, {}, actor);
+
+      expect(after.supportsTools).toBe(false);
+      expect(after.creditsPerResponse).toBe(2);
+      expect(
+        await db.select().from(aiModelCostHistory).where(eq(aiModelCostHistory.modelId, model.id)),
+      ).toHaveLength(0);
+      expect((await admin.list()).find((v) => v.id === model.id)!.capabilitiesDrift).toBeNull();
+    });
+
+    it('modelo anterior às capacidades gera aviso e recebe a primeira foto na atualização', async () => {
+      const model = await register(MINI);
+      openrouter.models = catalogWith(withTools);
+
+      const view = (await admin.list()).find((v) => v.id === model.id)!;
+      expect(view.capabilitiesDrift).toMatchObject({ recorded: false, lostTools: false });
+
+      const after = await internal.refreshPrice(model.id, {}, actor);
+      expect(after.supportsTools).toBe(true);
+    });
+
+    it('atualizar com o catálogo sem capacidades não apaga as gravadas', async () => {
+      openrouter.models = catalogWith(withTools);
+      const model = await register(MINI);
+      openrouter.models = catalogWith(null);
+
+      const after = await internal.refreshPrice(model.id, {}, actor);
+
+      expect(after.supportsTools).toBe(true);
+      expect(after.capabilities).toEqual(withTools);
+    });
+
+    it('catálogo indisponível não gera aviso de capacidades', async () => {
+      openrouter.models = catalogWith(withTools);
+      const model = await register(MINI);
+      openrouter.models = catalogWith(withoutTools);
+      openrouter.down = true;
+      expect((await admin.list()).find((v) => v.id === model.id)!.capabilitiesDrift).toBeNull();
+    });
+  });
+
   describe('liberação por portal', () => {
     it('liga a restrição com a lista, devolve o que entrou e saiu e audita', async () => {
       const model = await register();

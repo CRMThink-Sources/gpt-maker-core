@@ -12,6 +12,7 @@ import { useAppSession } from '../../session-provider';
 import { AgentContext } from './agent-context';
 import { ChannelBar } from './channel-bar';
 import { TestChatModal } from './test-chat-modal';
+import { ToolsWarning } from './tools-warning';
 
 /** Cabeçalho e abas do agente; as páginas recebem o agente já carregado pelo contexto. */
 export default function AgentLayout({ params, children }: LayoutProps<'/app/agents/[id]'>) {
@@ -74,6 +75,16 @@ export default function AgentLayout({ params, children }: LayoutProps<'/app/agen
       label: t('layout.tabs.triggers'),
       active: pathname.startsWith(`${base}/triggers`),
     },
+    // Conversas só existem no motor interno; no GPTMaker ficam no próprio GPTMaker.
+    ...(agent!.engine === 'internal'
+      ? [
+          {
+            href: `${base}/chats`,
+            label: t('layout.tabs.chats'),
+            active: pathname.startsWith(`${base}/chats`),
+          },
+        ]
+      : []),
   ];
   const status = agentStatus(agent!, t);
   const canTest = session.canManage && agent!.status === 'ACTIVE';
@@ -132,6 +143,7 @@ export default function AgentLayout({ params, children }: LayoutProps<'/app/agen
           {t('layout.outOfSync')}
         </Alert>
       )}
+      <ToolsWarning warning={agent!.toolsWarning} />
       <ChannelBar />
       {children}
       {testing && canTest && <TestChatModal onClose={() => setTesting(false)} />}

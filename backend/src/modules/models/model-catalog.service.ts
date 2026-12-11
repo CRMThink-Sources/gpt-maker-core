@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   createModelSchema,
+  MODEL_LACKS_TOOLS,
   planAllowedModelsSchema,
   removeModelSchema,
   updateModelSchema,
@@ -15,6 +16,7 @@ import {
   agent,
   aiModel,
   aiModelCostHistory,
+  agentIntention,
   aiModelTenantAccess,
   planAllowedModel,
   planEntitlement,
@@ -22,6 +24,7 @@ import {
 import { DomainError } from '../../shared/http/api-exception.filter';
 import { GPTMAKER_KNOWN_MODELS, GptMakerClient } from '../gptmaker';
 import { assignableProviders, isAssignable } from './internal-model-guard';
+import { lacksTools } from './model-capabilities';
 import { isUniqueViolation } from './pg-errors';
 
 export type AiModel = typeof aiModel.$inferSelect;
@@ -243,6 +246,9 @@ export class ModelCatalogService {
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
       }
+      // Substituto sem ferramentas: agente com intenção ativa deixaria de executá-las (spec
+      // agent-engine-tools). Recusa antes de inativar o modelo e de migrar qualquer agente.
+      if (lacksTools(replacement)) await this.assertNoActiveIntentions(affected);
       if (current.active)
         await this.db.update(aiModel).set({ active: false }).where(eq(aiModel.id, id));
       migratedAgents = await this.migrateAgents(id, replacement);
@@ -409,6 +415,31 @@ export class ModelCatalogService {
       .select({ id: agent.id, tenantId: agent.tenantId, name: agent.name, status: agent.status })
       .from(agent)
       .where(and(eq(agent.modelId, modelId), ne(agent.status, 'DELETED')));
+  }
+
+  private async assertNoActiveIntentions(agents: AffectedAgent[]): Promise<void> {
+    const rows = await this.db
+      .select({ agentId: agentIntention.agentId, total: count() })
+      .from(agentIntention)
+      .where(
+        and(
+          inArray(
+            agentIntention.agentId,
+            agents.map((a) => a.id),
+          ),
+          eq(agentIntention.active, true),
+          isNull(agentIntention.deletedAt),
+        ),
+      )
+      .groupBy(agentIntention.agentId);
+    if (rows.length === 0) return;
+    const blocked = new Set(rows.map((row) => row.agentId));
+    throw new DomainError(
+      MODEL_LACKS_TOOLS,
+      'O modelo substituto não executa intenções e há agentes com intenções ativas; escolha outro substituto',
+      HttpStatus.UNPROCESSABLE_ENTITY,
+      { agents: agents.filter((a) => blocked.has(a.id)) },
+    );
   }
 
   private async migrateAgents(fromModelId: string, replacement: AiModel): Promise<number> {

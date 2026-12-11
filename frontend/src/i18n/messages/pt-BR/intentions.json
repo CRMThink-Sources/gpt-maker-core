@@ -161,6 +161,7 @@
     "next": "Avançar"
   },
   "errors": {
+    "MODEL_LACKS_TOOLS": "O modelo atual do atendente não executa intenções. Troque por um modelo com ferramentas antes de ativá-la.",
     "VALIDATION_ERROR": "Alguns campos estão inválidos. Revise e tente de novo.",
     "INTENTION_NOT_FOUND": "Intenção não encontrada",
     "INTENTION_MANAGED_BY_FUNCTION": "Esta intenção vem da função do atendente; altere pelo formulário da função",

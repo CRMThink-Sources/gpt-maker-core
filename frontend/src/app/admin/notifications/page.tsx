@@ -4,12 +4,14 @@ import { useState } from 'react';
 import { Alert, PageHeader } from '@/components/ui';
 import { BroadcastHistory } from './history';
 import { NewBroadcast } from './new-broadcast';
+import { NotificationRules } from './rules';
 
-type Tab = 'new' | 'history';
+type Tab = 'new' | 'history' | 'rules';
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'new', label: 'Nova campanha' },
   { id: 'history', label: 'Histórico' },
+  { id: 'rules', label: 'Avisos automáticos' },
 ];
 
 /** Notificações em massa (spec backoffice-broadcast-notifications): compor, disparar e acompanhar. */
@@ -55,8 +57,10 @@ export default function AdminNotificationsPage() {
             setTab('history');
           }}
         />
-      ) : (
+      ) : tab === 'history' ? (
         <BroadcastHistory />
+      ) : (
+        <NotificationRules />
       )}
     </>
   );

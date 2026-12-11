@@ -19,6 +19,7 @@
   "compareError": "No se pudo comparar con la versión nueva.",
   "modeChanged": "Modo modificado. Publique para aplicarlo en el asistente.",
   "pending": "Publicación en curso. Los entrenamientos y las acciones se están aplicando en el asistente.",
+  "unsupportedTransfer": "Esta función define {count, plural, =1 {una transferencia} other {# transferencias}} a otro agente, que el motor interno aún no aplica. El resto se publica con normalidad.",
   "lastFailed": "La última publicación no terminó: {error}",
   "retry": "Intentar de nuevo",
   "retrying": "Reintentando…",

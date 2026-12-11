@@ -13,7 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { createdAt, timestamptz, updatedAt } from '../columns';
+import { createdAt, encryptedText, timestamptz, updatedAt } from '../columns';
 import { aiModel } from './models';
 import { tenant } from './tenancy';
 
@@ -313,6 +313,16 @@ export const dialogState = pgTable(
     humanActive: boolean('human_active').notNull().default(false),
     humanStartedAt: timestamptz('human_started_at'),
     lastMessageAt: timestamptz('last_message_at'),
+    /**
+     * Início da sessão atual do diálogo, marcado no `ONIMBOTV2JOINCHAT`. O motor interno só lê o
+     * histórico a partir daqui (spec internal-engine, design D1); nulo = histórico inteiro.
+     */
+    sessionStartedAt: timestamptz('session_started_at'),
+    /**
+     * Nome do contato informado pelo Bitrix24 na última resposta do canal (spec agent-chats, design
+     * D9). Cifrado; a retenção do histórico o apaga quando o diálogo fica sem mensagens.
+     */
+    contactName: encryptedText('contact_name'),
     updatedAt: updatedAt(),
   },
   (t) => [

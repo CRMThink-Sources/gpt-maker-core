@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AgentFunctionsModule } from '../agent-functions';
 import { AgentsModule } from '../agents';
 import { BillingModule } from '../billing';
+import { ChatsModule } from '../chats';
 import { CrmToolsModule } from '../crm-tools';
 import { GptMakerModule } from '../gptmaker';
 import { ModelsModule } from '../models';
@@ -25,6 +26,8 @@ import { CrmGuidanceAdminController } from './crm-guidance-admin.controller';
 import { CrmGuidanceAdminService } from './crm-guidance-admin.service';
 import { ModelsAdminController } from './models-admin.controller';
 import { ModelsAdminService } from './models-admin.service';
+import { NotificationRulesAdminController } from './notification-rules-admin.controller';
+import { NotificationRulesAdminService } from './notification-rules-admin.service';
 import { OperatorService } from './operator.service';
 import { OperatorsController } from './operators.controller';
 import { PlanRightsController } from './plan-rights.controller';
@@ -52,6 +55,7 @@ import { WorkspaceAdminService } from './workspace-admin.service';
     AgentFunctionsModule,
     AgentsModule,
     BillingModule,
+    ChatsModule,
     CrmToolsModule,
     GptMakerModule,
     ModelsModule,
@@ -75,6 +79,7 @@ import { WorkspaceAdminService } from './workspace-admin.service';
     FunctionsAdminController,
     FunctionBlocksAdminController,
     CrmGuidanceAdminController,
+    NotificationRulesAdminController,
   ],
   providers: [
     AdminAuthService,
@@ -98,6 +103,7 @@ import { WorkspaceAdminService } from './workspace-admin.service';
     OperationsAdminService,
     FunctionsAdminService,
     CrmGuidanceAdminService,
+    NotificationRulesAdminService,
   ],
   exports: [AdminAuthService, AdminAuthGuard, AuditService, OperatorService],
 })

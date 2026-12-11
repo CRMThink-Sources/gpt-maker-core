@@ -14,11 +14,34 @@ export interface KnowledgeUsage {
   costUsd: number;
 }
 
+/** De onde veio um trecho entregue ao modelo (spec agent-response-trace). */
+export interface KnowledgeSource {
+  trainingId: string;
+  /** Distância de cosseno até a pergunta: quanto menor, mais próximo. */
+  distance: number;
+  /** O mesmo texto que foi para o modelo. */
+  content: string;
+}
+
+/** Como terminou a busca (spec internal-engine): só números e o motivo, nunca texto. */
+export interface KnowledgeLookup {
+  /** Distância máxima aceita. */
+  limit: number;
+  /** Menor distância encontrada, mesmo acima do limite; nulo sem trecho válido. */
+  nearest: number | null;
+  /** Por que nenhum trecho foi usado; nulo quando algum foi. */
+  empty: 'ABOVE_LIMIT' | 'NONE_INDEXED' | 'FAILED' | 'NO_TEXT' | null;
+}
+
 export interface KnowledgeResult {
   /** Trechos relevantes, do mais próximo ao menos; vazio quando nada é relevante. */
   snippets: string[];
+  /** Origem de cada trecho, na mesma ordem de `snippets`; ausente quando não houve busca. */
+  sources?: KnowledgeSource[];
   /** Ausente quando a busca nem chegou a gerar o vetor (sem texto, sem chave, falha). */
   usage?: KnowledgeUsage;
+  /** Ausente só em quem não busca (`noKnowledge`). */
+  lookup?: KnowledgeLookup;
 }
 
 export interface KnowledgeProvider {

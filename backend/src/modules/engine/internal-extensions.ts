@@ -1,3 +1,4 @@
+import type { AdminToolCallKind, AdminToolCallOutcome } from '@gptmaker/contracts';
 import type { ChatTool, ChatToolCall } from '../models';
 import type { EngineInput } from './engine.types';
 
@@ -7,10 +8,53 @@ import type { EngineInput } from './engine.types';
  */
 export const ENGINE_TOOLBOX = Symbol('ENGINE_TOOLBOX');
 
+/**
+ * Resultado de uma ferramenta: o texto que volta ao modelo e se pode ser reaproveitado nas
+ * mensagens seguintes. `reusable` = consulta ao CRM que terminou bem; ação (Bitrix24, API do
+ * cliente) ou falha nunca vai ao histórico da sessão (spec internal-engine, "Histórico próprio"; design D4 e D5).
+ */
+export interface ToolRunResult {
+  content: string;
+  reusable: boolean;
+  /** O que a janela do rastro mostra desta chamada (spec agent-response-trace); ausente em ferramentas sem rastro. */
+  trace?: ToolTrace;
+}
+
+/**
+ * Uma chamada de ferramenta como o rastro a guarda. Tudo em texto bruto: o motor trunca e cifra
+ * antes de gravar (design D3). Nunca leva token, cabeçalho nem a URL da API do cliente.
+ */
+export interface ToolTrace {
+  kind: AdminToolCallKind;
+  /** Nulo quando o modelo chamou um nome que não existe (pode repetir texto do cliente final). */
+  name: string | null;
+  outcome: AdminToolCallOutcome;
+  durationMs: number;
+  /** Argumentos como o modelo mandou (JSON em texto). */
+  args: string;
+  /** O texto que voltou ao modelo. */
+  output: string;
+  /** Retorno estruturado das ações no Bitrix24 (tipo, resultado, ids, erro), quando houver. */
+  detail: string | null;
+}
+
+/**
+ * Ferramenta oferecida ao modelo. `label` é o nome com que o cliente cita a ação nas instruções
+ * (nome da intenção, "Consultar cliente no CRM", nome da ferramenta no servidor MCP); só o `tool`
+ * vai ao provedor. Ausente quando a ferramenta não tem nome de cliente (spec agent-engine-tools,
+ * "Guia das ferramentas no prompt").
+ */
+export interface ToolOffer {
+  tool: ChatTool;
+  label?: string;
+}
+
 /** Ferramentas que o modelo pode chamar (intenções e CRM); vazio neste corte (design D7). */
 export interface EngineToolbox {
   definitions(input: EngineInput): Promise<ChatTool[]>;
-  run(call: ChatToolCall, input: EngineInput): Promise<string>;
+  /** Mesmas ferramentas de `definitions`, com o nome do cliente; sem ele o guia não é montado. */
+  offers?(input: EngineInput): Promise<ToolOffer[]>;
+  run(call: ChatToolCall, input: EngineInput): Promise<ToolRunResult>;
 }
 
 export const noTools: EngineToolbox = {

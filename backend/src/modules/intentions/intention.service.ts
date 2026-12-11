@@ -1,8 +1,4 @@
-import {
-  type WithGptmakerId,
-  hasGptmakerId,
-  requireGptmakerId,
-} from '../../shared/http/agent-mirror';
+import { type WithGptmakerId, hasGptmakerId } from '../../shared/http/agent-mirror';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { HttpStatus, Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
@@ -13,6 +9,7 @@ import {
   intentionInputSchema,
   intentionJsonName,
   type IntentionView,
+  MODEL_LACKS_TOOLS,
 } from '@gptmaker/contracts';
 import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
@@ -21,7 +18,7 @@ import type { Env } from '../../config/env';
 import { currentContext } from '../../shared/context/request-context';
 import { fieldCipher } from '../../shared/crypto/field-cipher';
 import { DB, type Database } from '../../shared/database/database.module';
-import { agentIntention, intentionExecution } from '../../shared/database/schema/index';
+import { agentIntention, aiModel, intentionExecution } from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
 import { DistributedLock } from '../../shared/redis/distributed-lock';
 import { REDIS } from '../../shared/redis/redis.module';
@@ -39,6 +36,7 @@ import {
   type GptMakerIntention,
   type GptMakerWriteIntention,
 } from '../gptmaker';
+import { lacksTools } from '../models';
 
 type Intention = typeof agentIntention.$inferSelect;
 type Input = ReturnType<typeof intentionInputSchema.parse>;
@@ -138,7 +136,8 @@ function assertAccess(row: Intention, access: ManagedAccess): void {
   }
 }
 
-function toView(row: Intention): IntentionView {
+/** `local`: agente de motor interno, sem espelho no GPTMaker; nada a sincronizar. */
+function toView(row: Intention, local = false): IntentionView {
   return {
     id: row.id,
     kind: row.kind,
@@ -160,7 +159,7 @@ function toView(row: Intention): IntentionView {
     responseMode: row.responseMode,
     instructions: row.instructions,
     active: row.active,
-    synced: row.gptmakerIntentionId !== null,
+    synced: local || row.gptmakerIntentionId !== null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -189,6 +188,24 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
     this.lock = new DistributedLock(redis);
   }
 
+  /**
+   * Intenção ativa em agente cujo modelo se sabe sem ferramentas nunca seria executada (spec
+   * agent-engine-tools, design D6). Capacidade desconhecida passa.
+   */
+  private async assertModelRunsIntentions(owner: Agent): Promise<void> {
+    const [model] = await this.db
+      .select({ supportsTools: aiModel.supportsTools })
+      .from(aiModel)
+      .where(eq(aiModel.id, owner.modelId));
+    if (model && lacksTools(model)) {
+      throw new DomainError(
+        MODEL_LACKS_TOOLS,
+        'O modelo atual do agente não executa intenções; troque por um modelo com ferramentas antes de ativá-la',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+  }
+
   private remote(row: Intention): GptMakerWriteIntention {
     return toRemote(row, this.env.API_PUBLIC_URL);
   }
@@ -209,6 +226,7 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
   async list(tenantId: string, agentId: string): Promise<IntentionView[]> {
     const owner = await this.agents.getById(tenantId, agentId);
     let rows = await this.rowsOf(owner);
+    if (!hasGptmakerId(owner)) return rows.map((row) => toView(row, true));
     // Criada sem id (listagem do GPTMaker falhou na hora): tenta localizar agora.
     if (
       rows.some((row) => row.gptmakerIntentionId === null) &&
@@ -222,7 +240,7 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
         this.logger.warn({ agentId: owner.id, err: error }, 'ids das intenções ainda pendentes');
       }
     }
-    return rows.map(toView);
+    return rows.map((row) => toView(row));
   }
 
   async create(
@@ -233,6 +251,8 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
   ): Promise<IntentionView> {
     const input = intentionInputSchema.parse(raw);
     const owner = await this.editableAgent(tenantId, agentId);
+    if (input.active) await this.assertModelRunsIntentions(owner);
+    if (!hasGptmakerId(owner)) return this.createLocal(owner, input, access);
     return this.withAgentLock(owner.id, async () => {
       await this.assertUniqueName(owner, input.name);
       const id = randomUUID();
@@ -278,6 +298,11 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
   ): Promise<IntentionView> {
     const input = intentionInputSchema.parse(raw);
     const owner = await this.editableAgent(tenantId, agentId);
+    // Só ativar uma intenção inativa é recusado; editar uma já ativa não muda o que já vale.
+    if (input.active && !(await this.rowOf(owner, id)).active) {
+      await this.assertModelRunsIntentions(owner);
+    }
+    if (!hasGptmakerId(owner)) return this.updateLocal(owner, id, input, access);
     return this.withAgentLock(owner.id, async () => {
       const current = await this.rowOf(owner, id);
       assertAccess(current, access);
@@ -329,7 +354,8 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
     id: string,
     access: ManagedAccess = {},
   ): Promise<void> {
-    const owner = requireGptmakerId(await this.agents.getById(tenantId, agentId));
+    const owner = await this.agents.getById(tenantId, agentId);
+    if (!hasGptmakerId(owner)) return this.removeLocal(owner, id, access);
     await this.withAgentLock(owner.id, async () => {
       const current = await this.rowOf(owner, id);
       assertAccess(current, access);
@@ -347,6 +373,59 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
           }
         });
       }
+      await this.db
+        .update(agentIntention)
+        .set({ deletedAt: new Date() })
+        .where(eq(agentIntention.id, current.id));
+    });
+  }
+
+  /**
+   * Agente de motor interno (design D7 de `motor-intencoes-crm`): não há espelho no GPTMaker, então
+   * criar, editar, ativar e apagar gravam só no banco. Nome reservado, nome repetido, limites de
+   * campo e acesso da função valem como no caminho do GPTMaker; o lock serializa as alterações do
+   * mesmo agente como lá.
+   */
+  private createLocal(owner: Agent, input: Input, access: ManagedAccess): Promise<IntentionView> {
+    return this.withAgentLock(owner.id, async () => {
+      await this.assertUniqueName(owner, input.name);
+      const [row] = await this.db
+        .insert(agentIntention)
+        .values({
+          ...this.values(input, [], null),
+          tenantId: owner.tenantId,
+          agentId: owner.id,
+          gptmakerIntentionId: null,
+          managed: access.managed === true,
+        })
+        .returning();
+      return toView(row!, true);
+    });
+  }
+
+  private updateLocal(
+    owner: Agent,
+    id: string,
+    input: Input,
+    access: ManagedAccess,
+  ): Promise<IntentionView> {
+    return this.withAgentLock(owner.id, async () => {
+      const current = await this.rowOf(owner, id);
+      assertAccess(current, access);
+      if (!sameName(current.name, input.name)) await this.assertUniqueName(owner, input.name, id);
+      const [row] = await this.db
+        .update(agentIntention)
+        .set(this.values(input, current.headers, current.tokenEncrypted))
+        .where(eq(agentIntention.id, current.id))
+        .returning();
+      return toView(row!, true);
+    });
+  }
+
+  private removeLocal(owner: Agent, id: string, access: ManagedAccess): Promise<void> {
+    return this.withAgentLock(owner.id, async () => {
+      const current = await this.rowOf(owner, id);
+      assertAccess(current, access);
       await this.db
         .update(agentIntention)
         .set({ deletedAt: new Date() })
@@ -481,7 +560,7 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
     }
   }
 
-  private async editableAgent(tenantId: string, agentId: string): Promise<WithGptmakerId<Agent>> {
+  private async editableAgent(tenantId: string, agentId: string): Promise<Agent> {
     const owner = await this.agents.getById(tenantId, agentId);
     if (owner.status === 'OUT_OF_SYNC') {
       throw new DomainError(
@@ -490,8 +569,7 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
         HttpStatus.CONFLICT,
       );
     }
-    // Intenções do motor interno: change `motor-intencoes-crm`.
-    return requireGptmakerId(owner);
+    return owner;
   }
 
   /** Ids do GPTMaker já ligados a intenções locais do agente (inclusive removidas). */

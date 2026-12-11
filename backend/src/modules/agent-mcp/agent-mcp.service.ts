@@ -1,12 +1,23 @@
-import { requireGptmakerId } from '../../shared/http/agent-mirror';
-import { HttpStatus, Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { hasGptmakerId } from '../../shared/http/agent-mirror';
+import {
+  HttpStatus,
+  Inject,
+  Injectable,
+  Logger,
+  Optional,
+  type OnModuleInit,
+} from '@nestjs/common';
 import {
   type McpConnectionInput,
   mcpConnectionInputSchemaFor,
   type McpConnectionView,
   type McpToolView,
 } from '@gptmaker/contracts';
+import { eq } from 'drizzle-orm';
 import { ZodValidationException } from 'nestjs-zod';
+import { type Database, DB } from '../../shared/database/database.module';
+import { aiModel } from '../../shared/database/schema/index';
+import { engineOf } from '../models';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { DomainError } from '../../shared/http/api-exception.filter';
@@ -18,11 +29,8 @@ import {
 } from '../agents';
 import { GptMakerClient, GptMakerError, type GptMakerMcpTool } from '../gptmaker';
 import { AgentMcpRepository, type McpConnectionRow } from './agent-mcp.repository';
-
-type Headers = Record<string, string>;
-
-const notFound = () =>
-  new DomainError('MCP_CONNECTION_NOT_FOUND', 'Conexão MCP não encontrada', HttpStatus.NOT_FOUND);
+import { LocalMcpConnections } from './local-mcp-connections';
+import { type Headers, headersOf, notFound, resolveHeaders, toView } from './mcp-view';
 
 const LOST = 'A conexão não foi encontrada; remova e crie de novo';
 
@@ -65,32 +73,6 @@ function failure(error: unknown): DomainError {
 
 const isNotFound = (error: unknown) => error instanceof GptMakerError && error.kind === 'NOT_FOUND';
 
-function headersOf(row: McpConnectionRow): Headers {
-  if (!row.headersEncrypted) return {};
-  try {
-    const parsed: unknown = JSON.parse(row.headersEncrypted);
-    return parsed && typeof parsed === 'object' ? (parsed as Headers) : {};
-  } catch {
-    return {};
-  }
-}
-
-function toView(row: McpConnectionRow): McpConnectionView {
-  return {
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    url: row.url,
-    urlType: row.urlType,
-    authType: row.authType,
-    // Só os nomes: o valor é segredo e nunca sai daqui.
-    headerNames: Object.keys(headersOf(row)),
-    status: row.status === 'CONNECTED' ? 'connected' : 'error',
-    lastError: row.lastError,
-    createdAt: row.createdAt.toISOString(),
-  };
-}
-
 const toolName = (tool: GptMakerMcpTool) => tool.name ?? tool.id;
 
 /** Conexões MCP do agente (spec agent-mcp-connections, design D1-D9). */
@@ -105,7 +87,24 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
     private readonly gptmaker: GptMakerClient,
     private readonly agentEvents: AgentEvents,
     @Inject(ENV) private readonly env: Env,
+    /** Agente de motor interno (sem espelho no GPTMaker): conexão local (design D1). */
+    @Optional() private readonly local?: LocalMcpConnections,
+    @Optional() @Inject(DB) private readonly db?: Database,
   ) {}
+
+  /**
+   * Motor interno pelo modelo, o mesmo critério do `ConversationEngines`: o agente que trocou de
+   * modelo mantém o espelho no GPTMaker (`gptmakerAgentId` preenchido) e mesmo assim conversa pelo
+   * motor interno, então só o id não decide o ramo.
+   */
+  private async isInternal(agent: { modelId?: string | null }): Promise<boolean> {
+    if (!this.db || !agent.modelId) return false;
+    const [model] = await this.db
+      .select({ provider: aiModel.provider })
+      .from(aiModel)
+      .where(eq(aiModel.id, agent.modelId));
+    return model ? engineOf(model) === 'internal' : false;
+  }
 
   onModuleInit(): void {
     this.agentEvents.register(this);
@@ -118,14 +117,23 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
 
   async list(tenantId: string, agentId: string): Promise<McpConnectionView[]> {
     await this.agents.getById(tenantId, agentId);
-    return (await this.connections.list(tenantId, agentId)).map(toView);
+    return (await this.connections.list(tenantId, agentId)).map((row) => toView(row));
   }
 
-  async create(tenantId: string, agentId: string, raw: unknown): Promise<McpConnectionView> {
-    // MCP do cliente: o GPTMaker é quem conecta e invoca; no motor interno ainda não existe.
-    const owner = requireGptmakerId(await this.agents.getById(tenantId, agentId));
-    const input = this.parse(raw);
-    const headers = this.resolveHeaders(input, {});
+  async create(
+    tenantId: string,
+    agentId: string,
+    raw: unknown,
+    origin?: string | null,
+  ): Promise<McpConnectionView> {
+    const agent = await this.agents.getById(tenantId, agentId);
+    const parsed = this.parse(raw);
+    // Sem espelho no GPTMaker: o ThinkFlow conecta e invoca (spec engine-mcp-connections).
+    if (!hasGptmakerId(agent) || (await this.isInternal(agent)))
+      return this.localOrFail().create(tenantId, agentId, parsed, origin);
+    const owner = agent;
+    const input = forGptmaker(parsed);
+    const headers = resolveHeaders(input, {});
     const row = await this.connections.insert(tenantId, agentId, {
       name: input.name,
       description: input.description,
@@ -164,13 +172,17 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
     agentId: string,
     id: string,
     raw: unknown,
+    origin?: string | null,
   ): Promise<McpConnectionView> {
-    // MCP do cliente: o GPTMaker é quem conecta e invoca; no motor interno ainda não existe.
-    const owner = requireGptmakerId(await this.agents.getById(tenantId, agentId));
+    const agent = await this.agents.getById(tenantId, agentId);
+    if (!hasGptmakerId(agent) || (await this.isInternal(agent))) {
+      return this.localOrFail().update(tenantId, agentId, id, this.parse(raw), origin);
+    }
+    const owner = agent;
     const row = await this.connections.find(tenantId, agentId, id);
     if (!row) throw notFound();
-    const input = this.parse(raw);
-    const headers = this.resolveHeaders(input, headersOf(row));
+    const input = forGptmaker(this.parse(raw));
+    const headers = resolveHeaders(input, headersOf(row));
     let newId: string | null = null;
     let saved: McpConnectionRow | undefined;
     try {
@@ -201,8 +213,29 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
     return toView(saved ?? row);
   }
 
+  /** Inicia ou reinicia o OAuth (só agente de motor interno; o do GPTMaker usa a change agent-mcp-oauth). */
+  async authorize(
+    tenantId: string,
+    agentId: string,
+    id: string,
+    origin?: string | null,
+  ): Promise<McpConnectionView> {
+    const agent = await this.agents.getById(tenantId, agentId);
+    if (hasGptmakerId(agent) && !(await this.isInternal(agent))) throw notFound();
+    return this.localOrFail().authorize(tenantId, agentId, id, origin);
+  }
+
+  /** Descarta a autorização em curso; a conexão segue aguardando. */
+  async cancelAuthorization(tenantId: string, agentId: string, id: string): Promise<void> {
+    const agent = await this.agents.getById(tenantId, agentId);
+    if (hasGptmakerId(agent) && !(await this.isInternal(agent))) throw notFound();
+    return this.localOrFail().cancelAuthorization(tenantId, agentId, id);
+  }
+
   async remove(tenantId: string, agentId: string, id: string): Promise<void> {
-    await this.agents.getById(tenantId, agentId);
+    const agent = await this.agents.getById(tenantId, agentId);
+    if (!hasGptmakerId(agent) || (await this.isInternal(agent)))
+      return this.localOrFail().remove(tenantId, agentId, id);
     const row = await this.connections.find(tenantId, agentId, id);
     if (!row) throw notFound();
     if (row.gptmakerMcpId) {
@@ -217,6 +250,9 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
   }
 
   async tools(tenantId: string, agentId: string, id: string): Promise<McpToolView[]> {
+    const agent = await this.agents.getById(tenantId, agentId);
+    if (!hasGptmakerId(agent) || (await this.isInternal(agent)))
+      return this.localOrFail().tools(tenantId, agentId, id);
     const { row, mcpId } = await this.remoteOf(tenantId, agentId, id);
     return (await this.listTools(row, mcpId)).map(toToolView);
   }
@@ -228,6 +264,10 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
     toolId: string,
     active: boolean,
   ): Promise<McpToolView> {
+    const agent = await this.agents.getById(tenantId, agentId);
+    if (!hasGptmakerId(agent) || (await this.isInternal(agent))) {
+      return this.localOrFail().setToolActive(tenantId, agentId, id, toolId, active);
+    }
     const { row, mcpId } = await this.remoteOf(tenantId, agentId, id);
     const tool = (await this.listTools(row, mcpId)).find((item) => item.id === toolId);
     if (!tool) {
@@ -253,6 +293,9 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
 
   /** Relê as ferramentas do servidor; as novas ficam inativas até o usuário ativar (spec). */
   async sync(tenantId: string, agentId: string, id: string): Promise<McpToolView[]> {
+    const agent = await this.agents.getById(tenantId, agentId);
+    if (!hasGptmakerId(agent) || (await this.isInternal(agent)))
+      return this.localOrFail().sync(tenantId, agentId, id);
     const { row, mcpId } = await this.remoteOf(tenantId, agentId, id);
     const before = new Set((await this.listTools(row, mcpId)).map(toolName));
     try {
@@ -273,28 +316,16 @@ export class AgentMcpService implements AgentChangeListener, OnModuleInit {
     return (await this.listTools(row, mcpId)).map(toToolView);
   }
 
+  private localOrFail(): LocalMcpConnections {
+    // Só falta no teste unitário do caminho do GPTMaker, que não o injeta.
+    if (!this.local) throw new Error('LocalMcpConnections não configurado');
+    return this.local;
+  }
+
   private parse(raw: unknown): McpConnectionInput {
     const result = mcpConnectionInputSchemaFor(this.env.NODE_ENV === 'development').safeParse(raw);
     if (!result.success) throw new ZodValidationException(result.error);
     return result.data;
-  }
-
-  /** Cabeçalhos sem valor mantêm o atual, de mesmo nome (edição); na criação, são obrigatórios. */
-  private resolveHeaders(input: McpConnectionInput, current: Headers): Headers {
-    const byLower = new Map(Object.entries(current).map(([k, v]) => [k.toLowerCase(), v]));
-    const out: Headers = {};
-    for (const header of input.headers) {
-      const value = header.value?.trim() ? header.value : byLower.get(header.name.toLowerCase());
-      if (value === undefined) {
-        throw new DomainError(
-          'MCP_HEADER_VALUE_REQUIRED',
-          `Informe o valor do cabeçalho ${header.name}`,
-          HttpStatus.UNPROCESSABLE_ENTITY,
-        );
-      }
-      out[header.name] = value;
-    }
-    return out;
   }
 
   private connect(gptmakerAgentId: string, input: McpConnectionInput, headers: Headers) {
@@ -389,5 +420,21 @@ function toToolView(tool: GptMakerMcpTool): McpToolView {
     name: toolName(tool),
     description: tool.description ?? null,
     active: tool.active === true,
+    notice: null,
   };
+}
+
+/**
+ * OAuth só vale no agente de motor interno: no agente com espelho o GPTMaker ainda não o conduz
+ * (change `agent-mcp-oauth`), então é recusado aqui (design D14).
+ */
+function forGptmaker(input: McpConnectionInput) {
+  if (input.authType === 'OAUTH') {
+    throw new DomainError(
+      'MCP_OAUTH_UNSUPPORTED',
+      'Autenticação OAuth ainda não é suportada nesse agente',
+      HttpStatus.UNPROCESSABLE_ENTITY,
+    );
+  }
+  return { ...input, authType: input.authType };
 }

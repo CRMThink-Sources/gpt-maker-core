@@ -10,6 +10,8 @@ import { Modal } from '@/components/modal';
 import { Alert, Badge, buttonClass, Loading, Spinner } from '@/components/ui';
 import {
   breakdownLines,
+  CAPABILITIES_UNKNOWN_LABEL,
+  capabilityBadges,
   catalogItemState,
   filterCatalog,
   formatContext,
@@ -38,6 +40,7 @@ export function InternalModelForm({
   const [catalog, setCatalog] = useState<OpenRouterCatalogView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [onlyTools, setOnlyTools] = useState(false);
   const [selected, setSelected] = useState<OpenRouterCatalogItem | null>(null);
   const [displayName, setDisplayName] = useState('');
   const [description, setDescription] = useState('');
@@ -59,7 +62,10 @@ export function InternalModelForm({
     };
   }, [api]);
 
-  const matches = useMemo(() => filterCatalog(catalog?.items ?? [], query), [catalog, query]);
+  const matches = useMemo(
+    () => filterCatalog(catalog?.items ?? [], query, { onlyTools }),
+    [catalog, query, onlyTools],
+  );
 
   function choose(item: OpenRouterCatalogItem) {
     setSelected(item);
@@ -141,6 +147,14 @@ export function InternalModelForm({
               placeholder="Nome ou id, ex.: gpt-4.1 mini"
               className={inputClass}
             />
+            <label className="mt-2 flex items-center gap-2 text-sm text-zinc-700">
+              <input
+                type="checkbox"
+                checked={onlyTools}
+                onChange={(e) => setOnlyTools(e.target.checked)}
+              />
+              Só modelos com ferramentas
+            </label>
             {matches.length === 0 ? (
               <p className="mt-3 text-sm text-zinc-500">Nenhum modelo encontrado.</p>
             ) : (
@@ -160,6 +174,18 @@ export function InternalModelForm({
                           <span className="font-medium text-zinc-900">{item.name}</span>
                           {state === 'registered' && <Badge tone="zinc">Já cadastrado</Badge>}
                           {state === 'unavailable' && <Badge tone="amber">Sem preço válido</Badge>}
+                        </span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                          {capabilityBadges(item.capabilities).map((badge) => (
+                            <Badge key={badge.key} tone={badge.tone}>
+                              {badge.label}
+                            </Badge>
+                          ))}
+                          {!item.capabilities && (
+                            <span className="text-xs text-zinc-400">
+                              {CAPABILITIES_UNKNOWN_LABEL}
+                            </span>
+                          )}
                         </span>
                         <code className="text-xs text-zinc-400">{item.id}</code>
                         <span className="mt-0.5 block text-xs text-zinc-500">

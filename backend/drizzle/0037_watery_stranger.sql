@@ -1,0 +1,1 @@
+ALTER TABLE "engine_response_trace" ADD COLUMN "prompt" text;

@@ -41,11 +41,15 @@ export interface ChatRequest {
   messages: ChatMessage[];
   tools?: ChatTool[];
   maxTokens?: number;
+  /** Esforço de raciocínio pedido ao provedor (modelos sem raciocínio ignoram). */
+  reasoningEffort?: 'low';
 }
 
 export interface ChatCompletion {
   content: string | null;
   toolCalls: ChatToolCall[];
+  /** `length` = o teto de saída acabou (em modelo de raciocínio, antes do texto). */
+  finishReason: string | null;
   usage: { promptTokens: number; completionTokens: number; reportedCostUsd: number | null };
 }
 
@@ -65,6 +69,7 @@ const responseSchema = z.object({
   choices: z
     .array(
       z.object({
+        finish_reason: z.string().nullish(),
         message: z.object({
           content: z.string().nullish(),
           tool_calls: z
@@ -159,6 +164,7 @@ export class OpenRouterChatClient {
             messages: request.messages,
             ...(request.tools?.length && { tools: request.tools }),
             ...(request.maxTokens && { max_tokens: request.maxTokens }),
+            ...(request.reasoningEffort && { reasoning: { effort: request.reasoningEffort } }),
             // Sem retenção nem treino do provedor sobre as conversas dos clientes.
             provider: { data_collection: 'deny' },
             // Pede o custo real na resposta (usage accounting).
@@ -211,6 +217,7 @@ function parse(payload: unknown): ChatCompletion {
   return {
     content: message.content ?? null,
     toolCalls: message.tool_calls ?? [],
+    finishReason: choices[0]!.finish_reason ?? null,
     usage: {
       promptTokens: usage.prompt_tokens,
       completionTokens: usage.completion_tokens,

@@ -229,6 +229,7 @@
     "FUNCTION_NOT_FOUND": "Função não encontrada",
     "FUNCTION_ANSWERS_INVALID": "Revise as respostas do formulário",
     "MODEL_NOT_ALLOWED": "Modelo inativo ou não permitido pelo plano",
+    "MODEL_LACKS_TOOLS": "Este modelo não executa intenções. Troque por um modelo com ferramentas ou desative as intenções ativas do atendente.",
     "AGENT_CREATION_IN_PROGRESS": "Outro atendente está sendo criado; aguarde e tente de novo"
   },
   "engine": {
@@ -245,7 +246,7 @@
       "website_training": "Treinamento por site",
       "document_training": "Treinamento por documento",
       "training_image": "Imagem do texto de treinamento (não é enviada ao cliente)",
-      "knowledge_by_function": "Conhecimento por função",
+      "function_transfer": "Transferência para outros agentes pela função",
       "audio_input": "Áudio recebido (é ignorado)",
       "reminder": "Lembrete ao cliente",
       "message_grouping": "Agrupamento de mensagens"

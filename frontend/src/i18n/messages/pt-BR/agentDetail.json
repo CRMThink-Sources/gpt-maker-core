@@ -31,12 +31,14 @@
       "settings": "Configurações",
       "trainings": "Treinamentos",
       "intentions": "Intenções",
-      "triggers": "Gatilhos"
+      "triggers": "Gatilhos",
+      "chats": "Conversas"
     },
     "test": "Testar",
     "description": "{type} · criado em {date}",
     "sections": "Seções do atendente",
-    "outOfSync": "O atendente não foi encontrado no GPTMaker e não pode ser alterado. Fale com o suporte."
+    "outOfSync": "O atendente não foi encontrado no GPTMaker e não pode ser alterado. Fale com o suporte.",
+    "toolsWarning": "Este atendente tem {count} intenção(ões) ativa(s), mas o modelo atual não executa intenções. Elas não serão usadas nas conversas: troque o modelo ou desative as intenções."
   },
   "settings": {
     "modelsError": "Não foi possível carregar os modelos.",
@@ -68,7 +70,9 @@
     "neverCalled": "O atendente ainda não consultou o CRM.",
     "confirmTitle": "Desligar o acesso ao CRM?",
     "turnOff": "Desligar",
-    "confirmBody": "O atendente deixa de consultar o cliente da conversa e os negócios dele no Bitrix24. As escolhas de campos em \"CRM para o atendente\" continuam salvas e você pode ligar o acesso de novo quando quiser."
+    "confirmBody": "O atendente deixa de consultar o cliente da conversa e os negócios dele no Bitrix24. As escolhas de campos em \"CRM para o atendente\" continuam salvas e você pode ligar o acesso de novo quando quiser.",
+    "enabledInternal": "Habilitado",
+    "enablingInternal": "Habilitando o acesso ao CRM…"
   },
   "errors": {
     "VALIDATION_ERROR": "Alguns campos estão inválidos. Revise e tente de novo.",
@@ -78,6 +82,7 @@
     "AGENT_OUT_OF_SYNC": "O atendente não foi encontrado no GPTMaker; fale com o suporte.",
     "AGENT_INACTIVE_BY_SYSTEM": "O atendente foi inativado pelo sistema e volta sozinho quando a causa for resolvida.",
     "MODEL_NOT_ALLOWED": "Modelo inativo ou não permitido pelo plano.",
+    "MODEL_LACKS_TOOLS": "Este modelo não executa intenções. Troque por um modelo com ferramentas ou desative as intenções ativas do atendente.",
     "GPTMAKER_REJECTED": "O GPTMaker recusou os dados do atendente; nada foi alterado. Revise os campos.",
     "GPTMAKER_UNAVAILABLE": "Não foi possível concluir no GPTMaker agora; nada foi alterado. Tente de novo em instantes.",
     "CRM_UNAVAILABLE": "O Bitrix24 não respondeu agora. Aguarde um pouco e tente de novo.",

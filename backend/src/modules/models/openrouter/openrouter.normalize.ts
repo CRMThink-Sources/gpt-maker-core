@@ -1,3 +1,4 @@
+import type { ModelCapabilities } from '@gptmaker/contracts';
 import { OpenRouterError } from './openrouter.errors';
 
 /** Modelo do catálogo já normalizado: preços em USD por token, `null` quando inválidos. */
@@ -9,6 +10,8 @@ export interface NormalizedOpenRouterModel {
   priceCompletionUsd: number | null;
   /** `false` = sem preço válido, não pode ser cadastrado (spec openrouter-models). */
   available: boolean;
+  /** `null` = o OpenRouter não informou `supported_parameters` (desconhecido, não "sem recursos"). */
+  capabilities: ModelCapabilities | null;
 }
 
 /**
@@ -27,6 +30,35 @@ function parseContextLength(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
 }
 
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((v): v is string => typeof v === 'string').map((v) => v.trim()))]
+    .filter(Boolean)
+    .sort();
+}
+
+/**
+ * Capacidades a partir de `supported_parameters` e `architecture`. Sem a lista de parâmetros o
+ * resultado é `null` (desconhecido): só lista presente, mesmo vazia, permite dizer "sem ferramentas"
+ * (design D1/D3, spec openrouter-models).
+ */
+export function parseCapabilities(
+  supportedParameters: unknown,
+  architecture: unknown,
+): ModelCapabilities | null {
+  if (!Array.isArray(supportedParameters)) return null;
+  const parameters = stringList(supportedParameters);
+  const arch = (architecture ?? {}) as { input_modalities?: unknown; output_modalities?: unknown };
+  return {
+    supportsTools: parameters.includes('tools'),
+    reasoning: parameters.includes('reasoning'),
+    structuredOutputs: parameters.includes('structured_outputs'),
+    parameters,
+    inputModalities: stringList(arch.input_modalities),
+    outputModalities: stringList(arch.output_modalities),
+  };
+}
+
 /** Converte a resposta de `GET /models`; itens sem `id` são ignorados, ids repetidos ficam com o primeiro. */
 export function normalizeCatalog(payload: unknown): NormalizedOpenRouterModel[] {
   const data = (payload as { data?: unknown } | null | undefined)?.data;
@@ -41,6 +73,8 @@ export function normalizeCatalog(payload: unknown): NormalizedOpenRouterModel[] 
       name?: unknown;
       context_length?: unknown;
       pricing?: { prompt?: unknown; completion?: unknown } | null;
+      supported_parameters?: unknown;
+      architecture?: unknown;
     } | null;
     const id = typeof item?.id === 'string' ? item.id.trim() : '';
     if (!id || seen.has(id)) continue;
@@ -54,6 +88,7 @@ export function normalizeCatalog(payload: unknown): NormalizedOpenRouterModel[] 
       pricePromptUsd,
       priceCompletionUsd,
       available: pricePromptUsd !== null && priceCompletionUsd !== null,
+      capabilities: parseCapabilities(item?.supported_parameters, item?.architecture),
     });
   }
   return models;

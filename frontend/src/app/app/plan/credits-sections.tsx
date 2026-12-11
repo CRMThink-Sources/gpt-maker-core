@@ -282,6 +282,11 @@ export function UsageSection({ cycleStart }: { cycleStart: string | null }) {
                           {t('usage.functionReview')}
                         </span>
                       )}
+                      {row.kind === 'RESPONSE_ANALYSIS' && (
+                        <span className="ml-2 text-xs text-zinc-500">
+                          {t('usage.responseAnalysis')}
+                        </span>
+                      )}
                       {row.kind === 'HALLUCINATION_ANALYSIS' && (
                         <span className="ml-2 text-xs text-zinc-500">
                           {t('usage.hallucinationAnalysis')}
@@ -291,7 +296,7 @@ export function UsageSection({ cycleStart }: { cycleStart: string | null }) {
                     <td className="py-2 pr-4 text-right tabular-nums text-zinc-700">
                       {row.kind === 'FUNCTION_REVIEW'
                         ? t('usage.fields', { count: row.responses })
-                        : row.kind === 'HALLUCINATION_ANALYSIS'
+                        : row.kind === 'HALLUCINATION_ANALYSIS' || row.kind === 'RESPONSE_ANALYSIS'
                           ? t('usage.analyses', { count: row.responses })
                           : credits(format, row.responses)}
                     </td>

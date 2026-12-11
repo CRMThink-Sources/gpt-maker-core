@@ -1,5 +1,4 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { RedisContainer, StartedRedisContainer } from '@testcontainers/redis';
 import { and, eq } from 'drizzle-orm';
@@ -10,7 +9,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Tenant } from '../../src/modules/tenancy/tenant.service';
 import { BitrixClient } from '../../src/modules/bitrix/bitrix.client';
 import { BotEventsService } from '../../src/modules/channel/bot-events.service';
+import type { InboundBatcher } from '../../src/modules/channel/inbound-batcher';
 import { HumanAttendance, humanFlagKey } from '../../src/modules/channel/human-attendance';
+import { DialogSession, SESSION_DEBOUNCE_MS } from '../../src/modules/channel/dialog-session';
 import { gptmakerChatIdFor, HumanHandoff } from '../../src/modules/channel/human-handoff';
 import { OutOfHoursHandler } from '../../src/modules/channel/out-of-hours.handler';
 import type { InboundMessage } from '../../src/modules/channel/inbound-message';
@@ -333,7 +334,14 @@ describe('atendimento humano', () => {
   });
 
   describe('bot entrando no chat (sessão nova)', () => {
-    const service = () => new BotEventsService({} as AmqpConnection, db, redis, handoff);
+    const service = () =>
+      new BotEventsService(
+        db,
+        redis,
+        handoff,
+        new DialogSession(db),
+        {} as InboundBatcher, // o evento de entrada no chat não usa a junção
+      );
 
     it('diálogo com humano: encerra o atendimento humano', async () => {
       await stubAll();
@@ -345,6 +353,63 @@ describe('atendimento humano', () => {
         }),
       ).resolves.toBe('human-stopped');
       expect(await human.isActive(owner.id, 'chat6')).toBe(false);
+    });
+
+    it('marca o início da sessão e repetição logo depois não move a marca', async () => {
+      await stubAll();
+      const join = (dialogId: string) =>
+        service().handle(owner, {
+          event: 'ONIMBOTV2JOINCHAT',
+          data: { bot: { id: '456' }, dialogId },
+        });
+      const startedAt = async (dialogId: string) => {
+        const [row] = await db
+          .select({ at: schema.dialogState.sessionStartedAt })
+          .from(schema.dialogState)
+          .where(
+            and(
+              eq(schema.dialogState.tenantId, owner.id),
+              eq(schema.dialogState.dialogId, dialogId),
+            ),
+          );
+        return row?.at ?? null;
+      };
+
+      expect(await startedAt('chat30')).toBeNull();
+      await join('chat30');
+      const first = await startedAt('chat30');
+      expect(first).toBeInstanceOf(Date);
+      await join('chat30');
+      expect(await startedAt('chat30')).toEqual(first);
+    });
+
+    it('sessão antiga avança a marca; sessão de outro tenant ou diálogo não é afetada', async () => {
+      const session = new DialogSession(db);
+      const who = { tenantId: owner.id, agentId };
+      const t0 = new Date('2026-12-01T10:00:00Z');
+      expect(await session.start({ ...who, dialogId: 'chat31', now: t0 })).toBe(true);
+      expect(await session.start({ ...who, dialogId: 'chat32', now: t0 })).toBe(true);
+      // Dentro da janela: ignorado. Fora dela: avança. Nunca recua.
+      const soon = new Date(t0.getTime() + SESSION_DEBOUNCE_MS - 1000);
+      expect(await session.start({ ...who, dialogId: 'chat31', now: soon })).toBe(false);
+      const later = new Date(t0.getTime() + SESSION_DEBOUNCE_MS + 1000);
+      expect(await session.start({ ...who, dialogId: 'chat31', now: later })).toBe(true);
+      expect(await session.start({ ...who, dialogId: 'chat31', now: t0 })).toBe(false);
+
+      const rows = await db
+        .select({ id: schema.dialogState.dialogId, at: schema.dialogState.sessionStartedAt })
+        .from(schema.dialogState)
+        .where(eq(schema.dialogState.tenantId, owner.id));
+      const at = (id: string) => rows.find((r) => r.id === id)?.at;
+      expect(at('chat31')).toEqual(later);
+      expect(at('chat32')).toEqual(t0);
+    });
+
+    it('não mexe em human_active ao marcar a sessão', async () => {
+      await stubAll();
+      await handoff.start({ tenantId: owner.id, agentId, dialogId: 'chat33' });
+      await new DialogSession(db).start({ tenantId: owner.id, agentId, dialogId: 'chat33' });
+      expect(await human.isActive(owner.id, 'chat33')).toBe(true);
     });
 
     it('diálogo sem humano ou bot de outro portal', async () => {

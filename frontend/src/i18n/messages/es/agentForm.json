@@ -229,6 +229,7 @@
     "FUNCTION_NOT_FOUND": "Función no encontrada",
     "FUNCTION_ANSWERS_INVALID": "Revise las respuestas del formulario",
     "MODEL_NOT_ALLOWED": "Modelo inactivo o no permitido por el plan",
+    "MODEL_LACKS_TOOLS": "Este modelo no ejecuta intenciones. Cambie a un modelo con herramientas o desactive las intenciones activas del asistente.",
     "AGENT_CREATION_IN_PROGRESS": "Se está creando otro asistente; espere e inténtelo de nuevo"
   },
   "engine": {
@@ -245,7 +246,7 @@
       "website_training": "Entrenamiento por sitio web",
       "document_training": "Entrenamiento por documento",
       "training_image": "Imagen del texto de entrenamiento (no se envía al cliente)",
-      "knowledge_by_function": "Conocimiento por función",
+      "function_transfer": "Transferencia a otros agentes desde una función",
       "audio_input": "Audio recibido (se ignora)",
       "reminder": "Recordatorio al cliente",
       "message_grouping": "Agrupación de mensajes"

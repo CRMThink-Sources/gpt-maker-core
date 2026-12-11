@@ -9,5 +9,24 @@ export type {
   EngineReply,
   EngineUsage,
 } from './engine.types';
+export {
+  ENGINE_TOOLBOX,
+  noTools,
+  type EngineToolbox,
+  type ToolOffer,
+  type ToolRunResult,
+  type ToolTrace,
+} from './internal-extensions';
 export { ConversationHistoryService, approxTokens } from './conversation-history.service';
 export { ConversationRetentionJob } from './conversation-retention.job';
+export { EngineFailureRepository, type StoredFailure } from './engine-failure.repository';
+export { CallPayloadRepository, type StoredCallPayload } from './call-payload.repository';
+export { parseRounds } from './model-rounds';
+export { ResponseTraceRepository, type StoredResponseTrace } from './response-trace.repository';
+export {
+  parseLookup,
+  parsePromptBlob,
+  parseTraceBlob,
+  type StoredTraceKnowledge,
+  type StoredTraceTool,
+} from './response-trace';

@@ -8,11 +8,16 @@ const api = vi.fn();
 const stableApi = (...a: unknown[]) => api(...a);
 let canManage = true;
 let agentStatus = 'ACTIVE';
+let engine = 'gptmaker';
 vi.mock('../../session-provider', () => ({
-  useAppSession: () => ({ session: { canManage }, api: stableApi }),
+  useAppSession: () => ({
+    session: { canManage },
+    api: stableApi,
+    config: { apiBaseUrl: 'https://api.exemplo.com' },
+  }),
 }));
 vi.mock('./agent-context', () => ({
-  useAgent: () => ({ agent: { id: 'ag1', name: 'Ana', status: agentStatus } }),
+  useAgent: () => ({ agent: { id: 'ag1', name: 'Ana', status: agentStatus, engine } }),
 }));
 
 const connection = (patch: Partial<McpConnectionView> = {}): McpConnectionView => ({
@@ -25,6 +30,8 @@ const connection = (patch: Partial<McpConnectionView> = {}): McpConnectionView =
   headerNames: ['Authorization'],
   status: 'connected',
   lastError: null,
+  authorizationUrl: null,
+  toolsTruncated: false,
   createdAt: '2026-11-12T10:00:00Z',
   ...patch,
 });
@@ -34,6 +41,7 @@ const tool = (patch: Partial<McpToolView> = {}): McpToolView => ({
   name: 'consultar_pedido',
   description: 'Busca o pedido',
   active: true,
+  notice: null,
   ...patch,
 });
 
@@ -41,6 +49,7 @@ beforeEach(() => {
   api.mockReset();
   canManage = true;
   agentStatus = 'ACTIVE';
+  engine = 'gptmaker';
 });
 afterEach(cleanup);
 
@@ -267,5 +276,160 @@ describe('bloco Conexões MCP', () => {
     await screen.findByText('ERP');
     expect(screen.queryByRole('button', { name: 'Adicionar conexão' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Editar ERP' })).toBeNull();
+  });
+});
+
+describe('OAuth no agente de motor interno', () => {
+  const popup = { location: { href: '' }, close: vi.fn(), closed: false };
+
+  beforeEach(() => {
+    engine = 'internal';
+    popup.location.href = '';
+    popup.close.mockReset();
+    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('agente do GPTMaker não oferece OAuth', async () => {
+    engine = 'gptmaker';
+    api.mockResolvedValueOnce([]);
+    render(<McpConnectionsCard />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar conexão' }));
+
+    expect(screen.queryByLabelText('Autenticação')).toBeNull();
+  });
+
+  it('escolher OAuth esconde os cabeçalhos e salvar abre a janela do provedor', async () => {
+    api.mockResolvedValueOnce([]);
+    api.mockResolvedValueOnce(
+      connection({
+        authType: 'OAUTH',
+        status: 'pending_auth',
+        headerNames: [],
+        authorizationUrl: 'https://auth.exemplo.com/authorize?x=1',
+      }),
+    );
+    api.mockResolvedValue([]);
+    render(<McpConnectionsCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar conexão' }));
+    const dialog = await screen.findByRole('dialog');
+    fillValid(dialog);
+
+    fireEvent.change(within(dialog).getByLabelText('Autenticação'), { target: { value: 'OAUTH' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(popup.location.href).toBe('https://auth.exemplo.com/authorize?x=1'));
+    const post = api.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(post![1].body)).toMatchObject({ authType: 'OAUTH', headers: [] });
+  });
+
+  it('conexão aguardando mostra "Autorizar"; o aviso da API conclui e recarrega', async () => {
+    api.mockResolvedValueOnce([
+      connection({ authType: 'OAUTH', status: 'pending_auth', headerNames: [] }),
+    ]);
+    api.mockResolvedValueOnce(
+      connection({
+        authType: 'OAUTH',
+        status: 'pending_auth',
+        headerNames: [],
+        authorizationUrl: 'https://auth.exemplo.com/authorize?x=1',
+      }),
+    );
+    api.mockResolvedValue([connection({ authType: 'OAUTH', headerNames: [] })]);
+    render(<McpConnectionsCard />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Autorizar ERP' }));
+    await waitFor(() => expect(popup.location.href).toContain('auth.exemplo.com'));
+    expect(screen.getByRole('button', { name: 'Cancelar autorização de ERP' })).toBeTruthy();
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: 'https://api.exemplo.com',
+        source: popup as unknown as MessageEventSource,
+        data: { type: 'mcp-oauth', status: 'connected' },
+      }),
+    );
+
+    expect(await screen.findByText('Conexão autorizada.')).toBeTruthy();
+    expect(popup.close).toHaveBeenCalled();
+  });
+
+  it('aviso de outra origem é ignorado', async () => {
+    api.mockResolvedValueOnce([
+      connection({ authType: 'OAUTH', status: 'reauth_required', headerNames: [] }),
+    ]);
+    api.mockResolvedValueOnce(
+      connection({ authorizationUrl: 'https://auth.exemplo.com/authorize?x=1' }),
+    );
+    render(<McpConnectionsCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Autorizar ERP' }));
+    await waitFor(() => expect(popup.location.href).toContain('auth.exemplo.com'));
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: 'https://evil.com',
+        source: popup as unknown as MessageEventSource,
+        data: { type: 'mcp-oauth', status: 'connected' },
+      }),
+    );
+
+    expect(screen.queryByText('Conexão autorizada.')).toBeNull();
+  });
+
+  it('avisa que o chat de teste executa as ferramentas de verdade', async () => {
+    api.mockResolvedValueOnce([connection()]);
+    render(<McpConnectionsCard />);
+
+    expect(await screen.findByText(/chama as ferramentas MCP de verdade/)).toBeTruthy();
+  });
+
+  it('Cancelar descarta a autorização em curso', async () => {
+    api.mockResolvedValueOnce([
+      connection({ authType: 'OAUTH', status: 'pending_auth', headerNames: [] }),
+    ]);
+    api.mockResolvedValueOnce(
+      connection({ authorizationUrl: 'https://auth.exemplo.com/authorize?x=1' }),
+    );
+    api.mockResolvedValue(undefined);
+    render(<McpConnectionsCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Autorizar ERP' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar autorização de ERP' }));
+
+    await waitFor(() =>
+      expect(
+        api.mock.calls.some(
+          ([path, init]) => String(path).endsWith('/oauth/authorize') && init?.method === 'DELETE',
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it('pop-up bloqueado: avisa e não chama a API', async () => {
+    api.mockResolvedValueOnce([
+      connection({ authType: 'OAUTH', status: 'pending_auth', headerNames: [] }),
+    ]);
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    render(<McpConnectionsCard />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Autorizar ERP' }));
+
+    expect(await screen.findByText(/Libere os pop-ups/)).toBeTruthy();
+    expect(api).toHaveBeenCalledTimes(1);
+  });
+
+  it('Cancelar fecha a janela do provedor', async () => {
+    api.mockResolvedValueOnce([
+      connection({ authType: 'OAUTH', status: 'pending_auth', headerNames: [] }),
+    ]);
+    api.mockResolvedValueOnce(
+      connection({ authorizationUrl: 'https://auth.exemplo.com/authorize?x=1' }),
+    );
+    api.mockResolvedValue(undefined);
+    render(<McpConnectionsCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Autorizar ERP' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar autorização de ERP' }));
+
+    await waitFor(() => expect(popup.close).toHaveBeenCalled());
   });
 });

@@ -4,11 +4,21 @@ import {
   type AdminAgentFunction,
   AdminAgentIntention,
   type AdminAgentTraining,
+  type AdminAgentToolCalls,
+  type AdminAgentToolCallsQuery,
   type AdminAgentUsage,
   type AdminAgentUsageQuery,
   type AdminAgentView,
+  type ChatDialogPage,
+  type ChatDialogsQuery,
+  type ChatMessagePage,
+  type ChatMessagesQuery,
+  type AdminResponseTraceView,
+  type CallPayloadView,
 } from '@gptmaker/contracts';
 import { and, asc, eq, gte, isNull, lt, ne, sql } from 'drizzle-orm';
+import { ENV } from '../../config/config.module';
+import type { Env } from '../../config/env';
 import { DB, type Database } from '../../shared/database/database.module';
 import {
   agent,
@@ -19,11 +29,14 @@ import {
   aiModel,
   creditLedger,
   engineUsage,
+  responseAnalysis,
   training,
 } from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
+import { ChatsService } from '../chats';
+import { ToolCallRepository } from '../engine-tools';
 import { engineOf, PricingSettingsService } from '../models';
-import { buildAgentUsage } from './agent-usage';
+import { buildAgentUsage, buildAnalysisUsage } from './agent-usage';
 import { AuditService } from './audit.service';
 
 const DAY_MS = 86_400_000;
@@ -63,12 +76,20 @@ export class AgentAdminService {
     @Inject(DB) private readonly db: Database,
     private readonly audit: AuditService,
     private readonly pricing: PricingSettingsService,
+    private readonly toolCallRepository: ToolCallRepository,
+    private readonly chats: ChatsService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   /** Agente do tenant da rota; qualquer outro caso é 404 sem distinguir (regra do projeto). */
   private async find(tenantId: string, agentId: string) {
     const [row] = await this.db
-      .select({ agent, model: aiModel.displayName, provider: aiModel.provider })
+      .select({
+        agent,
+        model: aiModel.displayName,
+        provider: aiModel.provider,
+        supportsTools: aiModel.supportsTools,
+      })
       .from(agent)
       .leftJoin(aiModel, eq(aiModel.id, agent.modelId))
       .where(and(eq(agent.id, agentId), eq(agent.tenantId, tenantId), ne(agent.status, 'DELETED')));
@@ -76,8 +97,97 @@ export class AgentAdminService {
     return row;
   }
 
+  /**
+   * Leitura de conversas: confere o agente (404) e grava `agent.chats.view` ANTES de ler o
+   * conteúdo; sem a auditoria nada é entregue (503). Só ids na auditoria, nunca nome nem texto.
+   */
+  private async auditChats(
+    tenantId: string,
+    agentId: string,
+    operatorId: string,
+    after: Record<string, string> | null,
+  ): Promise<void> {
+    await this.chats.access(tenantId, agentId);
+    try {
+      await this.audit.record({
+        actorId: operatorId,
+        action: 'agent.chats.view',
+        entityType: 'agent',
+        entityId: agentId,
+        tenantId,
+        after,
+      });
+    } catch (error) {
+      this.logger.error(
+        { err: error, agentId, operatorId },
+        'auditoria agent.chats.view não gravada',
+      );
+      throw new DomainError(
+        'AUDIT_UNAVAILABLE',
+        'Não foi possível registrar o acesso na auditoria; a conversa não foi exibida. Tente novamente.',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+  }
+
+  async chatDialogs(
+    tenantId: string,
+    agentId: string,
+    operatorId: string,
+    query: ChatDialogsQuery,
+  ): Promise<ChatDialogPage> {
+    await this.auditChats(tenantId, agentId, operatorId, null);
+    return this.chats.listDialogs(tenantId, agentId, query);
+  }
+
+  async chatMessages(
+    tenantId: string,
+    agentId: string,
+    operatorId: string,
+    dialogId: string,
+    query: ChatMessagesQuery,
+  ): Promise<ChatMessagePage> {
+    await this.auditChats(tenantId, agentId, operatorId, { dialogId });
+    return this.chats.messages(tenantId, agentId, dialogId, query, true);
+  }
+
+  async chatTrace(
+    tenantId: string,
+    agentId: string,
+    operatorId: string,
+    dialogId: string,
+    messageId: string,
+  ): Promise<AdminResponseTraceView> {
+    await this.auditChats(tenantId, agentId, operatorId, { dialogId, messageId });
+    return this.chats.adminTrace(tenantId, agentId, dialogId, messageId);
+  }
+
+  async chatResponseCall(
+    tenantId: string,
+    agentId: string,
+    operatorId: string,
+    dialogId: string,
+    messageId: string,
+    callIndex: number,
+  ): Promise<CallPayloadView> {
+    await this.auditChats(tenantId, agentId, operatorId, { dialogId, messageId });
+    return this.chats.responseCall(tenantId, agentId, dialogId, messageId, callIndex);
+  }
+
+  async chatFailureCall(
+    tenantId: string,
+    agentId: string,
+    operatorId: string,
+    dialogId: string,
+    failureId: string,
+    callIndex: number,
+  ): Promise<CallPayloadView> {
+    await this.auditChats(tenantId, agentId, operatorId, { dialogId, failureId });
+    return this.chats.failureCall(tenantId, agentId, dialogId, failureId, callIndex);
+  }
+
   async view(tenantId: string, agentId: string, operatorId: string): Promise<AdminAgentView> {
-    const { agent: row, model, provider } = await this.find(tenantId, agentId);
+    const { agent: row, model, provider, supportsTools } = await this.find(tenantId, agentId);
     try {
       await this.audit.record({
         actorId: operatorId,
@@ -141,6 +251,8 @@ export class AgentAdminService {
         ),
     ]);
 
+    const activeIntentions = intentions.filter((i) => i.active).length;
+
     return {
       id: row.id,
       tenantId: row.tenantId,
@@ -150,6 +262,8 @@ export class AgentAdminService {
       engine: provider ? engineOf({ provider }) : 'gptmaker',
       gptmakerAgentId: row.gptmakerAgentId,
       model,
+      // Mesma regra do portal (spec agent-engine-tools): só modelo que se sabe sem ferramentas.
+      toolsWarning: supportsTools === false && activeIntentions > 0 ? { activeIntentions } : null,
       status: row.status,
       inactiveReason: row.inactiveReason,
       behavior: row.behavior,
@@ -184,13 +298,8 @@ export class AgentAdminService {
     };
   }
 
-  async usage(
-    tenantId: string,
-    agentId: string,
-    query: AdminAgentUsageQuery,
-  ): Promise<AdminAgentUsage> {
-    const { provider } = await this.find(tenantId, agentId);
-    const settings = await this.pricing.values();
+  /** Período em dias de Brasília: sem `to` vale hoje, sem `from` valem os últimos 30 dias. */
+  private resolvePeriod(query: { from?: string; to?: string }): { from: string; to: string } {
     const to = query.to ?? brazilDate(new Date());
     const from =
       query.from ??
@@ -204,6 +313,17 @@ export class AgentAdminService {
         HttpStatus.BAD_REQUEST,
       );
     }
+    return { from, to };
+  }
+
+  async usage(
+    tenantId: string,
+    agentId: string,
+    query: AdminAgentUsageQuery,
+  ): Promise<AdminAgentUsage> {
+    const { provider } = await this.find(tenantId, agentId);
+    const settings = await this.pricing.values();
+    const { from, to } = this.resolvePeriod(query);
     const rates = { usdBrl: settings.usdBrl, creditValueBrl: settings.creditValueBrl };
     const header = { from, to, ...rates };
 
@@ -212,6 +332,7 @@ export class AgentAdminService {
         measured: false,
         ...header,
         ...buildAgentUsage({ ...header, usage: [], credits: [], rates }),
+        analyses: buildAnalysisUsage({ analyses: [], credits: [], rates }),
       };
     }
 
@@ -221,7 +342,8 @@ export class AgentAdminService {
     const usageDay = sql<string>`to_char((${engineUsage.createdAt} at time zone ${TZ_SQL})::date, 'YYYY-MM-DD')`;
     const creditDay = sql<string>`to_char((${creditLedger.createdAt} at time zone ${TZ_SQL})::date, 'YYYY-MM-DD')`;
 
-    const [usage, credits] = await Promise.all([
+    const analysisDay = sql<string>`to_char((${responseAnalysis.createdAt} at time zone ${TZ_SQL})::date, 'YYYY-MM-DD')`;
+    const [usage, credits, analyses, analysisCredits] = await Promise.all([
       this.db
         .select({
           date: usageDay,
@@ -260,6 +382,46 @@ export class AgentAdminService {
           ),
         )
         .groupBy(creditDay),
+      // Análises por IA de respostas: custo informado pelo provedor (nulo fica de fora da soma).
+      this.db
+        .select({
+          date: analysisDay,
+          analyses: sql<number>`count(*)::int`,
+          partial: sql<number>`count(*) filter (where ${responseAnalysis.partial})::int`,
+          truncated: sql<number>`count(*) filter (where ${responseAnalysis.truncated})::int`,
+          withoutCost: sql<number>`count(*) filter (where ${responseAnalysis.reportedCostUsd} is null)::int`,
+          promptTokens: sql<number>`coalesce(sum(${responseAnalysis.promptTokens}), 0)::int`,
+          completionTokens: sql<number>`coalesce(sum(${responseAnalysis.completionTokens}), 0)::int`,
+          costUsd: sql<string>`coalesce(sum(${responseAnalysis.reportedCostUsd}), 0)`,
+        })
+        .from(responseAnalysis)
+        .where(
+          and(
+            eq(responseAnalysis.tenantId, tenantId),
+            eq(responseAnalysis.agentId, agentId),
+            gte(responseAnalysis.createdAt, start),
+            lt(responseAnalysis.createdAt, end),
+          ),
+        )
+        .groupBy(analysisDay),
+      // O que o razão debitou pelas análises (o fato), não o valor gravado na linha.
+      this.db
+        .select({
+          date: creditDay,
+          credits: sql<number>`coalesce(-sum(${creditLedger.amount}), 0)::int`,
+        })
+        .from(creditLedger)
+        .where(
+          and(
+            eq(creditLedger.tenantId, tenantId),
+            eq(creditLedger.agentId, agentId),
+            eq(creditLedger.type, 'DEBIT'),
+            eq(creditLedger.refType, 'response_analysis'),
+            gte(creditLedger.createdAt, start),
+            lt(creditLedger.createdAt, end),
+          ),
+        )
+        .groupBy(creditDay),
     ]);
 
     return {
@@ -271,6 +433,62 @@ export class AgentAdminService {
         credits,
         rates,
       }),
+      analyses: buildAnalysisUsage({
+        analyses: analyses.map((a) => ({ ...a, costUsd: Number(a.costUsd) })),
+        credits: analysisCredits,
+        rates,
+      }),
+    };
+  }
+
+  /**
+   * Chamadas de ferramenta do agente (spec agent-admin-view, "Chamadas de ferramenta"): só
+   * metadados, então não grava `agent.view`. Agente do GPTMaker não registra ferramentas.
+   */
+  async toolCalls(
+    tenantId: string,
+    agentId: string,
+    query: AdminAgentToolCallsQuery,
+  ): Promise<AdminAgentToolCalls> {
+    const { provider } = await this.find(tenantId, agentId);
+    const { from, to } = this.resolvePeriod(query);
+    const retentionDays = this.env.ENGINE_TOOL_CALL_RETENTION_DAYS;
+    if ((provider ? engineOf({ provider }) : 'gptmaker') !== 'internal') {
+      return { measured: false, retentionDays, from, to, summary: [], items: [], nextCursor: null };
+    }
+
+    // Janela em dias de Brasília: [from 00:00, to+1 00:00), a mesma do uso.
+    const [window] = await this.db
+      .select({
+        start: sql<Date>`(${from}::date)::timestamp at time zone ${TZ_SQL}`,
+        end: sql<Date>`((${to}::date + 1))::timestamp at time zone ${TZ_SQL}`,
+      })
+      .from(sql`(select 1) as one`);
+    const filter = {
+      tenantId,
+      agentId,
+      from: new Date(window!.start),
+      to: new Date(window!.end),
+      kind: query.kind,
+      outcome: query.outcome,
+      source: query.source,
+    };
+    const [summary, page] = await Promise.all([
+      this.toolCallRepository.summary(filter),
+      this.toolCallRepository.list(filter, query.limit, query.cursor),
+    ]);
+    return {
+      measured: true,
+      retentionDays,
+      from,
+      to,
+      // O banco guarda texto; os conjuntos fechados vêm do próprio motor (design D1).
+      summary: summary as AdminAgentToolCalls['summary'],
+      items: page.items.map((row) => ({
+        ...row,
+        createdAt: row.createdAt.toISOString(),
+      })) as AdminAgentToolCalls['items'],
+      nextCursor: page.nextCursor,
     };
   }
 }

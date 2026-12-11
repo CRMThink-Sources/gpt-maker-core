@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import type { EngineKind } from './agents';
 import type { Locale } from './locale';
-import type { AiModelProvider, ModelPriceDrift, ModelPriceSnapshot } from './models';
+import type {
+  AiModelProvider,
+  ModelCapabilities,
+  ModelCapabilitiesDrift,
+  ModelPriceDrift,
+  ModelPriceSnapshot,
+} from './models';
 
 /**
  * Backoffice (spec admin-backoffice, design D17): operadores com senha + TOTP, perfis `ADMIN`
@@ -254,6 +260,10 @@ export interface AdminModelView {
   priceSnapshot: ModelPriceSnapshot | null;
   /** Preenchido só quando o preço atual do OpenRouter diverge do gravado. */
   priceDrift: ModelPriceDrift | null;
+  /** Capacidades gravadas no cadastro; `null` para modelo do GPTMaker ou ainda sem foto. */
+  capabilities: ModelCapabilities | null;
+  /** Preenchido só quando as capacidades atuais do OpenRouter diferem das gravadas. */
+  capabilitiesDrift: ModelCapabilitiesDrift | null;
   /**
    * Reconciliação dos últimos 30 dias: média real (créditos do GPTMaker ÷ respostas), custo
    * sugerido (média dos últimos 7 dias) e se está defasado (7 dias seguidos fora do custo).

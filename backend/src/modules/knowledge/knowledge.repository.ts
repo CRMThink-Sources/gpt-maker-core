@@ -179,7 +179,8 @@ export class KnowledgeRepository {
     agentId: string;
     embedding: number[];
     limit: number;
-    maxDistance: number;
+    /** Sem ele, devolve os `limit` mais próximos qualquer que seja a distância (o rastro quer a menor). */
+    maxDistance?: number;
     now?: Date;
   }): Promise<FoundChunk[]> {
     const now = input.now ?? new Date();
@@ -198,7 +199,7 @@ export class KnowledgeRepository {
             eq(trainingChunk.tenantId, input.tenantId),
             eq(trainingChunk.agentId, input.agentId),
             or(isNull(trainingChunk.expiresAt), gt(trainingChunk.expiresAt, now)),
-            lte(distance, input.maxDistance),
+            input.maxDistance === undefined ? undefined : lte(distance, input.maxDistance),
           ),
         )
         .orderBy(distance)

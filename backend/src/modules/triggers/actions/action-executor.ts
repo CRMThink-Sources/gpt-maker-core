@@ -49,6 +49,12 @@ export interface ActionContext {
   /** Diálogo da Linha Aberta, quando o evento trouxe; as ações de CRM do diálogo precisam dele. */
   dialogId: string | null;
   template: TemplateContext;
+  /**
+   * Estado compartilhado pelos passos de uma mesma execução (intenção): o negócio que o
+   * `UPSERT_DEAL` criou ou atualizou passa a ser o alvo dos passos seguintes (spec
+   * intention-deal-pipeline). Ausente nos gatilhos, que mantêm o vínculo do diálogo.
+   */
+  run?: { deal?: number };
 }
 
 export type ActionResult = Record<string, unknown>;
@@ -102,7 +108,11 @@ export class TriggerActionExecutor {
     dialog: () => Promise<DialogInfo>,
   ): Promise<ActionResult> {
     const { installationId, template } = context;
-    const binding = async () => (await dialog()).crm;
+    // O negócio da execução (se já houve `UPSERT_DEAL`) vale mais que o vínculo do diálogo.
+    const binding = async (): Promise<CrmBinding> => {
+      const crm = (await dialog()).crm;
+      return context.run?.deal ? { ...crm, deal: context.run.deal } : crm;
+    };
     switch (action.type) {
       case 'CREATE_LEAD': {
         const { result } = await this.bitrix.call<number>(installationId, 'crm.lead.add', {
@@ -115,26 +125,58 @@ export class TriggerActionExecutor {
       case 'UPSERT_DEAL': {
         const fields = toCrmFields(renderFields(action.config.fields, template));
         const crm = context.dialogId ? await binding() : {};
+        const wanted = Number(action.config.categoryId);
+        const stageId = action.config.stageId;
+        const remember = (dealId: number) => {
+          if (context.run) context.run.deal = dealId;
+        };
+        let linked: { categoryId: number; contactId?: number; companyId?: number } | undefined;
         if (crm.deal) {
-          // Funil não muda num negócio existente; a etapa precisa ser do funil dele.
-          await this.bitrix.call(installationId, 'crm.deal.update', {
-            id: crm.deal,
-            fields: { ...fields, STAGE_ID: action.config.stageId },
-            params: { REGISTER_HISTORY_EVENT: 'Y' },
-          });
-          return { dealId: crm.deal, created: false };
+          linked = await this.readDeal(installationId, crm.deal);
+          if (linked.categoryId === wanted) {
+            await this.bitrix.call(installationId, 'crm.deal.update', {
+              id: crm.deal,
+              fields: { ...fields, STAGE_ID: stageId },
+              params: { REGISTER_HISTORY_EVENT: 'Y' },
+            });
+            remember(crm.deal);
+            return { dealId: crm.deal, created: false };
+          }
+        }
+        // Sem negócio no funil da ação: o Bitrix não muda o funil de um negócio existente, então
+        // nasce um novo, ligado ao mesmo contato e empresa. O antigo não é tocado.
+        const contact = crm.contact ?? linked?.contactId;
+        const company = crm.company ?? linked?.companyId;
+        const previous = crm.deal ? { previousDealId: crm.deal } : {};
+        if (linked) {
+          const reused = await this.recentDeal(
+            installationId,
+            wanted,
+            contact,
+            typeof fields.TITLE === 'string' ? fields.TITLE : undefined,
+          );
+          if (reused) {
+            await this.bitrix.call(installationId, 'crm.deal.update', {
+              id: reused,
+              fields,
+              params: { REGISTER_HISTORY_EVENT: 'Y' },
+            });
+            remember(reused);
+            return { dealId: reused, created: false, ...previous };
+          }
         }
         const { result } = await this.bitrix.call<number>(installationId, 'crm.deal.add', {
           fields: {
             ...fields,
             CATEGORY_ID: action.config.categoryId,
-            STAGE_ID: action.config.stageId,
-            ...(crm.contact ? { CONTACT_ID: crm.contact } : {}),
-            ...(crm.company ? { COMPANY_ID: crm.company } : {}),
+            STAGE_ID: stageId,
+            ...(contact ? { CONTACT_ID: contact } : {}),
+            ...(company ? { COMPANY_ID: company } : {}),
           },
           params: { REGISTER_SONET_EVENT: 'Y' },
         });
-        return { dealId: Number(result), created: true };
+        remember(Number(result));
+        return { dealId: Number(result), created: true, ...previous };
       }
 
       case 'TIMELINE_COMMENT': {
@@ -241,6 +283,70 @@ export class TriggerActionExecutor {
       throw new ActionError('evento sem diálogo da Linha Aberta', { transient: false });
     }
     return binding();
+  }
+
+  /**
+   * Funil, contato e empresa do negócio (`crm.deal.get`). Sem o funil na resposta não há como
+   * decidir entre atualizar e criar: falha em vez de atualizar às cegas.
+   */
+  private async readDeal(
+    installationId: number,
+    dealId: number,
+  ): Promise<{ categoryId: number; contactId?: number; companyId?: number }> {
+    const { result } = await this.bitrix.call<{
+      CATEGORY_ID?: string | number | null;
+      CONTACT_ID?: string | number | null;
+      COMPANY_ID?: string | number | null;
+    }>(installationId, 'crm.deal.get', { id: dealId });
+    const categoryId = Number(result?.CATEGORY_ID ?? Number.NaN);
+    if (!Number.isInteger(categoryId)) {
+      throw new ActionError(`não foi possível ler o funil do negócio ${dealId}`, {
+        transient: false,
+      });
+    }
+    const positive = (value: unknown) => (Number(value) > 0 ? Number(value) : undefined);
+    const contactId = positive(result?.CONTACT_ID);
+    const companyId = positive(result?.COMPANY_ID);
+    return {
+      categoryId,
+      ...(contactId ? { contactId } : {}),
+      ...(companyId ? { companyId } : {}),
+    };
+  }
+
+  /**
+   * Negócio aberto do mesmo contato, no funil da ação e com o mesmo título, criado nas últimas 24 h:
+   * a qualificação repetida no mesmo diálogo o reaproveita em vez de abrir outro. Falha na busca
+   * não impede o registro (o chamador cria).
+   */
+  private async recentDeal(
+    installationId: number,
+    categoryId: number,
+    contactId: number | undefined,
+    title: string | undefined,
+  ): Promise<number | null> {
+    if (!contactId || !title) return null;
+    try {
+      const { result } = await this.bitrix.call<Array<{ ID?: string | number }>>(
+        installationId,
+        'crm.deal.list',
+        {
+          filter: {
+            CATEGORY_ID: categoryId,
+            CONTACT_ID: contactId,
+            TITLE: title,
+            CLOSED: 'N',
+            '>=DATE_CREATE': new Date(Date.now() - 24 * 3_600_000).toISOString(),
+          },
+          select: ['ID'],
+          order: { ID: 'DESC' },
+        },
+      );
+      const id = Number(result?.[0]?.ID);
+      return Number.isInteger(id) && id > 0 ? id : null;
+    } catch {
+      return null;
+    }
   }
 
   private async dialogInfo(context: ActionContext): Promise<DialogInfo> {

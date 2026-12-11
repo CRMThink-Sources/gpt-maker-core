@@ -44,4 +44,20 @@ describe('Auditoria: leitura de agente', () => {
     expect(screen.getByText('acme.bitrix24.com.br')).toBeTruthy();
     expect(screen.getByRole('option', { name: 'Leitura de agentes' })).toBeTruthy();
   });
+
+  it('mostra a leitura de conversas com texto legível', async () => {
+    api.mockImplementation((path: string) =>
+      Promise.resolve(
+        path.startsWith('/admin/audit')
+          ? ({
+              items: [entry({ action: 'agent.chats.view' })],
+              nextCursor: null,
+            } satisfies AdminAuditPage)
+          : [],
+      ),
+    );
+    render(<AdminAuditRoute />);
+    expect(await screen.findByText('Leu conversas de um agente')).toBeTruthy();
+    expect(screen.queryByText('agent.chats.view')).toBeNull();
+  });
 });

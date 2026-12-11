@@ -1,5 +1,6 @@
 import type {
   AdminModelView,
+  ModelCapabilities,
   AdminTenantRow,
   ModelTenantAccessView,
   OpenRouterCatalogView,
@@ -35,6 +36,8 @@ const model = (over: Partial<AdminModelView> = {}): AdminModelView => ({
   tenantsAllowed: 0,
   priceSnapshot: null,
   priceDrift: null,
+  capabilities: null,
+  capabilitiesDrift: null,
   insight: { average: null, real: 0, responses: 0, suggestion: null, stale: false },
   ...over,
 });
@@ -291,6 +294,88 @@ describe('Modelos de IA no backoffice: modelos internos', () => {
           body: { creditsPerResponse: 9 },
         },
       ]);
+    });
+  });
+
+  describe('capacidades', () => {
+    const caps = (over: Partial<ModelCapabilities> = {}): ModelCapabilities => ({
+      supportsTools: true,
+      reasoning: false,
+      structuredOutputs: false,
+      parameters: ['tools'],
+      inputModalities: ['text'],
+      outputModalities: ['text'],
+      ...over,
+    });
+
+    it('modelo interno mostra os selos gravados; o do GPTMaker não mostra nenhum', async () => {
+      models = [model(), internalModel({ capabilities: caps({ reasoning: true }) })];
+      await renderPage();
+
+      const internal = rowOf('Mini interno');
+      expect(within(internal).getByText('Ferramentas')).toBeTruthy();
+      expect(within(internal).getByText('Raciocínio')).toBeTruthy();
+      const gptmaker = rowOf('GPT-5 Mini');
+      expect(within(gptmaker).queryByText('Ferramentas')).toBeNull();
+      expect(within(gptmaker).queryByText('Capacidades não informadas')).toBeNull();
+    });
+
+    it('modelo interno sem foto das capacidades mostra "Capacidades não informadas"', async () => {
+      await renderPage();
+      expect(within(rowOf('Mini interno')).getByText('Capacidades não informadas')).toBeTruthy();
+    });
+
+    it('perda de ferramentas aparece em destaque e o ADMIN atualiza só as capacidades, sem custo', async () => {
+      models = [
+        internalModel({
+          capabilities: caps(),
+          capabilitiesDrift: {
+            current: caps({ supportsTools: false, parameters: [] }),
+            recorded: true,
+            lostTools: true,
+            added: [],
+            removed: ['tools'],
+          },
+        }),
+      ];
+      await renderPage();
+
+      const row = rowOf('Mini interno');
+      expect(
+        within(row).getByText('O OpenRouter deixou de informar suporte a ferramentas'),
+      ).toBeTruthy();
+      fireEvent.click(within(row).getByRole('button', { name: 'Atualizar capacidades' }));
+
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog.textContent).toContain('Deixou de informar: Ferramentas');
+      expect(within(dialog).queryByLabelText(/Créditos por resposta/)).toBeNull();
+      expect(sent).toHaveLength(0);
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Atualizar capacidades' }));
+
+      await screen.findByText('Capacidades atualizadas.');
+      expect(sent).toEqual([
+        { method: 'POST', path: '/admin/models/interno-1/refresh-price', body: {} },
+      ]);
+    });
+
+    it('SUPPORT vê o aviso de capacidades sem poder atualizar', async () => {
+      role = 'SUPPORT';
+      models = [
+        internalModel({
+          capabilitiesDrift: {
+            current: caps(),
+            recorded: false,
+            lostTools: false,
+            added: [],
+            removed: [],
+          },
+        }),
+      ];
+      await renderPage();
+      const row = rowOf('Mini interno');
+      expect(within(row).getByText('Capacidades ainda não gravadas para este modelo')).toBeTruthy();
+      expect(within(row).queryByRole('button', { name: 'Atualizar capacidades' })).toBeNull();
     });
   });
 

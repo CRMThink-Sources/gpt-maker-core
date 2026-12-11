@@ -123,6 +123,21 @@ export interface CreditSuggestion {
   };
 }
 
+/**
+ * O que o OpenRouter informa que o modelo suporta (spec openrouter-models). `null` onde aparece
+ * significa desconhecido: nunca equivale a "não suporta".
+ */
+export interface ModelCapabilities {
+  /** `tools` em `supported_parameters`: o modelo consegue chamar ferramentas (intenções). */
+  supportsTools: boolean;
+  reasoning: boolean;
+  structuredOutputs: boolean;
+  /** Lista completa de `supported_parameters`, para comparar na divergência. */
+  parameters: string[];
+  inputModalities: string[];
+  outputModalities: string[];
+}
+
 export interface OpenRouterCatalogItem {
   id: string;
   name: string;
@@ -132,6 +147,8 @@ export interface OpenRouterCatalogItem {
   priceCompletionUsd: number | null;
   /** `false` = sem preço válido, não pode ser cadastrado. */
   available: boolean;
+  /** Capacidades informadas pelo OpenRouter; `null` quando ele não as informou. */
+  capabilities: ModelCapabilities | null;
   /** Já existe um modelo interno não removido para este id. */
   registered: boolean;
   suggestion: CreditSuggestion | null;
@@ -158,3 +175,19 @@ export interface ModelPriceDrift {
   currentCompletionUsd: number;
   suggestedCredits: number;
 }
+
+/**
+ * Aviso de divergência entre as capacidades gravadas e as atuais do OpenRouter (nunca é aplicado
+ * sozinho). `recorded = false`: modelo cadastrado antes das capacidades, ainda sem foto.
+ */
+export interface ModelCapabilitiesDrift {
+  current: ModelCapabilities;
+  recorded: boolean;
+  /** O modelo gravado suportava ferramentas e o catálogo atual diz que não. */
+  lostTools: boolean;
+  added: string[];
+  removed: string[];
+}
+
+/** Código do erro do bloqueio por falta de ferramentas (spec agent-engine-tools). */
+export const MODEL_LACKS_TOOLS = 'MODEL_LACKS_TOOLS';

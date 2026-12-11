@@ -12,6 +12,8 @@ const answers = z.record(z.string(), z.unknown());
 export const previewNewAgentSchema = z.object({
   functionCode: z.string().regex(/^[A-Z][A-Z0-9_]*$/),
   agentName: z.string().trim().min(1).max(100).default('Agente'),
+  /** Modelo escolhido: o motor interno não aplica transferência entre agentes (spec internal-engine). */
+  modelId: z.uuid().optional(),
   answers,
 });
 export type PreviewNewAgentInput = z.input<typeof previewNewAgentSchema>;
@@ -48,6 +50,14 @@ export interface FunctionPreview {
   mediaToRemove: Array<{ id: string; type: 'WEBSITE' | 'VIDEO'; url: string | null }>;
   /** Nome das intenções que a publicação remove, pela chave: elas já não estão no compilado. */
   removedIntentions: Record<string, string>;
+  /** O que a função define e o motor do agente não aplica (spec internal-engine, design D4). */
+  unsupported: FunctionUnsupportedItem[];
+}
+
+/** Item da função que o motor interno não cobre: a publicação conclui sem ele. */
+export interface FunctionUnsupportedItem {
+  kind: 'TRANSFER';
+  key: string;
 }
 
 export interface AgentFunctionConfigView {
@@ -66,6 +76,8 @@ export interface AgentFunctionConfigView {
   publication: { status: FunctionPublicationStatus; error: string | null };
   /** Motivo para republicar (ex.: um treinamento gerado sumiu do GPTMaker). */
   needsRepublishReason: string | null;
+  /** Itens das respostas publicadas que o motor do agente não aplica (vazio no GPTMaker). */
+  unsupported: FunctionUnsupportedItem[];
   /** Só tenants parceiros assumem o controle. */
   canTakeOver: boolean;
   /** Formulário da versão mais recente: é com ela que a próxima publicação compila. */

@@ -1,22 +1,20 @@
-import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { DB, type Database } from '../../shared/database/database.module';
 import { agentBot } from '../../shared/database/schema/index';
-import { EXCHANGES } from '../../shared/messaging/topology';
 import { REDIS } from '../../shared/redis/redis.module';
 import type { Tenant } from '../tenancy';
+import { DialogSession } from './dialog-session';
 import { HumanHandoff } from './human-handoff';
+import { InboundBatcher } from './inbound-batcher';
 import {
-  dialogKey,
   type InboundMessage,
   JOIN_CHAT_EVENT,
   joinChatDataSchema,
   MESSAGE_ADD_EVENT,
   messageAddDataSchema,
 } from './inbound-message';
-import { messageIdOf } from './inbound-retry';
 
 /** Janela da deduplicação: reentregas do mesmo evento chegam em minutos. */
 const DEDUPE_TTL_SECONDS = 24 * 60 * 60;
@@ -33,8 +31,9 @@ export type BotEventOutcome =
 
 /**
  * Eventos dos chatbots (spec bitrix-chatbot-channel, design D5): responde rápido ao Bitrix sem
- * esperar o GPTMaker. Mensagem nova de cliente ⇒ deduplicada no Redis e publicada em
- * `channel.inbound` com a chave do diálogo; o worker (9.4) processa em ordem por diálogo. Bot
+ * esperar o GPTMaker. Mensagem nova de cliente ⇒ deduplicada no Redis e entregue ao
+ * `InboundBatcher`, que a publica em `channel.inbound` com a chave do diálogo (junto com as que
+ * chegarem em seguida, se a junção estiver ligada); o worker (9.4) processa em ordem por diálogo. Bot
  * entrando no chat (sessão nova da Linha Aberta) encerra o atendimento humano do diálogo.
  */
 @Injectable()
@@ -42,10 +41,11 @@ export class BotEventsService {
   private readonly logger = new Logger(BotEventsService.name);
 
   constructor(
-    private readonly amqp: AmqpConnection,
     @Inject(DB) private readonly db: Database,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly handoff: HumanHandoff,
+    private readonly session: DialogSession,
+    private readonly batcher: InboundBatcher,
   ) {}
 
   async handle(tenant: Tenant, body: unknown, now = new Date()): Promise<BotEventOutcome> {
@@ -101,10 +101,8 @@ export class BotEventsService {
       receivedAt: now.toISOString(),
     };
     try {
-      await this.amqp.publish(EXCHANGES.channelInbound, dialogKey(message), message, {
-        persistent: true,
-        messageId: messageIdOf(message),
-      });
+      // Junta as mensagens seguidas do diálogo (spec inbound-message-batching); sem junção, publica direto.
+      await this.batcher.enqueue(message);
     } catch (error) {
       // Sem a fila, a reentrega (se houver) precisa passar pela deduplicação de novo.
       await this.redis.del(key);
@@ -129,6 +127,13 @@ export class BotEventsService {
       .from(agentBot)
       .where(and(eq(agentBot.tenantId, tenant.id), eq(agentBot.botId, String(parsed.data.botId))));
     if (!bot) return 'unknown-bot';
+    // Reabertura no mesmo diálogo: o histórico do motor interno recomeça aqui (design D1). Falha
+    // na marcação não pode impedir o `stop-human` nem derrubar o evento: só vale o log.
+    await this.session
+      .start({ tenantId: tenant.id, agentId: bot.agentId, dialogId: parsed.data.dialogId })
+      .catch((error: unknown) =>
+        this.logger.warn({ err: error }, 'início da sessão do diálogo não gravado'),
+      );
     const outcome = await this.handoff.stop({
       tenantId: tenant.id,
       dialogId: parsed.data.dialogId,

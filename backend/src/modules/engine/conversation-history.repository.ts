@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
-import { conversationMessage } from '../../shared/database/schema/index';
+import { conversationMessage, dialogState } from '../../shared/database/schema/index';
 
 export type HistoryRole = 'USER' | 'ASSISTANT' | 'TOOL';
 
@@ -12,6 +12,12 @@ export interface HistoryMessage {
   toolCalls?: string | null;
   inputTokens?: number | null;
   outputTokens?: number | null;
+}
+
+/** Mensagem recém-gravada: o rastro da resposta se liga ao id da do assistente. */
+export interface AppendedMessage {
+  id: string;
+  role: HistoryRole;
 }
 
 export interface StoredHistoryMessage extends HistoryMessage {
@@ -29,31 +35,77 @@ export class ConversationHistoryRepository {
     agentId: string,
     dialogKey: string,
     messages: HistoryMessage[],
-  ): Promise<void> {
-    if (messages.length === 0) return;
+  ): Promise<AppendedMessage[]> {
+    if (messages.length === 0) return [];
     // Mesmo `created_at` quebraria a ordem dentro do par pergunta/resposta: espaça em 1 ms.
     const base = Date.now();
-    await this.db.insert(conversationMessage).values(
-      messages.map((m, index) => ({
-        tenantId,
-        agentId,
-        dialogKey,
-        role: m.role,
-        content: m.content,
-        toolCalls: m.toolCalls ?? null,
-        inputTokens: m.inputTokens ?? null,
-        outputTokens: m.outputTokens ?? null,
-        createdAt: new Date(base + index),
-      })),
-    );
+    return this.db
+      .insert(conversationMessage)
+      .values(
+        messages.map((m, index) => ({
+          tenantId,
+          agentId,
+          dialogKey,
+          role: m.role,
+          content: m.content,
+          toolCalls: m.toolCalls ?? null,
+          inputTokens: m.inputTokens ?? null,
+          outputTokens: m.outputTokens ?? null,
+          createdAt: new Date(base + index),
+        })),
+      )
+      .returning({ id: conversationMessage.id, role: conversationMessage.role });
   }
 
-  /** As `limit` mensagens mais recentes do diálogo, da mais nova para a mais antiga. */
+  /**
+   * Guarda o nome do contato do diálogo (spec agent-chats, design D9): só o nome, sem tocar nas
+   * demais colunas de `dialog_state`. A coluna cifra o valor.
+   */
+  async saveContactName(
+    tenantId: string,
+    agentId: string,
+    dialogId: string,
+    name: string,
+  ): Promise<void> {
+    await this.db
+      .insert(dialogState)
+      .values({ tenantId, agentId, dialogId, contactName: name })
+      .onConflictDoUpdate({
+        target: [dialogState.tenantId, dialogState.dialogId],
+        set: { contactName: name },
+      });
+  }
+
+  /**
+   * Apaga o nome dos diálogos que ficaram sem nenhuma mensagem (a retenção levou a última). O resto
+   * do `dialog_state` (humano ativo, sessão, chat do GPTMaker) não é tocado. Devolve quantos saíram.
+   */
+  async clearOrphanContactNames(): Promise<number> {
+    const result = await this.db.execute(sql`
+      update dialog_state ds
+      set contact_name = null
+      where ds.contact_name is not null
+        and not exists (
+          select 1 from conversation_message cm
+          where cm.tenant_id = ds.tenant_id
+            and cm.agent_id = ds.agent_id
+            and cm.dialog_key = ds.tenant_id::text || ':' || ds.dialog_id
+        )
+    `);
+    return result.rowCount ?? 0;
+  }
+
+  /**
+   * As `limit` mensagens mais recentes do diálogo, da mais nova para a mais antiga. `since` limita
+   * à sessão atual (spec internal-engine, "Sessão do diálogo"); `roles` separa a conversa
+   * (USER/ASSISTANT) dos resultados de ferramenta (TOOL).
+   */
   async recent(
     tenantId: string,
     agentId: string,
     dialogKey: string,
     limit: number,
+    options: { since?: Date | null; roles?: HistoryRole[] } = {},
   ): Promise<StoredHistoryMessage[]> {
     const rows = await this.db
       .select()
@@ -63,6 +115,8 @@ export class ConversationHistoryRepository {
           eq(conversationMessage.tenantId, tenantId),
           eq(conversationMessage.agentId, agentId),
           eq(conversationMessage.dialogKey, dialogKey),
+          inArray(conversationMessage.role, options.roles ?? ['USER', 'ASSISTANT']),
+          options.since ? gte(conversationMessage.createdAt, options.since) : undefined,
         ),
       )
       .orderBy(desc(conversationMessage.createdAt), desc(conversationMessage.id))
@@ -76,6 +130,15 @@ export class ConversationHistoryRepository {
       outputTokens: row.outputTokens,
       createdAt: row.createdAt,
     }));
+  }
+
+  /** Início da sessão atual do diálogo; `null` quando nunca houve `JOINCHAT` (histórico inteiro). */
+  async sessionStart(tenantId: string, dialogId: string): Promise<Date | null> {
+    const [row] = await this.db
+      .select({ at: dialogState.sessionStartedAt })
+      .from(dialogState)
+      .where(and(eq(dialogState.tenantId, tenantId), eq(dialogState.dialogId, dialogId)));
+    return row?.at ?? null;
   }
 
   /** Apaga até `batch` mensagens anteriores ao corte; devolve quantas saíram. */

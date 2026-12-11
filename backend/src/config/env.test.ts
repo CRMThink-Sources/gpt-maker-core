@@ -30,6 +30,17 @@ describe('loadEnv', () => {
     expect(env).toMatchObject({ APP_ROLE: 'worker', PORT: 8080, LOG_PRETTY: true });
   });
 
+  it('junção de mensagens: padrões, desligar e teto menor que a janela', () => {
+    expect(loadEnv(base)).toMatchObject({
+      CHANNEL_DEBOUNCE_MS: 3000,
+      CHANNEL_DEBOUNCE_MAX_MS: 10_000,
+    });
+    expect(loadEnv({ ...base, CHANNEL_DEBOUNCE_MS: '0' }).CHANNEL_DEBOUNCE_MS).toBe(0);
+    expect(() =>
+      loadEnv({ ...base, CHANNEL_DEBOUNCE_MS: '8000', CHANNEL_DEBOUNCE_MAX_MS: '5000' }),
+    ).toThrow(/CHANNEL_DEBOUNCE_MAX_MS/);
+  });
+
   it('ferramentas do CRM desligadas por padrão', () => {
     expect(loadEnv(base)).toMatchObject({
       CRM_TOOLS_ENABLED: false,
@@ -53,6 +64,18 @@ describe('loadEnv', () => {
     expect(loadEnv({ ...base, VIBECODE_PLATFORM_API_KEY: '  ' }).VIBECODE_PLATFORM_API_KEY).toBe(
       undefined,
     );
+  });
+
+  it('análise de resposta: padrões e valores explícitos', () => {
+    expect(loadEnv(base)).toMatchObject({
+      RESPONSE_ANALYSIS_MODEL: 'anthropic/claude-sonnet-4.5',
+      RESPONSE_ANALYSIS_CREDITS: 5,
+      RESPONSE_ANALYSIS_TENANT_PER_HOUR: 20,
+      RESPONSE_ANALYSIS_PLATFORM_RPM: 30,
+    });
+    expect(
+      loadEnv({ ...base, RESPONSE_ANALYSIS_CREDITS: '0', RESPONSE_ANALYSIS_MODEL: ' x/y ' }),
+    ).toMatchObject({ RESPONSE_ANALYSIS_CREDITS: 0, RESPONSE_ANALYSIS_MODEL: 'x/y' });
   });
 
   it('análise de alucinação: sem preço próprio, vazio e valor explícito', () => {
@@ -147,9 +170,29 @@ describe('loadEnv', () => {
       expect(env.INTERNAL_ENGINE_ENABLED).toBe(false);
       expect(env.OPENROUTER_API_KEY).toBeUndefined();
       expect(env.ENGINE_HISTORY_RETENTION_DAYS).toBe(90);
+      expect(env.ENGINE_TOOL_CALL_RETENTION_DAYS).toBe(30);
       expect(env.ENGINE_MAX_TOOL_ROUNDS).toBe(5);
       expect(env.ENGINE_DAILY_LIMIT_PER_AGENT).toBe(1000);
       expect(env.ENGINE_DAILY_LIMIT_PER_TENANT).toBe(5000);
+    });
+
+    it('conteúdo das chamadas ao modelo: desligado e com 7 dias por padrão', () => {
+      const env = loadEnv(base);
+      expect(env.ENGINE_CALL_PAYLOAD_ENABLED).toBe(false);
+      expect(env.ENGINE_CALL_PAYLOAD_RETENTION_DAYS).toBe(7);
+      const on = loadEnv({
+        ...base,
+        ENGINE_CALL_PAYLOAD_ENABLED: 'true',
+        ENGINE_CALL_PAYLOAD_RETENTION_DAYS: '3',
+      });
+      expect(on.ENGINE_CALL_PAYLOAD_ENABLED).toBe(true);
+      expect(on.ENGINE_CALL_PAYLOAD_RETENTION_DAYS).toBe(3);
+    });
+
+    it('lê o prazo de retenção dos registros de ferramenta', () => {
+      expect(
+        loadEnv({ ...base, ENGINE_TOOL_CALL_RETENTION_DAYS: '7' }).ENGINE_TOOL_CALL_RETENTION_DAYS,
+      ).toBe(7);
     });
 
     it('liga o motor e lê a chave', () => {
@@ -168,6 +211,8 @@ describe('loadEnv', () => {
 
     it.each([
       ['retenção zero', { ENGINE_HISTORY_RETENTION_DAYS: '0' }],
+      ['retenção das ferramentas zero', { ENGINE_TOOL_CALL_RETENTION_DAYS: '0' }],
+      ['retenção do conteúdo zero', { ENGINE_CALL_PAYLOAD_RETENTION_DAYS: '0' }],
       ['ciclos negativos', { ENGINE_MAX_TOOL_ROUNDS: '-1' }],
       ['limite diário fracionado', { ENGINE_DAILY_LIMIT_PER_AGENT: '1.5' }],
       ['booleano inválido', { INTERNAL_ENGINE_ENABLED: 'sim' }],

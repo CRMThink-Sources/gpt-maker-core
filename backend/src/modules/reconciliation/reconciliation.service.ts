@@ -1,7 +1,7 @@
 import { hasGptmakerId } from '../../shared/http/agent-mirror';
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { and, eq, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
@@ -9,6 +9,7 @@ import { newTraceId, runWithContext } from '../../shared/context/request-context
 import { DB, type Database } from '../../shared/database/database.module';
 import {
   agent,
+  aiModel,
   creditLedger,
   reconciliationAdjustment,
   usageDailyReal,
@@ -489,7 +490,12 @@ export class ReconciliationService {
     return byModel;
   }
 
-  /** Créditos debitados do agente no dia (no fuso da reconciliação). */
+  /**
+   * Créditos debitados do agente no dia (no fuso da reconciliação) que o GPTMaker também registra.
+   * Respostas do motor interno (modelo `openrouter`) não passam pelo GPTMaker: o agente que trocou
+   * de motor mantém o espelho, e contá-las aqui faria a reconciliação devolver o que foi cobrado
+   * legitimamente (o `credits-spent` delas é 0).
+   */
   private async debitedOn(agentId: string, day: string): Promise<number> {
     const tz = sql.raw(`'${this.env.RECONCILIATION_TIMEZONE.replace(/'/g, '')}'`);
     const [row] = await this.db
@@ -499,6 +505,16 @@ export class ReconciliationService {
         and(
           eq(creditLedger.agentId, agentId),
           eq(creditLedger.type, 'DEBIT'),
+          or(
+            isNull(creditLedger.modelCode),
+            notInArray(
+              creditLedger.modelCode,
+              this.db
+                .select({ code: aiModel.code })
+                .from(aiModel)
+                .where(eq(aiModel.provider, 'openrouter')),
+            ),
+          ),
           gte(creditLedger.createdAt, sql`(${day}::date)::timestamp at time zone ${tz}`),
           lt(creditLedger.createdAt, sql`(${day}::date + 1)::timestamp at time zone ${tz}`),
         ),

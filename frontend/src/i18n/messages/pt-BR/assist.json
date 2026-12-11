@@ -41,6 +41,7 @@
     "badgeRemoved": "removido",
     "removedItems": "{count, plural, =1 {1 item} other {# itens}}",
     "mediaRemoved": "Saem também {count} treinamento(s) de site ou vídeo do modo avançado.",
+    "unsupportedTransfer": "Esta função define {count, plural, =1 {uma transferência} other {# transferências}} para outro agente, que o motor interno ainda não aplica. O restante é publicado normalmente.",
     "actions": "Ações do atendente",
     "actionNew": "nova",
     "actionChanged": "alterada",

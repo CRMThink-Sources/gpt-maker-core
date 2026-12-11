@@ -13,6 +13,7 @@ import { balanceCacheKey, BalanceReader } from '../../src/modules/billing/balanc
 import type { ConversationService } from '../../src/modules/channel/conversation.service';
 import { HumanAttendance, humanFlagKey } from '../../src/modules/channel/human-attendance';
 import { InboundConsumer } from '../../src/modules/channel/inbound.consumer';
+import type { InboundBatcher } from '../../src/modules/channel/inbound-batcher';
 import type { HumanHandoff } from '../../src/modules/channel/human-handoff';
 import { PendingHandoffs } from '../../src/modules/channel/pending-handoff';
 import { InboundGate } from '../../src/modules/channel/inbound-gate';
@@ -507,6 +508,7 @@ describe('gate das mensagens do chatbot', () => {
       new InboundConsumer(
         {} as AmqpConnection,
         g,
+        {} as InboundBatcher, // o aviso de lote não passa por estes testes
         retry,
         c,
         replies,
