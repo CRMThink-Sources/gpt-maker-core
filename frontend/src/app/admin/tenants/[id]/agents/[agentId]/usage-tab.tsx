@@ -1,4 +1,4 @@
-import type { AdminAgentUsage } from '@gptmaker/contracts';
+import type { AdminAgentAnalysisUsage, AdminAgentUsage } from '@gptmaker/contracts';
 import { useEffect, useState } from 'react';
 import { Alert, Card, Loading } from '@/components/ui';
 import { brl, defaultUsagePeriod, tokens, usd } from '@/lib/admin-agent';
@@ -14,6 +14,98 @@ function Metric({ label, value, hint }: { label: string; value: string; hint?: s
       <dd className="mt-0.5 text-lg font-semibold tabular-nums text-zinc-900">{value}</dd>
       {hint && <p className="text-xs text-zinc-500">{hint}</p>}
     </div>
+  );
+}
+
+/**
+ * Custo e margem das análises por IA de respostas (spec agent-admin-view): à parte das respostas.
+ * O custo é o informado pelo provedor; análise sem custo informado fica fora da soma e é avisada.
+ */
+function AnalysisUsage({
+  analyses,
+  usdBrl,
+  creditValueBrl,
+}: {
+  analyses: AdminAgentAnalysisUsage;
+  usdBrl: number;
+  creditValueBrl: number;
+}) {
+  const { totals } = analyses;
+  return (
+    <section aria-label="Análises de resposta" className="mt-6">
+      <h3 className="mb-2 text-sm font-semibold text-zinc-900">Análises de resposta</h3>
+      {totals.analyses === 0 ? (
+        <p className="text-sm text-zinc-500">Nenhuma análise no período.</p>
+      ) : (
+        <>
+          <Card className="mb-4 p-5">
+            <dl className="grid gap-4 sm:grid-cols-5">
+              <Metric
+                label="Análises"
+                value={tokens(totals.analyses)}
+                hint={`${tokens(totals.partial)} parciais, ${tokens(totals.truncated)} cortadas`}
+              />
+              <Metric
+                label="Custo"
+                value={brl(totals.costBrl)}
+                hint={`${usd(totals.costUsd)} · ${tokens(totals.promptTokens)} / ${tokens(totals.completionTokens)} tokens`}
+              />
+              <Metric
+                label="Custo médio"
+                value={totals.avgCostBrl === null ? '—' : brl(totals.avgCostBrl)}
+                hint="por análise com custo informado"
+              />
+              <Metric
+                label="Créditos debitados"
+                value={tokens(totals.credits)}
+                hint={brl(totals.creditsValueBrl)}
+              />
+              <Metric label="Margem" value={brl(totals.marginBrl)} hint="créditos − custo" />
+            </dl>
+            {totals.withoutCost > 0 && (
+              <p className="mt-3 text-xs text-amber-700">
+                {tokens(totals.withoutCost)} análise(s) sem custo informado pelo provedor: o custo e
+                a margem estão parciais.
+              </p>
+            )}
+            <p className="mt-3 text-xs text-zinc-500">
+              Estimativa com o câmbio (US$ 1 = {brl(usdBrl)}) e o valor do crédito (
+              {brl(creditValueBrl)}) de hoje. Não entra na margem das respostas.
+            </p>
+          </Card>
+          <Card className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-zinc-500">
+                <tr>
+                  <th className="px-3 py-2">Dia</th>
+                  <th className="px-3 py-2 text-right">Análises</th>
+                  <th className="px-3 py-2 text-right">Tokens (entrada/saída)</th>
+                  <th className="px-3 py-2 text-right">Custo</th>
+                  <th className="px-3 py-2 text-right">Créditos</th>
+                  <th className="px-3 py-2 text-right">Margem</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100 tabular-nums">
+                {analyses.days.map((d) => (
+                  <tr key={d.date}>
+                    <td className="px-3 py-2">{d.date.split('-').reverse().join('/')}</td>
+                    <td className="px-3 py-2 text-right">{tokens(d.analyses)}</td>
+                    <td className="px-3 py-2 text-right">
+                      {tokens(d.promptTokens)} / {tokens(d.completionTokens)}
+                    </td>
+                    <td className="px-3 py-2 text-right">{brl(d.costBrl)}</td>
+                    <td className="px-3 py-2 text-right">{tokens(d.credits)}</td>
+                    <td className={`px-3 py-2 text-right ${d.marginBrl < 0 ? 'text-red-600' : ''}`}>
+                      {brl(d.marginBrl)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -152,6 +244,12 @@ export function UsageTab({ tenantId, agentId }: { tenantId: string; agentId: str
               {brl(data.test.costBrl)}.
             </p>
           )}
+
+          <AnalysisUsage
+            analyses={data.analyses}
+            usdBrl={data.usdBrl}
+            creditValueBrl={data.creditValueBrl}
+          />
         </>
       )}
     </div>

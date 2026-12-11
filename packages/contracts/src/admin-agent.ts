@@ -107,6 +107,40 @@ export interface AdminAgentUsageDay extends AdminAgentUsageTotals {
   date: string;
 }
 
+/**
+ * Análises por IA de respostas do agente (spec agent-admin-view): custo informado pelo provedor,
+ * créditos debitados no razão e margem própria, fora de `totals` das respostas.
+ */
+export interface AdminAgentAnalysisTotals {
+  analyses: number;
+  /** Sem o prompt gravado. */
+  partial: number;
+  /** Com a entrada cortada no teto. */
+  truncated: number;
+  /** Sem custo informado pelo provedor: ficam fora da soma do custo. */
+  withoutCost: number;
+  promptTokens: number;
+  completionTokens: number;
+  costUsd: number;
+  costBrl: number;
+  /** Créditos debitados no razão (`ref_type = 'response_analysis'`). */
+  credits: number;
+  creditsValueBrl: number;
+  marginBrl: number;
+  /** Custo em reais por análise com custo informado; nulo quando nenhuma tem. */
+  avgCostBrl: number | null;
+}
+
+export interface AdminAgentAnalysisDay extends AdminAgentAnalysisTotals {
+  /** `AAAA-MM-DD`, no horário de Brasília. */
+  date: string;
+}
+
+export interface AdminAgentAnalysisUsage {
+  days: AdminAgentAnalysisDay[];
+  totals: AdminAgentAnalysisTotals;
+}
+
 export interface AdminAgentUsage {
   /** `false` quando o motor do agente não mede uso (GPTMaker): a tela avisa em vez de mostrar zeros. */
   measured: boolean;
@@ -121,6 +155,8 @@ export interface AdminAgentUsage {
     AdminAgentUsageTotals,
     'responses' | 'promptTokens' | 'completionTokens' | 'costUsd' | 'costBrl'
   >;
+  /** Análises de resposta por IA: custo e margem próprios; zerado quando o motor não mede. */
+  analyses: AdminAgentAnalysisUsage;
 }
 
 /** Origens e resultados das ferramentas do motor interno (spec engine-tool-call-log). */
