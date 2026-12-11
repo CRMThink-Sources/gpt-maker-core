@@ -3,12 +3,15 @@
 import type {
   AdminResponseTraceView,
   CallPayloadView,
+  ResponseAnalysisResult,
+  ResponseAnalysisState,
   ResponseTraceView,
   TraceToolView,
 } from '@gptmaker/contracts';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CallPayloadModal } from '@/components/call-payload-modal';
 import { Modal } from '@/components/modal';
+import { ResponseAnalysisPanel, type AnalysisLabels } from '@/components/response-analysis-panel';
 import { ModelRoundsTable } from '@/components/model-rounds-table';
 import { Alert, Badge, Loading, buttonClass, type Tone } from '@/components/ui';
 import { MESSAGES } from '@/i18n/config';
@@ -19,6 +22,17 @@ export type TraceLabels = (typeof MESSAGES)['pt-BR']['chats']['trace'];
 
 /** Backoffice não tem seletor de idioma: usa pt-BR. */
 export const ADMIN_TRACE_LABELS: TraceLabels = MESSAGES['pt-BR'].chats.trace;
+
+/**
+ * Análise por IA da resposta (spec agent-response-analysis). Só o portal a passa; `load` e `run`
+ * precisam ser estáveis entre renderizações, pois o painel recarrega quando `load` muda.
+ */
+export interface TraceAnalysis {
+  labels: AnalysisLabels;
+  load: (messageId: string) => Promise<ResponseAnalysisState>;
+  run: (messageId: string, expectation: string) => Promise<ResponseAnalysisResult>;
+  errorMessage: (error: unknown) => string;
+}
 
 export type TraceState =
   | { status: 'loading' }
@@ -155,10 +169,13 @@ export function ResponseTraceModal({
   onClose,
   showPrompt = false,
   loadCall,
+  analysis,
 }: {
   labels: TraceLabels;
   state: TraceState;
   onClose: () => void;
+  /** Só o portal passa: mostra a análise por IA da resposta. */
+  analysis?: TraceAnalysis;
   /** Só o backoffice liga: o portal nunca mostra o prompt, mesmo que o campo viesse na resposta. */
   showPrompt?: boolean;
   /** Só o backoffice passa: lê request e response de uma chamada (spec engine-call-payload). */
@@ -180,6 +197,7 @@ export function ResponseTraceModal({
             trace={state.trace}
             showPrompt={showPrompt}
             onOpenCall={showPrompt && loadCall ? setOpenCall : undefined}
+            analysis={analysis}
           />
         )}
       </Modal>
@@ -312,16 +330,36 @@ function RoundsSection({
   );
 }
 
+/** Liga o painel de análise à resposta aberta, mantendo `load` estável entre renderizações. */
+function AnalysisSlot({ analysis, messageId }: { analysis: TraceAnalysis; messageId: string }) {
+  const { load, run } = analysis;
+  const loadOne = useCallback(() => load(messageId), [load, messageId]);
+  const runOne = useCallback(
+    (expectation: string) => run(messageId, expectation),
+    [run, messageId],
+  );
+  return (
+    <ResponseAnalysisPanel
+      labels={analysis.labels}
+      load={loadOne}
+      run={runOne}
+      errorMessage={analysis.errorMessage}
+    />
+  );
+}
+
 function TraceBody({
   labels,
   trace,
   showPrompt,
   onOpenCall,
+  analysis,
 }: {
   labels: TraceLabels;
   trace: ResponseTraceView | AdminResponseTraceView;
   showPrompt: boolean;
   onOpenCall?: (callIndex: number) => void;
+  analysis?: TraceAnalysis;
 }) {
   if (!trace.recorded) return <Alert tone="warning">{labels.notRecorded}</Alert>;
   const prompt = showPrompt && 'prompt' in trace ? trace.prompt : undefined;
@@ -331,6 +369,9 @@ function TraceBody({
   return (
     <div className="space-y-6">
       <Summary labels={labels} trace={trace} showNothingUsed={!hasPromptSlot} />
+      {analysis && (
+        <AnalysisSlot key={trace.messageId} analysis={analysis} messageId={trace.messageId} />
+      )}
       {usage !== undefined && <UsageSection labels={labels} usage={usage} />}
       {rounds !== undefined && (
         <RoundsSection labels={labels} rounds={rounds} onOpen={onOpenCall} />

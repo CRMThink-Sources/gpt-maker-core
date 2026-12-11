@@ -71,6 +71,7 @@
     "credits": "Créditos",
     "noAgent": "Sin asistente",
     "functionReview": "Revisión de la función",
+    "responseAnalysis": "Análisis de respuesta",
     "hallucinationAnalysis": "Análisis de alucinación",
     "analyses": "{count, plural, one {# análisis} other {# análisis}}",
     "fields": "{count, plural, one {# campo} other {# campos}}",

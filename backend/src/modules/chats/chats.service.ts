@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { failureCategory } from '@gptmaker/contracts';
 import type {
+  KnowledgeLookupView,
   ChatDialogPage,
   ChatDialogsQuery,
   ChatFailureView,
@@ -50,6 +51,31 @@ const EXPIRED: CallPayloadView = {
 };
 const messageNotFound = () =>
   new DomainError('MESSAGE_NOT_FOUND', 'Mensagem não encontrada.', HttpStatus.NOT_FOUND);
+
+/** Tudo o que a análise por IA lê de uma resposta (spec agent-response-analysis). */
+export interface ResponseEvidence {
+  /** Resposta do agente analisada. */
+  reply: string;
+  /** Conversa até a resposta, em ordem cronológica, sem ela. */
+  conversation: Array<{ role: 'CUSTOMER' | 'AGENT'; content: string }>;
+  /** Falso quando a resposta não tem rastro gravado: não há o que analisar. */
+  recorded: boolean;
+  /** Prompt enviado ao modelo; nulo nas respostas anteriores ao registro. */
+  prompt: PromptSentView | null;
+  knowledge: Array<{ name: string | null; distance: number; content: string }>;
+  tools: Array<{
+    kind: string;
+    name: string | null;
+    outcome: string;
+    args: string;
+    output: string;
+  }>;
+  lookup: KnowledgeLookupView | null;
+}
+
+/** Quantas mensagens de conversa a análise lê quando o prompt não diz quantas o modelo viu. */
+const EVIDENCE_HISTORY_FALLBACK = 10;
+const EVIDENCE_HISTORY_MAX = 30;
 
 /**
  * Conversas do agente de motor interno e o rastro de cada resposta (specs agent-chats e
@@ -170,6 +196,53 @@ export class ChatsService {
       })),
       failures,
       nextCursor: page.nextCursor,
+    };
+  }
+
+  /**
+   * A resposta, a conversa que a precedeu e o rastro completo (inclusive o prompt) para a análise
+   * por IA. Uso interno do servidor: o prompt nunca volta ao portal por aqui. Resposta de outro
+   * tenant, diálogo de teste ou mensagem que não é do agente respondem 404 como o rastro.
+   */
+  async evidence(
+    tenantId: string,
+    agentId: string,
+    dialogId: string,
+    messageId: string,
+  ): Promise<ResponseEvidence> {
+    const { view, prompt } = await this.load(tenantId, agentId, dialogId, messageId, true);
+    const asked = prompt
+      ? Math.min(prompt.historyMessages + 1, EVIDENCE_HISTORY_MAX)
+      : EVIDENCE_HISTORY_FALLBACK;
+    const found = await this.repository.replyWithContext(
+      tenantId,
+      agentId,
+      `${tenantId}:${dialogId}`,
+      messageId,
+      asked,
+    );
+    if (!found) throw messageNotFound();
+    return {
+      reply: found.reply.content,
+      conversation: found.before.map((message) => ({
+        role: message.role === 'USER' ? 'CUSTOMER' : 'AGENT',
+        content: message.content,
+      })),
+      recorded: view.recorded,
+      prompt,
+      knowledge: view.knowledge.map((item) => ({
+        name: item.trainingName,
+        distance: item.distance,
+        content: item.content,
+      })),
+      tools: view.tools.map((tool) => ({
+        kind: tool.kind,
+        name: tool.name,
+        outcome: tool.outcome,
+        args: tool.args,
+        output: tool.output,
+      })),
+      lookup: view.lookup,
     };
   }
 

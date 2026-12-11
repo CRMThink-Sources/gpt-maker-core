@@ -302,6 +302,13 @@
       "when": 1796944116492,
       "tag": "0042_charming_human_cannonball",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796951730320,
+      "tag": "0043_nappy_lethal_legion",
+      "breakpoints": true
     }
   ]
 }

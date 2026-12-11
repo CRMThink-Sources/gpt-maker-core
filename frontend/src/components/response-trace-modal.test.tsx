@@ -1,6 +1,7 @@
 import type { AdminResponseTraceView, ResponseTraceView } from '@gptmaker/contracts';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MESSAGES } from '@/i18n/config';
 import { ADMIN_TRACE_LABELS, ResponseTraceModal, type TraceState } from './response-trace-modal';
 
 afterEach(cleanup);
@@ -11,6 +12,44 @@ const open = (state: TraceState, onClose = vi.fn()) =>
 const ready = (over: Partial<ResponseTraceView>): TraceState => ({
   status: 'ready',
   trace: { messageId: 'm1', recorded: true, knowledge: [], tools: [], lookup: null, ...over },
+});
+
+describe('ResponseTraceModal: análise por IA', () => {
+  const analysis = () => ({
+    labels: MESSAGES['pt-BR'].chats.analysis,
+    load: vi.fn(() => Promise.resolve({ available: true, credits: 5, items: [] })),
+    run: vi.fn(),
+    errorMessage: () => 'erro',
+  });
+
+  it('com a análise do portal, carrega o estado da resposta aberta', async () => {
+    const props = analysis();
+    render(
+      <ResponseTraceModal
+        labels={ADMIN_TRACE_LABELS}
+        state={ready({})}
+        onClose={vi.fn()}
+        analysis={props}
+      />,
+    );
+    expect(await screen.findByRole('button', { name: 'Analisar esta resposta' })).toBeTruthy();
+    expect(props.load).toHaveBeenCalledWith('m1');
+  });
+
+  it('sem a análise (backoffice) ou sem rastro gravado, o painel não aparece', () => {
+    open(ready({}));
+    expect(screen.queryByText('Analisar com IA')).toBeNull();
+    cleanup();
+    render(
+      <ResponseTraceModal
+        labels={ADMIN_TRACE_LABELS}
+        state={ready({ recorded: false })}
+        onClose={vi.fn()}
+        analysis={analysis()}
+      />,
+    );
+    expect(screen.queryByText('Analisar com IA')).toBeNull();
+  });
 });
 
 describe('ResponseTraceModal', () => {

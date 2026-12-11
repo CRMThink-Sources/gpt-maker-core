@@ -274,6 +274,15 @@ export const envSchema = z
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.coerce.number().int().nonnegative().optional(),
     ),
+    // Análise de uma resposta do agente por IA (spec agent-response-analysis).
+    /** Modelo do OpenRouter que faz a análise (precisa seguir o formato JSON pedido). */
+    RESPONSE_ANALYSIS_MODEL: z.string().trim().min(1).default('anthropic/claude-sonnet-4.5'),
+    /** Créditos do pacote por análise nova; 0 liga a análise sem cobrar. */
+    RESPONSE_ANALYSIS_CREDITS: z.coerce.number().int().nonnegative().default(5),
+    /** Análises novas por cliente na janela de uma hora. */
+    RESPONSE_ANALYSIS_TENANT_PER_HOUR: z.coerce.number().int().positive().default(20),
+    /** Análises novas por minuto, somando todos os clientes. */
+    RESPONSE_ANALYSIS_PLATFORM_RPM: z.coerce.number().int().positive().default(30),
   })
   .superRefine((env, ctx) => {
     if (env.CHANNEL_DEBOUNCE_MAX_MS < env.CHANNEL_DEBOUNCE_MS) {

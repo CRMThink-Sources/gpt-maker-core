@@ -122,7 +122,14 @@
   "errors": {
     "AGENT_NOT_FOUND": "Agente no encontrado.",
     "CHAT_NOT_FOUND": "Conversación no encontrada.",
-    "MESSAGE_NOT_FOUND": "Respuesta no encontrada."
+    "MESSAGE_NOT_FOUND": "Respuesta no encontrada.",
+    "ANALYSIS_UNAVAILABLE": "El análisis por IA no está disponible ahora.",
+    "ANALYSIS_RATE_LIMITED": "Demasiados análisis en poco tiempo. Inténtalo de nuevo más tarde.",
+    "ANALYSIS_BAD_OUTPUT": "No fue posible completar el análisis de esta respuesta. No se cobraron créditos.",
+    "ANALYSIS_FAILED": "El análisis por IA falló ahora. Inténtalo de nuevo en unos instantes; no pagas por un análisis que falló.",
+    "ANALYSIS_NO_TRACE": "Esta respuesta no tiene nada que analizar: su rastro no se guardó o ya se borró.",
+    "ANALYSIS_IN_PROGRESS": "Este análisis ya está en curso. Espera el resultado.",
+    "NO_CREDIT": "Se acabaron tus créditos. Agrega créditos para analizar la respuesta."
   },
   "failure": {
     "title": "Falla al responder",
@@ -141,5 +148,44 @@
       "NOT_CONFIGURED": "Agente o modelo no configurado",
       "UNKNOWN": "Motivo desconocido"
     }
+  },
+  "analysis": {
+    "title": "Analizar con IA",
+    "hint": "La IA lee las instrucciones del agente, los entrenamientos usados y las herramientas de esta respuesta y sugiere por qué puede no haber salido como esperabas. Solo sugiere: no se cambia nada en tu agente.",
+    "privacy": "El texto de esta conversación, de las instrucciones y de los retornos de las herramientas se envía a un proveedor de IA para generar el análisis.",
+    "expectationLabel": "¿Qué esperabas? (opcional)",
+    "expectationPlaceholder": "Ej.: debía haber consultado el CRM antes de responder",
+    "cost": "Cada análisis nuevo consume {credits} crédito(s) de tu paquete.",
+    "costFree": "Este análisis no consume créditos.",
+    "submit": "Analizar esta respuesta",
+    "running": "Analizando…",
+    "loading": "Cargando…",
+    "loadFailed": "No se pudieron cargar los análisis de esta respuesta.",
+    "previousTitle": "Análisis de esta respuesta",
+    "reused": "Ya habías pedido este análisis. No se cobraron créditos.",
+    "expected": "Esperabas: {text}",
+    "verdicts": {
+      "OK": "No se encontró ningún problema",
+      "PROBLEM": "Problema encontrado",
+      "INCONCLUSIVE": "No concluyente"
+    },
+    "categories": {
+      "KNOWLEDGE_MISSING": "Falta entrenamiento",
+      "KNOWLEDGE_NOT_RETRIEVED": "El entrenamiento existe, pero no se encontró",
+      "INSTRUCTION_UNCLEAR": "Instrucción ambigua o ausente",
+      "INSTRUCTION_CONFLICT": "Instrucciones en conflicto",
+      "TOOL_NOT_CALLED": "No se usó una herramienta",
+      "TOOL_MISUSED": "Herramienta usada de forma incorrecta",
+      "MODEL_IGNORED_INSTRUCTION": "El agente ignoró una instrucción",
+      "OTHER": "Otro punto"
+    },
+    "evidence": "Qué lo muestra",
+    "suggestion": "Sugerencia",
+    "noFindings": "Ningún punto de atención.",
+    "partial": "Análisis parcial: las instrucciones enviadas en esta respuesta no se guardaron.",
+    "truncated": "Parte del contenido era grande y se cortó antes del análisis.",
+    "charged": "{credits} crédito(s) cobrado(s)",
+    "disclaimer": "Son causas probables, no certezas. Revisa antes de cambiar la configuración.",
+    "retry": "Intentar de nuevo"
   }
 }

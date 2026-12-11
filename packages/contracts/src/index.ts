@@ -4,6 +4,7 @@ export * from './agent-channel';
 export * from './agent-chats';
 export * from './agent-conversations';
 export * from './agent-hallucination';
+export * from './agent-response-analysis';
 export * from './agent-tests';
 export * from './agent-function-answers';
 export * from './agent-function-assist';

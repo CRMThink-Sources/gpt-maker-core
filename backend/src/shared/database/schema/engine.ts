@@ -243,3 +243,44 @@ export const engineCallPayload = pgTable(
     index('engine_call_payload_created_idx').on(t.createdAt),
   ],
 );
+
+/**
+ * Análise por IA de uma resposta do agente (spec agent-response-analysis, design D7). Uma por
+ * resposta e expectativa (`request_hash`): repetir o pedido devolve esta linha sem nova chamada nem
+ * cobrança. Expectativa e resultado são cifrados; os tokens e o custo em dólar ficam só para o
+ * backoffice. Apagada junto da mensagem do agente (cascata) e, com ela, pela retenção do histórico.
+ */
+export const responseAnalysis = pgTable(
+  'response_analysis',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenant.id),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agent.id),
+    assistantMessageId: uuid('assistant_message_id')
+      .notNull()
+      .references(() => conversationMessage.id, { onDelete: 'cascade' }),
+    /** SHA-256 da expectativa normalizada (vazia tem o próprio hash). */
+    requestHash: text('request_hash').notNull(),
+    expectation: encryptedText('expectation'),
+    /** JSON do resultado (`ResponseAnalysisOutput`), cifrado. */
+    result: encryptedText('result').notNull(),
+    model: text('model').notNull(),
+    promptTokens: integer('prompt_tokens').notNull(),
+    completionTokens: integer('completion_tokens').notNull(),
+    reportedCostUsd: numeric('reported_cost_usd', { precision: 20, scale: 12 }),
+    creditsCharged: integer('credits_charged').notNull().default(0),
+    /** A resposta não tinha o prompt gravado: a análise usou só o resto do rastro. */
+    partial: boolean('partial').notNull().default(false),
+    /** Alguma parte da entrada passou do teto e foi cortada. */
+    truncated: boolean('truncated').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('response_analysis_request_uq').on(t.tenantId, t.assistantMessageId, t.requestHash),
+    index('response_analysis_message_idx').on(t.assistantMessageId),
+  ],
+);

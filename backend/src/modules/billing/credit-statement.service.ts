@@ -45,14 +45,16 @@ export class CreditStatementService {
     // contam campos revisados e análises, sem o sufixo da carteira na chave, em vez de respostas.
     const isReview = sql`${creditLedger.refType} = 'function_review'`;
     const isAnalysis = sql`${creditLedger.refType} = 'hallucination_analysis'`;
-    const kind = sql<CreditUsageKind>`case when ${isReview} then 'FUNCTION_REVIEW' when ${isAnalysis} then 'HALLUCINATION_ANALYSIS' else 'RESPONSE' end`;
+    // Análise por IA de uma resposta do agente (`ref_id` = a análise): também conta análises.
+    const isResponseAnalysis = sql`${creditLedger.refType} = 'response_analysis'`;
+    const kind = sql<CreditUsageKind>`case when ${isReview} then 'FUNCTION_REVIEW' when ${isAnalysis} then 'HALLUCINATION_ANALYSIS' when ${isResponseAnalysis} then 'RESPONSE_ANALYSIS' else 'RESPONSE' end`;
     const rows = await this.db
       .select({
         day,
         agentId: creditLedger.agentId,
         agentName: agent.name,
         kind,
-        responses: sql<string>`count(distinct case when ${isReview} or ${isAnalysis}
+        responses: sql<string>`count(distinct case when ${isReview} or ${isAnalysis} or ${isResponseAnalysis}
           then regexp_replace(${creditLedger.idempotencyKey}, ':(TRIAL|PLAN|EXTRA)$', '')
           else ${creditLedger.refId} end)`,
         credits: sql<string>`-sum(${creditLedger.amount})`,

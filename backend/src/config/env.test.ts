@@ -66,6 +66,18 @@ describe('loadEnv', () => {
     );
   });
 
+  it('análise de resposta: padrões e valores explícitos', () => {
+    expect(loadEnv(base)).toMatchObject({
+      RESPONSE_ANALYSIS_MODEL: 'anthropic/claude-sonnet-4.5',
+      RESPONSE_ANALYSIS_CREDITS: 5,
+      RESPONSE_ANALYSIS_TENANT_PER_HOUR: 20,
+      RESPONSE_ANALYSIS_PLATFORM_RPM: 30,
+    });
+    expect(
+      loadEnv({ ...base, RESPONSE_ANALYSIS_CREDITS: '0', RESPONSE_ANALYSIS_MODEL: ' x/y ' }),
+    ).toMatchObject({ RESPONSE_ANALYSIS_CREDITS: 0, RESPONSE_ANALYSIS_MODEL: 'x/y' });
+  });
+
   it('análise de alucinação: sem preço próprio, vazio e valor explícito', () => {
     expect(loadEnv(base).HALLUCINATION_CREDITS_PER_ANALYSIS).toBeUndefined();
     // Vazio no .env conta como ausente: nunca vira 0 (de graça).

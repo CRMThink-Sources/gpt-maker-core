@@ -71,6 +71,7 @@
     "credits": "Credits",
     "noAgent": "No assistant",
     "functionReview": "Function review",
+    "responseAnalysis": "Reply analysis",
     "hallucinationAnalysis": "Hallucination analysis",
     "analyses": "{count, plural, one {# analysis} other {# analyses}}",
     "fields": "{count, plural, one {# field} other {# fields}}",

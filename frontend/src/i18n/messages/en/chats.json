@@ -122,7 +122,14 @@
   "errors": {
     "AGENT_NOT_FOUND": "Agent not found.",
     "CHAT_NOT_FOUND": "Conversation not found.",
-    "MESSAGE_NOT_FOUND": "Reply not found."
+    "MESSAGE_NOT_FOUND": "Reply not found.",
+    "ANALYSIS_UNAVAILABLE": "AI analysis is not available right now.",
+    "ANALYSIS_RATE_LIMITED": "Too many analyses in a short time. Try again later.",
+    "ANALYSIS_BAD_OUTPUT": "Could not complete the analysis of this reply. No credits were charged.",
+    "ANALYSIS_FAILED": "The AI analysis failed just now. Try again shortly; you do not pay for an analysis that failed.",
+    "ANALYSIS_NO_TRACE": "There is nothing to analyze in this reply: its trace was not recorded or was already deleted.",
+    "ANALYSIS_IN_PROGRESS": "This analysis is already running. Wait for the result.",
+    "NO_CREDIT": "You are out of credits. Add credits to analyze the reply."
   },
   "failure": {
     "title": "Reply failure",
@@ -141,5 +148,44 @@
       "NOT_CONFIGURED": "Agent or model not configured",
       "UNKNOWN": "Unknown reason"
     }
+  },
+  "analysis": {
+    "title": "Analyze with AI",
+    "hint": "The AI reads the agent's instructions, the trainings used and the tools of this reply, and suggests why it may not have gone as you expected. It only suggests: nothing in your agent is changed.",
+    "privacy": "The text of this conversation, of the instructions and of the tool results is sent to an AI provider to produce the analysis.",
+    "expectationLabel": "What did you expect? (optional)",
+    "expectationPlaceholder": "E.g.: it should have checked the CRM before replying",
+    "cost": "Each new analysis uses {credits} credit(s) from your package.",
+    "costFree": "This analysis does not use credits.",
+    "submit": "Analyze this reply",
+    "running": "Analyzing…",
+    "loading": "Loading…",
+    "loadFailed": "Could not load the analyses of this reply.",
+    "previousTitle": "Analyses of this reply",
+    "reused": "You had already asked for this analysis. No credits were charged.",
+    "expected": "You expected: {text}",
+    "verdicts": {
+      "OK": "No problem found",
+      "PROBLEM": "Problem found",
+      "INCONCLUSIVE": "Inconclusive"
+    },
+    "categories": {
+      "KNOWLEDGE_MISSING": "Training is missing",
+      "KNOWLEDGE_NOT_RETRIEVED": "Training exists but was not found",
+      "INSTRUCTION_UNCLEAR": "Unclear or missing instruction",
+      "INSTRUCTION_CONFLICT": "Conflicting instructions",
+      "TOOL_NOT_CALLED": "Tool was not used",
+      "TOOL_MISUSED": "Tool used the wrong way",
+      "MODEL_IGNORED_INSTRUCTION": "The agent ignored an instruction",
+      "OTHER": "Other point"
+    },
+    "evidence": "What shows it",
+    "suggestion": "Suggestion",
+    "noFindings": "Nothing to flag.",
+    "partial": "Partial analysis: the instructions sent in this reply were not recorded.",
+    "truncated": "Part of the content was large and was cut before the analysis.",
+    "charged": "{credits} credit(s) charged",
+    "disclaimer": "These are probable causes, not certainties. Check before changing the configuration.",
+    "retry": "Try again"
   }
 }
