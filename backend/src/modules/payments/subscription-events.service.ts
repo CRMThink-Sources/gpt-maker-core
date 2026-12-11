@@ -139,18 +139,8 @@ export class SubscriptionEventsService {
         return;
       }
       case 'subscription.period_ending': {
-        // Só assinaturas `manual` (a plataforma emite a 3, 2 e 1 dia do fim): aviso PERIOD_ENDING.
-        if (!subscriptionId) return;
-        await this.notifications.notify({
-          tenantId: tenant.id,
-          type: 'PERIOD_ENDING',
-          dedupeKey: `${subscriptionId}:${event.data.periodEnd}:${event.data.daysLeft}`,
-          message: (locale) =>
-            MESSAGES.periodEnding(locale, {
-              daysLeft: event.data.daysLeft,
-              periodEnd: new Date(event.data.periodEnd),
-            }),
-        });
+        // Aceito e dado como processado, sem aviso: o vencimento é avisado pelas regras `INVOICE_DUE`
+        // do ThinkFlow, que cobrem assinaturas manual e Stripe (spec automatic-notifications).
         return;
       }
       case 'subscription.recovered': {

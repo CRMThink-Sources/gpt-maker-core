@@ -35,6 +35,7 @@ assinatura da plataforma recusada. Exemplo: `dc logs --since 1h backend-worker |
 | Job                          | Cron           | Função                                              |
 | ---------------------------- | -------------- | --------------------------------------------------- |
 | `notification-dispatch`      | a cada 30 s    | avisos ao cliente (crédito, pagamento, campanhas)   |
+| `automatic-notifications`    | `5 * * * *`    | avisos automáticos (trial e vencimento)             |
 | `payments-outbox`            | a cada 1 min   | espelha agentes na assinatura da plataforma         |
 | `subscription-events-sweep`  | a cada 1 min   | republica eventos de assinatura pendentes           |
 | `installation-events-sweep`  | a cada 1 min   | republica eventos de instalação pendentes           |
@@ -513,6 +514,43 @@ group by b.title, n.status;
 - Conclua o deploy de **todas** as instâncias (API e worker) antes do primeiro disparo: um worker antigo não
   prioriza os avisos urgentes sobre as campanhas.
 - Voltar o código é seguro; o valor do enum e a tabela ficam no banco sem efeito.
+
+### Avisos automáticos (regras)
+
+Aba **Notificações → Avisos automáticos** (`/admin/notifications`). Spec: `automatic-notifications`. Diferente da
+campanha, o aviso sai sozinho: o job `automatic-notifications` (de hora em hora, minuto 5, com lock) avalia cada
+regra ativa e enfileira o aviso em `notification_log`, que o `notification-dispatch` entrega.
+
+- **Tipos**: _Ativar o trial_ (portal `ACTIVE` sem linha em `subscription_state`, instalado há N dias) e
+  _Vencimento da fatura_ (assinatura manual ou Stripe `active`/`trialing`, sem cancelamento agendado, com o fim do
+  período em até N dias). Pode haver várias regras por tipo (primeiro e segundo aviso), mas não duas com os mesmos
+  dias.
+- **Uma vez só**: o trial sai uma vez por regra e portal; o vencimento, uma vez por regra e período (a renovação
+  libera o aviso do próximo). Regra criada depois vale também para portais antigos já dentro do prazo: a tela
+  mostra, ao editar, quantos portais ela alcançaria agora. Só `ADMIN` cria, edita, exclui e liga/desliga.
+- **Texto**: pt-BR obrigatório, en e es opcionais (sem o idioma, sai em português). Marcadores: `{{dias}}` (já com a
+  unidade, "3 dias"), `{{data}}` (fim do período) e `{{portal}}`; no trial só `{{portal}}`. Marcador desconhecido é
+  recusado ao salvar.
+- **Desligar num portal**: ficha do portal → _Avisos automáticos_. Vale só para ele; a regra desligada para todos
+  aparece como tal e não dá para ligá-la ali.
+- **Aviso que não saiu**: confira, nesta ordem, (1) a regra está ativa e não desligada no portal; (2) o portal está
+  `ACTIVE` e se encaixa (trial: sem `subscription_state`; vencimento: `status`, `cancel_at` e `period_end`);
+  (3) já existe a linha em `notification_log` (a chave é `rule:<id>` ou `rule:<id>:<period_end>`) e, se for
+  `FAILED`, o `last_error`:
+
+```sql
+select type, dedupe_key, status, attempts, last_error, created_at
+from notification_log
+where tenant_id = '<id do portal>' and type in ('TRIAL_ACTIVATION', 'INVOICE_DUE')
+order by created_at desc;
+```
+
+- **Transição**: a migration criou duas regras de vencimento (3 e 1 dia) com os textos do antigo aviso fixo. O evento
+  `subscription.period_ending` da plataforma continua chegando e é aceito, mas não gera mais aviso. No primeiro
+  ciclo depois do deploy, portal que já recebeu o aviso antigo (`PERIOD_ENDING`) do período em curso pode receber
+  **mais um** aviso de vencimento, uma vez: as chaves dos dois mecanismos são independentes.
+- **Dois prazos ao mesmo tempo**: se mais de uma regra de vencimento já cobre o portal (regra criada tarde, aviso
+  atrasado), sai só a de menor prazo. O vencimento exige pelo menos 1 dia.
 
 ## 12. Modelos internos (OpenRouter): câmbio e divergência de preço
 

@@ -16,6 +16,7 @@ import { useAdmin, useOperator } from '../../admin-provider';
 import { credits, dateTime, TenantStatusBadge } from '../shared';
 import { TenantAgentList } from './agent-list';
 import { TenantFailures } from './failures';
+import { TenantNotificationRules } from './notification-rules';
 import { SubscriptionSection } from './subscription';
 
 const ENTRY_LABELS: Record<string, string> = {
@@ -33,6 +34,8 @@ const NOTIFICATION_LABELS: Record<string, string> = {
   CREDIT_ZERO: 'Créditos esgotados',
   PAYMENT_FAILED: 'Pagamento recusado',
   PERIOD_ENDING: 'Fim de período',
+  TRIAL_ACTIVATION: 'Ativar o trial',
+  INVOICE_DUE: 'Vencimento da fatura',
   MODEL_DOWNGRADED: 'Modelo trocado',
   TEST: 'Teste',
 };
@@ -358,6 +361,8 @@ export default function AdminTenantPage() {
           </ul>
         )}
       </Card>
+
+      <TenantNotificationRules tenantId={tenant.id} />
 
       <TenantFailures tenantId={tenant.id} />
 

@@ -31,7 +31,6 @@ interface Texts {
   credit80: (input: { percent: number; remaining: string }) => string;
   creditZero: string;
   paymentFailed: (input: { deadline: string | null; link: string | null }) => string;
-  periodEnding: (input: { days: number; end: string }) => string;
   modelDowngraded: (input: { agents: string; plural: boolean; model: string }) => string;
   test: string;
 }
@@ -49,8 +48,6 @@ const TEXTS: Record<Locale, Texts> = {
       } Você pode atualizar o cartão em "Créditos e plano" > "Gerenciar pagamento".${
         link ? ` [URL=${link}]Pagar a fatura[/URL].` : ''
       }`,
-    periodEnding: ({ days, end }) =>
-      `${APP}: a assinatura termina em ${days === 1 ? '1 dia' : `${days} dias`} (${end}). Fale com a CRMThink para renovar e manter os agentes atendendo.`,
     modelDowngraded: ({ agents, plural, model }) =>
       `${APP}: o plano atual não inclui o modelo de IA ${plural ? 'dos agentes' : 'do agente'} ${agents}. ${plural ? 'Eles passaram' : 'Ele passou'} a usar o ${model}. Os modelos disponíveis estão na edição de cada agente.`,
     test: `${APP}: este é um aviso de teste. É assim que você vai receber os alertas de créditos e de pagamento do app.`,
@@ -67,8 +64,6 @@ const TEXTS: Record<Locale, Texts> = {
       } You can update your card under "Credits and plan" > "Manage payment".${
         link ? ` [URL=${link}]Pay the invoice[/URL].` : ''
       }`,
-    periodEnding: ({ days, end }) =>
-      `${APP}: your subscription ends in ${days === 1 ? '1 day' : `${days} days`} (${end}). Contact CRMThink to renew and keep your agents answering.`,
     modelDowngraded: ({ agents, plural, model }) =>
       `${APP}: your current plan does not include the AI model ${plural ? 'of the agents' : 'of the agent'} ${agents}. ${plural ? 'They are' : 'It is'} now using ${model}. Available models are listed when editing each agent.`,
     test: `${APP}: this is a test notice. This is how you will receive the app's credit and payment alerts.`,
@@ -85,8 +80,6 @@ const TEXTS: Record<Locale, Texts> = {
       } Puede actualizar la tarjeta en "Créditos y plan" > "Administrar pago".${
         link ? ` [URL=${link}]Pagar la factura[/URL].` : ''
       }`,
-    periodEnding: ({ days, end }) =>
-      `${APP}: la suscripción termina en ${days === 1 ? '1 día' : `${days} días`} (${end}). Hable con CRMThink para renovar y mantener a los agentes atendiendo.`,
     modelDowngraded: ({ agents, plural, model }) =>
       `${APP}: el plan actual no incluye el modelo de IA ${plural ? 'de los agentes' : 'del agente'} ${agents}. ${plural ? 'Pasaron' : 'Pasó'} a usar ${model}. Los modelos disponibles están en la edición de cada agente.`,
     test: `${APP}: este es un aviso de prueba. Así recibirá las alertas de créditos y de pago de la app.`,
@@ -108,9 +101,6 @@ export const MESSAGES = {
       link: input.invoiceUrl,
     }),
 
-  periodEnding: (locale: Locale, input: { daysLeft: number; periodEnd: Date }) =>
-    TEXTS[locale].periodEnding({ days: input.daysLeft, end: date(locale, input.periodEnd) }),
-
   modelDowngraded: (locale: Locale, input: { agents: string[]; model: string }) =>
     TEXTS[locale].modelDowngraded({
       agents: input.agents.join(', '),
@@ -123,3 +113,20 @@ export const MESSAGES = {
   /** Campanha do backoffice: texto livre do operador, enviado como escrito (sem o prefixo dos avisos automáticos). */
   broadcast: (text: string) => text,
 };
+
+/** Data no idioma do portal e no fuso de São Paulo (marcador `{{data}}` das regras automáticas). */
+export function formatDate(locale: Locale, value: Date): string {
+  return date(locale, value);
+}
+
+const DAY_UNITS: Record<Locale, readonly [string, string]> = {
+  'pt-BR': ['dia', 'dias'],
+  en: ['day', 'days'],
+  es: ['día', 'días'],
+};
+
+/** "1 dia" / "3 dias": o marcador `{{dias}}` das regras já sai com a unidade. */
+export function formatDays(locale: Locale, days: number): string {
+  const [one, many] = DAY_UNITS[locale];
+  return `${days} ${days === 1 ? one : many}`;
+}

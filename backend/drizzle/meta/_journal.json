@@ -309,6 +309,13 @@
       "when": 1796951730320,
       "tag": "0043_nappy_lethal_legion",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797011330160,
+      "tag": "0044_gorgeous_goliath",
+      "breakpoints": true
     }
   ]
 }
