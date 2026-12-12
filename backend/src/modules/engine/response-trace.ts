@@ -3,6 +3,7 @@ import {
   type AdminToolCallKind,
   type AdminToolCallOutcome,
   type KnowledgeLookupView,
+  type TraceKnowledgeView,
   type PromptSentView,
 } from '@gptmaker/contracts';
 import type { KnowledgeSource } from '../knowledge';
@@ -26,6 +27,8 @@ export const TRACE_LIMITS = {
 export interface StoredTraceKnowledge {
   trainingId: string;
   distance: number;
+  /** Ausente nos rastros gravados antes da busca por palavras. */
+  origin?: TraceKnowledgeView['origin'];
   content: string;
   truncated: boolean;
 }
@@ -72,6 +75,7 @@ export function storedKnowledge(sources: readonly KnowledgeSource[]): StoredTrac
     return {
       trainingId: source.trainingId,
       distance: source.distance,
+      origin: source.origin,
       content: content.text,
       truncated: content.cut,
     };
