@@ -42,8 +42,8 @@ describe('busca de conhecimento do motor interno', () => {
 
     expect(result.snippets).toEqual(['Horário: 9h às 18h', 'Entrega em 3 dias']);
     expect(result.sources).toEqual([
-      { trainingId: 't-1', distance: 0.12, content: 'Horário: 9h às 18h' },
-      { trainingId: 't-2', distance: 0.31, content: 'Entrega em 3 dias' },
+      { trainingId: 't-1', distance: 0.12, content: 'Horário: 9h às 18h', origin: 'VECTOR' },
+      { trainingId: 't-2', distance: 0.31, content: 'Entrega em 3 dias', origin: 'VECTOR' },
     ]);
     expect(result.sources!.map((s) => s.content)).toEqual(result.snippets);
     expect(result.lookup).toEqual({ limit: 0.5, nearest: 0.12, empty: null });

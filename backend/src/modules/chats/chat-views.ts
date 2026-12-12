@@ -42,6 +42,7 @@ export function traceView(
         trainingName: label ? trainingName(label) : null,
         removed: !label,
         distance: item.distance,
+        ...(item.origin ? { origin: item.origin } : {}),
         content: item.content,
         truncated: item.truncated,
       };

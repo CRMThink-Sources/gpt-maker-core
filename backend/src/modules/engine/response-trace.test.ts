@@ -27,15 +27,28 @@ const tool = (over: Partial<ToolTrace> = {}): ToolTrace => ({
 describe('trechos no rastro', () => {
   it('guarda treinamento, distância e o texto enviado ao modelo', () => {
     expect(
-      storedKnowledge([{ trainingId: 't-1', distance: 0.12, content: 'Horário: 9h às 18h' }]),
+      storedKnowledge([
+        { trainingId: 't-1', distance: 0.12, content: 'Horário: 9h às 18h', origin: 'LEXICAL' },
+      ]),
     ).toEqual([
-      { trainingId: 't-1', distance: 0.12, content: 'Horário: 9h às 18h', truncated: false },
+      {
+        trainingId: 't-1',
+        distance: 0.12,
+        origin: 'LEXICAL',
+        content: 'Horário: 9h às 18h',
+        truncated: false,
+      },
     ]);
   });
 
   it('corta o trecho longo no limite e marca o corte', () => {
     const [saved] = storedKnowledge([
-      { trainingId: 't-1', distance: 0.3, content: 'a'.repeat(TRACE_LIMITS.snippet + 50) },
+      {
+        trainingId: 't-1',
+        distance: 0.3,
+        content: 'a'.repeat(TRACE_LIMITS.snippet + 50),
+        origin: 'VECTOR',
+      },
     ]);
 
     expect(saved!.content).toHaveLength(TRACE_LIMITS.snippet);
@@ -103,13 +116,14 @@ describe('forma gravada', () => {
 
   it('o que foi gravado volta igual na leitura', () => {
     const blobs = buildTraceBlobs(
-      [{ trainingId: 't-1', distance: 0.2, content: 'texto' }],
+      [{ trainingId: 't-1', distance: 0.2, content: 'texto', origin: 'BOTH' }],
       [tool()],
     );
 
     expect(parseTraceBlob<StoredTraceKnowledge>(blobs.knowledge)[0]).toMatchObject({
       trainingId: 't-1',
       content: 'texto',
+      origin: 'BOTH',
     });
     expect(parseTraceBlob<StoredTraceTool>(blobs.tools)[0]).toMatchObject({
       name: 'registrar_qualificacao_604da7',

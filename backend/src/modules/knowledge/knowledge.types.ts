@@ -1,3 +1,5 @@
+import type { KNOWLEDGE_ORIGINS } from '@gptmaker/contracts';
+
 /** Ponto de extensão do motor interno: trechos da base de conhecimento (spec agent-knowledge-base). */
 export const KNOWLEDGE_PROVIDER = Symbol('KNOWLEDGE_PROVIDER');
 
@@ -17,11 +19,18 @@ export interface KnowledgeUsage {
 /** De onde veio um trecho entregue ao modelo (spec agent-response-trace). */
 export interface KnowledgeSource {
   trainingId: string;
-  /** Distância de cosseno até a pergunta: quanto menor, mais próximo. */
+  /**
+   * Distância de cosseno até a pergunta: quanto menor, mais próximo. Trecho de origem `LEXICAL`
+   * pode estar acima do limite e mesmo assim ter sido entregue.
+   */
   distance: number;
   /** O mesmo texto que foi para o modelo. */
   content: string;
+  /** Por qual busca o trecho entrou: sentido, palavras ou as duas (change busca-hibrida-conhecimento). */
+  origin: KnowledgeOrigin;
 }
+
+export type KnowledgeOrigin = (typeof KNOWLEDGE_ORIGINS)[number];
 
 /** Como terminou a busca (spec internal-engine): só números e o motivo, nunca texto. */
 export interface KnowledgeLookup {

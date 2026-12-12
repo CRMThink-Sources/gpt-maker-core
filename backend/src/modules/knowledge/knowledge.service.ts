@@ -4,7 +4,8 @@ import type { Env } from '../../config/env';
 import { OpenRouterEmbeddingsClient, OpenRouterEmbeddingsError } from '../models';
 import { KnowledgeRepository } from './knowledge.repository';
 import { KnowledgeIndexQueue } from './knowledge-index.queue';
-import { Counter } from 'prom-client';
+import { fuseRankings } from './rank-fusion';
+import { Counter, Histogram } from 'prom-client';
 import { metricsRegistry } from '../../shared/metrics/metrics';
 import type { KnowledgeProvider, KnowledgeQuery, KnowledgeResult } from './knowledge.types';
 
@@ -13,6 +14,23 @@ export const knowledgeSearchFailuresTotal = new Counter({
   help: 'Buscas na base de conhecimento do motor interno que falharam (a resposta segue sem trechos)',
   registers: [metricsRegistry],
 });
+
+export const knowledgeSearchDuration = new Histogram({
+  name: 'knowledge_search_duration_seconds',
+  help: 'Duração da consulta ao banco na busca de conhecimento, por tipo de busca',
+  labelNames: ['kind'],
+  buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1],
+  registers: [metricsRegistry],
+});
+
+async function timed<T>(kind: 'vector' | 'lexical', run: () => Promise<T>): Promise<T> {
+  const stop = knowledgeSearchDuration.startTimer({ kind });
+  try {
+    return await run();
+  } finally {
+    stop();
+  }
+}
 
 /**
  * Busca de conhecimento do motor interno e operações que o treinamento pede (spec
@@ -43,27 +61,62 @@ export class KnowledgeService implements KnowledgeProvider {
           embedded.usage.reportedCostUsd ??
           embedded.usage.promptTokens * this.env.EMBEDDING_PRICE_USD_PER_TOKEN,
       };
+      const embedding = embedded.vectors[0]!;
+      const hybrid = this.env.KNOWLEDGE_HYBRID_ENABLED === true;
+      const topK = this.env.KNOWLEDGE_TOP_K;
+      // Na fusão, cada busca traz mais candidatos que o entregue (design D3).
+      const candidates = hybrid ? Math.max(topK * 3, 10) : topK;
       // Sem filtro de distância no banco: o mais próximo, mesmo acima do limite, explica o vazio.
-      const nearestChunks = await this.repository.search({
-        tenantId: query.tenantId,
-        agentId: query.agentId,
-        embedding: embedded.vectors[0]!,
-        limit: this.env.KNOWLEDGE_TOP_K,
-      });
-      const found = nearestChunks.filter((chunk) => chunk.distance <= limit);
-      const nearest = nearestChunks[0]?.distance ?? null;
+      const [vectorRun, lexicalRun] = await Promise.allSettled([
+        timed('vector', () =>
+          this.repository.search({
+            tenantId: query.tenantId,
+            agentId: query.agentId,
+            embedding,
+            limit: candidates,
+          }),
+        ),
+        hybrid
+          ? timed('lexical', () =>
+              this.repository.searchLexical({
+                tenantId: query.tenantId,
+                agentId: query.agentId,
+                text,
+                embedding,
+                limit: candidates,
+                minRank: this.env.KNOWLEDGE_LEXICAL_MIN_RANK,
+              }),
+            )
+          : Promise.resolve([]),
+      ]);
+      // As duas falharam: cai no tratamento de falha. Uma só falhando segue com a outra (design D5).
+      if (lexicalRun.status === 'rejected') this.logSearchFailure('lexical', lexicalRun.reason);
+      if (vectorRun.status === 'rejected') {
+        if (!hybrid || lexicalRun.status === 'rejected') throw vectorRun.reason;
+        this.logSearchFailure('vector', vectorRun.reason);
+      }
+      const nearestChunks = vectorRun.status === 'fulfilled' ? vectorRun.value : [];
+      const lexicalChunks = lexicalRun.status === 'fulfilled' ? lexicalRun.value : [];
+
+      // O corte de distância vale só para o trecho achado apenas por sentido (design D4).
+      const withinLimit = nearestChunks.filter((chunk) => chunk.distance <= limit);
+      const sources = fuseRankings(withinLimit, lexicalChunks, topK);
+      const distances = [...nearestChunks, ...lexicalChunks].map((chunk) => chunk.distance);
+      const nearest = distances.length ? Math.min(...distances) : null;
       return {
-        snippets: found.map((chunk) => chunk.content),
-        sources: found.map(({ trainingId, distance, content }) => ({
-          trainingId,
-          distance,
-          content,
-        })),
+        snippets: sources.map((source) => source.content),
+        sources,
         usage,
         lookup: {
           limit,
           nearest,
-          empty: found.length ? null : nearestChunks.length ? 'ABOVE_LIMIT' : 'NONE_INDEXED',
+          empty: sources.length
+            ? null
+            : vectorRun.status === 'rejected'
+              ? 'FAILED'
+              : nearestChunks.length
+                ? 'ABOVE_LIMIT'
+                : 'NONE_INDEXED',
         },
       };
     } catch (error) {
@@ -76,6 +129,15 @@ export class KnowledgeService implements KnowledgeProvider {
       const lookup = { limit, nearest: null, empty: 'FAILED' as const };
       return usage ? { snippets: [], usage, lookup } : { snippets: [], lookup };
     }
+  }
+
+  /** Só a categoria: a pergunta do cliente nunca vai para o log. */
+  private logSearchFailure(kind: 'vector' | 'lexical', error: unknown): void {
+    knowledgeSearchFailuresTotal.inc();
+    this.logger.warn(
+      { search: kind, err: error instanceof Error ? error.name : 'UNKNOWN' },
+      'uma das buscas de conhecimento falhou; segue com a outra',
+    );
   }
 
   /** Pede a indexação (criação, edição do texto ou troca para o motor interno). */

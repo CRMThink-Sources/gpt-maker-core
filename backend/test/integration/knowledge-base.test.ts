@@ -448,6 +448,168 @@ describe('base de conhecimento: indexação e busca', () => {
     });
   });
 
+  // Busca por palavras junto com a por sentido (change busca-hibrida-conhecimento).
+  describe('busca híbrida', () => {
+    const hybridService = (maxDistance = 0.3) =>
+      new KnowledgeService(
+        repository,
+        embeddings as unknown as OpenRouterEmbeddingsClient,
+        {} as never,
+        {
+          KNOWLEDGE_TOP_K: 4,
+          KNOWLEDGE_MAX_DISTANCE: maxDistance,
+          KNOWLEDGE_HYBRID_ENABLED: true,
+          KNOWLEDGE_LEXICAL_MIN_RANK: 0.01,
+          EMBEDDING_PRICE_USD_PER_TOKEN: 0,
+        } as never,
+      );
+    const ask = (
+      owner: { tenantId: string; agentId: string },
+      text: string,
+      service = hybridService(),
+    ) => service.search({ tenantId: owner.tenantId, agentId: owner.agentId, text });
+    const indexed = async (
+      owner: { tenantId: string; agentId: string },
+      text: string,
+      over = {},
+    ) => {
+      const t = await newTraining(owner, text, over);
+      await indexer.index(owner.tenantId, t.id);
+      return t;
+    };
+
+    it('termo exato entra mesmo com a pergunta distante em sentido', async () => {
+      const owner = await newAgent();
+      const t = await indexed(owner, 'O modelo ZX-900 tem garantia de 2 anos');
+      await indexed(owner, 'Aceitamos pagamento por pix e cartão de crédito');
+
+      const result = await ask(owner, 'Qual o valor do ZX-900');
+
+      expect(result.sources?.map((s) => [s.trainingId, s.origin])).toEqual([[t.id, 'LEXICAL']]);
+      expect(result.sources![0]!.distance).toBeGreaterThan(0.3);
+    });
+
+    it('só por sentido, acima do limite, continua de fora', async () => {
+      const owner = await newAgent();
+      await indexed(owner, 'Aceitamos pagamento por pix e cartão de crédito');
+
+      const result = await ask(owner, 'posso pagar parcelado');
+
+      expect(result.snippets).toEqual([]);
+      expect(result.lookup?.empty).toBe('ABOVE_LIMIT');
+    });
+
+    it('ignora acento e plural', async () => {
+      const owner = await newAgent();
+      const t = await indexed(owner, 'Atenção: fazemos entregas em São Paulo');
+
+      const found = await repository.searchLexical({
+        tenantId: owner.tenantId,
+        agentId: owner.agentId,
+        text: 'entrega sao paulo',
+        embedding: vectorOf('entrega sao paulo'),
+        limit: 4,
+        minRank: 0,
+      });
+
+      expect(found.map((f) => f.trainingId)).toEqual([t.id]);
+    });
+
+    it('negação e aspas na pergunta não excluem nem mudam a busca', async () => {
+      const owner = await newAgent();
+      const t = await indexed(owner, 'O modelo ZX-900 tem garantia de dois anos');
+      const lexical = (text: string) =>
+        repository.searchLexical({
+          tenantId: owner.tenantId,
+          agentId: owner.agentId,
+          text,
+          embedding: vectorOf(text),
+          limit: 4,
+          minRank: 0,
+        });
+
+      for (const text of ['ZX-900 -garantia', '"ZX-900" !garantia', 'ZX-900 garantia']) {
+        expect((await lexical(text)).map((f) => f.trainingId)).toEqual([t.id]);
+      }
+    });
+
+    it('pergunta só de palavras comuns não acha nada e não dá erro', async () => {
+      const owner = await newAgent();
+      await indexed(owner, 'O modelo ZX-900 tem garantia');
+
+      const found = await repository.searchLexical({
+        tenantId: owner.tenantId,
+        agentId: owner.agentId,
+        text: 'de o que para',
+        embedding: vectorOf('de o que para'),
+        limit: 4,
+        minRank: 0,
+      });
+
+      expect(found).toEqual([]);
+    });
+
+    it('não entrega trecho de outro agente nem de outro tenant', async () => {
+      const mine = await newAgent();
+      const sameTenantOther = await (async () => {
+        const [row] = await db
+          .insert(agent)
+          .values({
+            tenantId: mine.tenantId,
+            gptmakerAgentId: null,
+            name: 'Outro',
+            type: 'SUPPORT',
+            communicationType: 'NORMAL',
+            modelId: mine.modelId,
+            webhookTokenHash: randomUUID(),
+          })
+          .returning();
+        return { tenantId: mine.tenantId, agentId: row!.id };
+      })();
+      const otherTenant = await newAgent();
+      await indexed(sameTenantOther, 'O modelo ZX-900 tem garantia');
+      await indexed(otherTenant, 'O modelo ZX-900 tem garantia');
+
+      const result = await ask(mine, 'ZX-900');
+
+      expect(result.snippets).toEqual([]);
+    });
+
+    it('treinamento expirado com o termo não é entregue, mesmo sem a rotina de expiração', async () => {
+      const owner = await newAgent();
+      await indexed(owner, 'O modelo ZX-900 tem garantia', {
+        expiresAt: new Date(Date.now() + HOUR),
+      });
+      const found = (now: Date) =>
+        repository.searchLexical({
+          tenantId: owner.tenantId,
+          agentId: owner.agentId,
+          text: 'ZX-900',
+          embedding: vectorOf('ZX-900'),
+          limit: 4,
+          minRank: 0,
+          now,
+        });
+
+      expect(await found(new Date())).toHaveLength(1);
+      expect(await found(new Date(Date.now() + 2 * HOUR))).toEqual([]);
+    });
+
+    it('o texto reindexado passa a ser achado pelo novo termo', async () => {
+      const owner = await newAgent();
+      const t = await indexed(owner, 'Atendemos de segunda a sexta');
+      await db
+        .update(training)
+        .set({ content: 'Atendemos também aos sábados' })
+        .where(eq(training.id, t.id));
+      await indexer.index(owner.tenantId, t.id);
+
+      const result = await ask(owner, 'sábados');
+
+      expect(result.sources?.map((s) => s.trainingId)).toEqual([t.id]);
+    });
+  });
+
   describe('varredura', () => {
     it('indexa o texto já concluído de agente que acabou de trocar para o motor interno', async () => {
       const owner = await newAgent();

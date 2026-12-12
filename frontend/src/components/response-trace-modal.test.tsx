@@ -105,6 +105,26 @@ describe('ResponseTraceModal', () => {
     expect(screen.getByText(/só o início foi guardado/)).toBeTruthy();
   });
 
+  it('avisa quando o treinamento foi achado pelas palavras da pergunta', () => {
+    const item = {
+      trainingName: 'Plano 11',
+      removed: false,
+      distance: 0.7,
+      content: 'Plano 11 custa R$ 99',
+      truncated: false,
+    };
+    open(
+      ready({
+        knowledge: [
+          { ...item, trainingId: 't1', origin: 'LEXICAL' },
+          { ...item, trainingId: 't2', origin: 'VECTOR' },
+          { ...item, trainingId: 't3' },
+        ],
+      }),
+    );
+    expect(screen.getAllByText('Achado pelas palavras da pergunta')).toHaveLength(1);
+  });
+
   it('mostra a ação com origem, resultado, argumentos e retorno bruto', () => {
     open(
       ready({
