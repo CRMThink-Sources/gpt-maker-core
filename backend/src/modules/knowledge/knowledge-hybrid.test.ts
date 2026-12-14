@@ -5,7 +5,7 @@ import type { KnowledgeIndexQueue } from './knowledge-index.queue';
 import type { KnowledgeRepository } from './knowledge.repository';
 import { KnowledgeService } from './knowledge.service';
 
-type Chunk = { trainingId: string; content: string; distance: number };
+type Chunk = { trainingId: string; content: string; distance: number; imageToken?: string };
 const lexical = (trainingId: string, distance: number): Chunk & { rank: number } => ({
   trainingId,
   content: `texto ${trainingId}`,
@@ -36,6 +36,7 @@ function build(options: {
     }),
   } as unknown as OpenRouterEmbeddingsClient;
   const env = {
+    API_PUBLIC_URL: 'https://api.exemplo/',
     KNOWLEDGE_TOP_K: 4,
     KNOWLEDGE_MAX_DISTANCE: 0.5,
     KNOWLEDGE_HYBRID_ENABLED: options.hybrid ?? true,
@@ -82,6 +83,19 @@ describe('busca de conhecimento híbrida', () => {
     const result = await ask(service);
 
     expect(result.sources?.map((s) => [s.trainingId, s.origin])).toEqual([['x', 'BOTH']]);
+  });
+
+  it('trecho com imagem leva o endereço público dela', async () => {
+    const { service } = build({
+      vector: [{ ...vector('x', 0.2), imageToken: 'abc' }, vector('y', 0.3)],
+    });
+
+    const result = await ask(service);
+
+    expect(result.sources?.map((s) => s.imageUrl)).toEqual([
+      'https://api.exemplo/public/training-images/abc',
+      undefined,
+    ]);
   });
 
   it('falha na busca por palavras não derruba a por sentido', async () => {

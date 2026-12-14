@@ -435,6 +435,43 @@ describe('base de conhecimento: indexação e busca', () => {
       expect(await search(owner, 'texto para apagar')).toEqual([]);
     });
 
+    it('traz o token da imagem do texto, e deixa de trazer quando ela é removida', async () => {
+      const owner = await newAgent();
+      const [image] = await db
+        .insert(schema.trainingImage)
+        .values({
+          tenantId: owner.tenantId,
+          agentId: owner.agentId,
+          objectKey: `img/${randomUUID()}`,
+          fileName: 'tabela.png',
+          mimetype: 'image/png',
+          sizeBytes: 10,
+        })
+        .returning();
+      const t = await newTraining(owner, 'Tabela de preços', { imageId: image!.id });
+      await indexer.index(owner.tenantId, t.id);
+      const lexical = () =>
+        repository.searchLexical({
+          tenantId: owner.tenantId,
+          agentId: owner.agentId,
+          text: 'tabela de preços',
+          embedding: vectorOf('tabela de preços'),
+          limit: 4,
+          minRank: 0,
+        });
+
+      expect((await search(owner, 'tabela de preços'))[0]!.imageToken).toBe(image!.publicToken);
+      expect((await lexical())[0]!.imageToken).toBe(image!.publicToken);
+
+      await db
+        .update(schema.trainingImage)
+        .set({ deletedAt: new Date() })
+        .where(eq(schema.trainingImage.id, image!.id));
+
+      expect((await search(owner, 'tabela de preços'))[0]!.imageToken).toBeNull();
+      expect((await lexical())[0]!.imageToken).toBeNull();
+    });
+
     it('syncMeta atualiza tags e validade sem refazer o vetor', async () => {
       const owner = await newAgent();
       const t = await newTraining(owner, 'Texto com validade');

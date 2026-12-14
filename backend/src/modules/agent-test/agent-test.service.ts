@@ -227,7 +227,8 @@ export class AgentTestService {
         messageId: `test:${conversation.id}:${question!.id}`,
         source: 'test',
       });
-      replyText = (response?.message ?? '').trim();
+      // A tela de teste mostra só texto: resposta que é só imagem aparece pelo link dela.
+      replyText = (response?.message ?? '').trim() || (response?.images ?? []).join('\n');
       if (!replyText) throw new Error('resposta sem texto');
     } catch (error) {
       await this.db

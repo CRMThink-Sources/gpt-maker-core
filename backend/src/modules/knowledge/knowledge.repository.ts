@@ -1,7 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, cosineDistance, eq, gt, inArray, isNull, lte, notExists, or, sql } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
-import { agent, aiModel, training, trainingChunk } from '../../shared/database/schema/index';
+import {
+  agent,
+  aiModel,
+  training,
+  trainingChunk,
+  trainingImage,
+} from '../../shared/database/schema/index';
 
 export interface ChunkToSave {
   tenantId: string;
@@ -21,12 +27,21 @@ export interface FoundChunk {
   trainingId: string;
   content: string;
   distance: number;
+  /** Token público da imagem do texto; nulo sem imagem ou com a imagem já removida. */
+  imageToken?: string | null;
 }
 
 /** Trecho achado por palavras: `rank` vai de 0 a 1 (`ts_rank_cd` normalizado), maior é melhor. */
 export interface LexicalChunk extends FoundChunk {
   rank: number;
 }
+
+/** Imagem do trecho, só a do mesmo tenant e ainda não removida. */
+const liveImageOfChunk = and(
+  eq(trainingImage.id, trainingChunk.imageId),
+  eq(trainingImage.tenantId, trainingChunk.tenantId),
+  isNull(trainingImage.deletedAt),
+);
 
 /**
  * Acesso a `training_chunk` (design D2/D5). Toda leitura filtra `tenant_id` e `agent_id`; a
@@ -197,8 +212,10 @@ export class KnowledgeRepository {
           trainingId: trainingChunk.trainingId,
           content: trainingChunk.content,
           distance: sql<number>`${distance}`.mapWith(Number),
+          imageToken: trainingImage.publicToken,
         })
         .from(trainingChunk)
+        .leftJoin(trainingImage, liveImageOfChunk)
         .where(
           and(
             eq(trainingChunk.tenantId, input.tenantId),
@@ -242,8 +259,10 @@ export class KnowledgeRepository {
         content: trainingChunk.content,
         distance: sql<number>`${distance}`.mapWith(Number),
         rank: rank.mapWith(Number),
+        imageToken: trainingImage.publicToken,
       })
       .from(trainingChunk)
+      .leftJoin(trainingImage, liveImageOfChunk)
       .where(
         and(
           eq(trainingChunk.tenantId, input.tenantId),

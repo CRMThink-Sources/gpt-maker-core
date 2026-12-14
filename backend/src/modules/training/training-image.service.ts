@@ -8,6 +8,7 @@ import type Redis from 'ioredis';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { newTraceId, runWithContext } from '../../shared/context/request-context';
+import { trainingImageUrl } from '../../shared/http/training-image-url';
 import { DB, type Database } from '../../shared/database/database.module';
 import { training, trainingImage } from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
@@ -137,8 +138,7 @@ export class TrainingImageService {
    * (aceita `GET` e `HEAD`), não uma URL pré-assinada do storage, que expira e rejeita `HEAD`.
    */
   async imageUrlFor(image: Pick<TrainingImage, 'publicToken'>): Promise<string> {
-    const base = this.env.API_PUBLIC_URL.replace(/\/+$/, '');
-    return `${base}/public/training-images/${encodeURIComponent(image.publicToken)}`;
+    return trainingImageUrl(this.env.API_PUBLIC_URL, image.publicToken);
   }
 
   /**

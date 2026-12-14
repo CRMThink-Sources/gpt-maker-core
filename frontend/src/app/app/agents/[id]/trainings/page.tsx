@@ -375,12 +375,6 @@ function AgentTrainings() {
           {notice}
         </Alert>
       )}
-      {internalEngine && (
-        <Alert tone="warning" className="mb-6">
-          <p className="font-medium">{t('page.internalNoticeTitle')}</p>
-          <p className="mt-1">{t('page.internalNotice')}</p>
-        </Alert>
-      )}
 
       {listing === null ? (
         !error && <Loading />

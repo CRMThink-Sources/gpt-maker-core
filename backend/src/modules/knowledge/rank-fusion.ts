@@ -7,6 +7,7 @@ interface Candidate {
   trainingId: string;
   content: string;
   distance: number;
+  imageUrl?: string;
 }
 
 /**
@@ -48,6 +49,7 @@ export function fuseRankings(
       trainingId: candidate.trainingId,
       distance: candidate.distance,
       content: candidate.content,
+      ...(candidate.imageUrl && { imageUrl: candidate.imageUrl }),
       origin: inVector && inLexical ? 'BOTH' : inLexical ? 'LEXICAL' : 'VECTOR',
     }));
 }
