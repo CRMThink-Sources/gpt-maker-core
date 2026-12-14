@@ -1,4 +1,4 @@
-import type { BusinessHours } from '@gptmaker/contracts';
+import type { BusinessHours, InactivityRules } from '@gptmaker/contracts';
 import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
@@ -9,6 +9,7 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
+  smallint,
   text,
   uniqueIndex,
   uuid,
@@ -57,6 +58,8 @@ export const agent = pgTable(
     outOfHoursMessage: text('out_of_hours_message'),
     /** Fora do horário, transfere o diálogo ao operador livre; padrão ligado (spec agent-business-hours). */
     outOfHoursTransfer: boolean('out_of_hours_transfer').notNull().default(true),
+    /** Degraus de inatividade do agente interno; `null` = nenhum (spec agent-inactivity). */
+    inactivityRules: jsonb('inactivity_rules').$type<InactivityRules>(),
     status: agentStatus('status').notNull().default('ACTIVE'),
     inactiveReason: agentInactiveReason('inactive_reason'),
     /** Hash SHA-256 do token dos webhooks do agente (`?t=`); o token em claro nunca é guardado. */
@@ -314,6 +317,13 @@ export const dialogState = pgTable(
     humanStartedAt: timestamptz('human_started_at'),
     lastMessageAt: timestamptz('last_message_at'),
     /**
+     * Última resposta do agente entregue ao cliente; nulo = sem contagem de inatividade (spec
+     * agent-inactivity, design D2). A mensagem do cliente zera.
+     */
+    lastAgentReplyAt: timestamptz('last_agent_reply_at'),
+    /** Degraus de inatividade já cumpridos na contagem atual (0 = nenhum). */
+    inactivityStep: smallint('inactivity_step').notNull().default(0),
+    /**
      * Início da sessão atual do diálogo, marcado no `ONIMBOTV2JOINCHAT`. O motor interno só lê o
      * histórico a partir daqui (spec internal-engine, design D1); nulo = histórico inteiro.
      */
@@ -328,6 +338,10 @@ export const dialogState = pgTable(
   (t) => [
     primaryKey({ columns: [t.tenantId, t.dialogId] }),
     index('dialog_state_gptmaker_chat_idx').on(t.gptmakerChatId),
+    // Varredura de inatividade: só diálogos com contagem e sem atendimento humano.
+    index('dialog_state_inactivity_idx')
+      .on(t.lastAgentReplyAt)
+      .where(sql`${t.lastAgentReplyAt} IS NOT NULL AND ${t.humanActive} = false`),
   ],
 );
 

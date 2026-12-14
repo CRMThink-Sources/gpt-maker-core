@@ -29,6 +29,7 @@ import {
   ModelFields,
 } from './agent-fields';
 import { BusinessHoursFields, businessHoursProblem } from './business-hours-fields';
+import { InactivityFields, inactivityProblem } from './inactivity-fields';
 
 const GROUPING_KEYS = [
   'NO_GROUP',
@@ -55,7 +56,7 @@ type Toggle = 'enabledReminder' | 'splitMessages' | 'signMessages';
 
 const TOGGLES: Toggle[] = ['enabledReminder', 'splitMessages', 'signMessages'];
 
-export type SectionKey = 'identity' | 'model' | 'service' | 'hours' | 'mcp';
+export type SectionKey = 'identity' | 'model' | 'service' | 'hours' | 'inactivity' | 'mcp';
 
 /** Seções da edição, uma por vez na tela; a navegação lateral alterna entre elas. */
 const SECTIONS: Array<{
@@ -83,6 +84,12 @@ const SECTIONS: Array<{
     key: 'hours',
     icon: ClockIcon,
     fields: ['businessHours', 'outOfHoursMessage', 'outOfHoursTransfer'],
+  },
+  {
+    // Só aparece quando o modelo escolhido usa o motor interno (spec agent-inactivity).
+    key: 'inactivity',
+    icon: ClockIcon,
+    fields: ['inactivityRules'],
   },
   {
     // Painel externo ao formulário (as conexões salvam sozinhas): sem campos para marcar alteração.
@@ -265,6 +272,9 @@ export function AgentForm({
   const hoursProblem = businessHoursProblem(values.businessHours, t);
   const chosenEngine = selectedEngine(models, { modelId: initial.modelId, engine }, values.modelId);
   const unsupported = unsupportedOn(chosenEngine);
+  const hasInactivity = chosenEngine === 'internal';
+  // Só valida o que o usuário vê: com outro motor a seção fica fora e os degraus não são enviados.
+  const stepsProblem = hasInactivity ? inactivityProblem(values.inactivityRules, t) : null;
   const isUnsupported = (feature: UnsupportedFeature) => unsupported.includes(feature);
 
   async function submit(event: FormEvent) {
@@ -273,9 +283,15 @@ export function AgentForm({
       setActive('hours');
       return;
     }
+    if (stepsProblem) {
+      setActive('inactivity');
+      return;
+    }
     setSaving(true);
     try {
-      await onSubmit(values);
+      await onSubmit(
+        hasInactivity ? values : { ...values, inactivityRules: initial.inactivityRules },
+      );
     } finally {
       setSaving(false);
     }
@@ -298,7 +314,11 @@ export function AgentForm({
       ),
     [values, initial],
   );
-  const sections = mcp ? SECTIONS : SECTIONS.filter((section) => section.key !== 'mcp');
+  const sections = SECTIONS.filter(
+    (section) => (section.key !== 'mcp' || mcp) && (section.key !== 'inactivity' || hasInactivity),
+  );
+  // A seção aberta pode sair da lista (troca de motor com ela ativa): volta ao modelo, sem efeito.
+  const current = sections.some((section) => section.key === active) ? active : 'model';
   const sectionOf = (key: SectionKey) => SECTIONS.find((section) => section.key === key)!;
 
   /**
@@ -311,32 +331,32 @@ export function AgentForm({
     setTimeout(() => (invalidHandled.current = false));
     const field = event.target as HTMLInputElement;
     const key = field.closest('[data-section]')?.getAttribute('data-section') as SectionKey | null;
-    if (!key || key === active) return;
+    if (!key || key === current) return;
     setActive(key);
     requestAnimationFrame(() => field.reportValidity());
   }
 
   return (
     <div className="grid gap-6 md:grid-cols-[12rem_minmax(0,1fr)]">
-      <SectionNav sections={sections} active={active} changed={changed} onSelect={setActive} />
+      <SectionNav sections={sections} active={current} changed={changed} onSelect={setActive} />
       <div className="flex min-w-0 flex-col gap-6">
         {/* `contents`: o formulário não cria caixa; as seções e a barra seguem como itens da coluna. */}
         <form onSubmit={submit} onInvalidCapture={revealInvalid} className="contents">
           <Section
             section={sectionOf('identity')}
-            active={active === 'identity'}
+            active={current === 'identity'}
             disabled={disabled}
           >
             <IdentityFields values={values} set={set} />
           </Section>
 
-          <Section section={sectionOf('model')} active={active === 'model'} disabled={disabled}>
+          <Section section={sectionOf('model')} active={current === 'model'} disabled={disabled}>
             <ModelFields values={values} set={set} models={models} currentModel={currentModel} />
           </Section>
 
           <Section
             section={sectionOf('service')}
-            active={active === 'service'}
+            active={current === 'service'}
             disabled={disabled}
             flush
           >
@@ -453,9 +473,19 @@ export function AgentForm({
             </div>
           </Section>
 
-          <Section section={sectionOf('hours')} active={active === 'hours'} disabled={disabled}>
+          <Section section={sectionOf('hours')} active={current === 'hours'} disabled={disabled}>
             <BusinessHoursFields values={values} set={set} />
           </Section>
+
+          {hasInactivity && (
+            <Section
+              section={sectionOf('inactivity')}
+              active={current === 'inactivity'}
+              disabled={disabled}
+            >
+              <InactivityFields values={values} set={set} />
+            </Section>
+          )}
 
           {!readOnly && dirty && (
             <div className="sticky bottom-4 z-10 flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
@@ -482,7 +512,7 @@ export function AgentForm({
         {/* Fora do <form>: o Modal não usa portal e um Enter nos campos dele enviaria o agente. */}
         {mcp && (
           <div
-            hidden={active !== 'mcp'}
+            hidden={current !== 'mcp'}
             data-section="mcp"
             role="tabpanel"
             aria-label={t('sections.mcp.title')}

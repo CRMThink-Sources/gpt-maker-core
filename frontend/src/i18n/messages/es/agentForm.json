@@ -31,6 +31,10 @@
       "title": "Horario de funcionamiento",
       "description": "Días y horarios en que el asistente responde. Fuera de ellos, no atiende."
     },
+    "inactivity": {
+      "title": "Inactividad",
+      "description": "Qué hace el agente cuando el cliente deja de responder."
+    },
     "mcp": {
       "title": "Conexiones MCP",
       "description": "Servidores MCP cuyas herramientas el asistente puede usar en la conversación."
@@ -248,5 +252,33 @@
       "message_grouping": "Agrupación de mensajes"
     },
     "disabledByEngine": "No disponible en este motor"
+  },
+  "inactivity": {
+    "hint": "Se cuenta desde la última respuesta del agente. Cuando el cliente vuelve a escribir, la cuenta se reinicia. No vale con atención humana en curso, fuera del horario de atención (espera a que abra) ni pasadas 24 horas.",
+    "empty": "Sin pasos, el agente no hace nada cuando el cliente desaparece.",
+    "step": "Paso {number}",
+    "after": "Después de",
+    "minutes": "minutos sin respuesta",
+    "action": "Acción",
+    "minutesLabel": "Paso {number}: minutos",
+    "actionLabel": "Paso {number}: acción",
+    "messageAria": "Paso {number}: mensaje",
+    "removeLabel": "Paso {number}: quitar",
+    "remove": "Quitar",
+    "actions": {
+      "SEND_MESSAGE": "Enviar un mensaje",
+      "TRANSFER": "Transferir a un agente humano"
+    },
+    "messageLabel": "Mensaje",
+    "messageHint": "Se envía al cliente sin consumir créditos. Ej.: \"¿Sigue ahí?\"",
+    "transferHint": "La conversación pasa al operador libre de la Línea Abierta y el agente deja de responder en ella. Por eso la transferencia es siempre el último paso.",
+    "add": "Agregar paso",
+    "maxSteps": "Máximo de 3 pasos.",
+    "lastIsTransfer": "La transferencia cierra la secuencia: no hay paso después.",
+    "problems": {
+      "increasing": "los plazos deben ser crecientes",
+      "transferLast": "la transferencia debe ser el último paso",
+      "step": "indique un plazo de 1 a 1440 minutos y, para mensaje, un texto de hasta 1000 caracteres"
+    }
   }
 }

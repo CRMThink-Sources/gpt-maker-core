@@ -30,6 +30,7 @@ import { ResponseTraceRepository } from './response-trace.repository';
   ],
   exports: [
     ConversationEngines,
+    ConversationHistoryService,
     ResponseTraceRepository,
     EngineFailureRepository,
     CallPayloadRepository,

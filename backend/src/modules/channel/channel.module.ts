@@ -16,6 +16,10 @@ import { ChatbotService } from './chatbot.service';
 import { ConversationService } from './conversation.service';
 import { HumanAttendance } from './human-attendance';
 import { DialogSession } from './dialog-session';
+import { InactivityClock } from './inactivity-clock';
+import { InactivityJob } from './inactivity.job';
+import { InactivityRepository } from './inactivity.repository';
+import { InactivityService } from './inactivity.service';
 import { HumanHandoff } from './human-handoff';
 import { InboundConsumer } from './inbound.consumer';
 import { InboundBatcher } from './inbound-batcher';
@@ -44,6 +48,10 @@ import { TransferConsumer } from './transfer.consumer';
     HumanAttendance,
     HumanHandoff,
     DialogSession,
+    InactivityClock,
+    InactivityJob,
+    InactivityRepository,
+    InactivityService,
     InboundGate,
     InboundBatcher,
     InboundConsumer,

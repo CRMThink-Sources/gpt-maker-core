@@ -18,6 +18,7 @@ const initial: AgentFormValues = {
   businessHours: null,
   outOfHoursMessage: '',
   outOfHoursTransfer: true,
+  inactivityRules: null,
 };
 
 function Harness({ mcp, onSubmit }: { mcp?: ReactNode; onSubmit?: () => Promise<void> }) {

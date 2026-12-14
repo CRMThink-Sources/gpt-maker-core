@@ -1158,6 +1158,64 @@ describe('serviço de agentes', () => {
       });
     });
 
+    describe('inatividade (spec agent-inactivity)', () => {
+      const rules = [
+        { afterMinutes: 10, action: 'SEND_MESSAGE' as const, message: 'Ainda está por aí?' },
+        { afterMinutes: 30, action: 'TRANSFER' as const },
+      ];
+
+      it('salva, mantém quando ausente e remove com null, sem tocar o GPTMaker', async () => {
+        const internal = await internalModelOnPlan(owner.tenantId);
+        const mine = await service.create(owner, form({ modelId: internal.id }));
+        expect(mine.inactivityRules).toBeNull();
+
+        const saved = await service.update(owner, mine.id, { inactivityRules: rules });
+        expect(saved.inactivityRules).toEqual(rules);
+        expect((await rowOf(mine.id)).inactivityRules).toEqual(rules);
+
+        await service.update(owner, mine.id, { name: 'Outro nome' });
+        expect((await rowOf(mine.id)).inactivityRules).toEqual(rules);
+
+        const removed = await service.update(owner, mine.id, { inactivityRules: null });
+        expect(removed.inactivityRules).toBeNull();
+        expect((await rowOf(mine.id)).inactivityRules).toBeNull();
+        expect(await remoteWrites()).toBe(0);
+      });
+
+      it('degraus inválidos são recusados e a configuração salva não muda', async () => {
+        const internal = await internalModelOnPlan(owner.tenantId);
+        const mine = await service.create(owner, form({ modelId: internal.id }));
+        await service.update(owner, mine.id, { inactivityRules: rules });
+
+        const error = await errorOf(
+          service.update(owner, mine.id, {
+            inactivityRules: [
+              { afterMinutes: 20, action: 'TRANSFER' },
+              { afterMinutes: 30, action: 'SEND_MESSAGE', message: 'oi' },
+            ],
+          }),
+        );
+        expect(error).toBeInstanceOf(Error);
+        expect((await rowOf(mine.id)).inactivityRules).toEqual(rules);
+      });
+
+      it('agente do motor do GPTMaker recusa a configuração', async () => {
+        await stubGptMaker();
+        const gm = await service.create(owner, form());
+        const error = await errorOf(service.update(owner, gm.id, { inactivityRules: rules }));
+        expect(error).toMatchObject({ code: 'INACTIVITY_NEEDS_INTERNAL_ENGINE' });
+        expect((await rowOf(gm.id)).inactivityRules).toBeNull();
+      });
+
+      it('agente de outro tenant responde 404', async () => {
+        const internal = await internalModelOnPlan(owner.tenantId);
+        const mine = await service.create(owner, form({ modelId: internal.id }));
+        const other = await newTenant();
+        const error = await errorOf(service.update(other, mine.id, { inactivityRules: rules }));
+        expect(error).toMatchObject({ status: 404 });
+      });
+    });
+
     it('modelo interno sem acesso do tenant continua recusado', async () => {
       const internal = await internalModelOnPlan(await newTenant().then((t) => t.tenantId));
       const error = await errorOf(service.create(owner, form({ modelId: internal.id })));

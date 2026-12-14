@@ -6,6 +6,7 @@ import { agentBot } from '../../shared/database/schema/index';
 import { REDIS } from '../../shared/redis/redis.module';
 import type { Tenant } from '../tenancy';
 import { DialogSession } from './dialog-session';
+import { InactivityClock } from './inactivity-clock';
 import { HumanHandoff } from './human-handoff';
 import { InboundBatcher } from './inbound-batcher';
 import {
@@ -46,6 +47,7 @@ export class BotEventsService {
     private readonly handoff: HumanHandoff,
     private readonly session: DialogSession,
     private readonly batcher: InboundBatcher,
+    private readonly inactivity: InactivityClock,
   ) {}
 
   async handle(tenant: Tenant, body: unknown, now = new Date()): Promise<BotEventOutcome> {
@@ -100,6 +102,11 @@ export class BotEventsService {
       language: data.language,
       receivedAt: now.toISOString(),
     };
+    // O cliente voltou: zera a contagem de inatividade já na entrada, antes da espera do lote
+    // (spec agent-inactivity, design D3). Falha aqui não pode perder a mensagem.
+    await this.inactivity.resetByCustomer(tenant.id, data.chat.dialogId).catch((error) => {
+      this.logger.warn({ err: error }, 'contagem de inatividade não zerada');
+    });
     try {
       // Junta as mensagens seguidas do diálogo (spec inbound-message-batching); sem junção, publica direto.
       await this.batcher.enqueue(message);

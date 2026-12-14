@@ -12,6 +12,7 @@ import { BotEventsService } from '../../src/modules/channel/bot-events.service';
 import type { InboundBatcher } from '../../src/modules/channel/inbound-batcher';
 import { HumanAttendance, humanFlagKey } from '../../src/modules/channel/human-attendance';
 import { DialogSession, SESSION_DEBOUNCE_MS } from '../../src/modules/channel/dialog-session';
+import { InactivityClock } from '../../src/modules/channel/inactivity-clock';
 import { gptmakerChatIdFor, HumanHandoff } from '../../src/modules/channel/human-handoff';
 import { OutOfHoursHandler } from '../../src/modules/channel/out-of-hours.handler';
 import type { InboundMessage } from '../../src/modules/channel/inbound-message';
@@ -341,6 +342,7 @@ describe('atendimento humano', () => {
         handoff,
         new DialogSession(db),
         {} as InboundBatcher, // o evento de entrada no chat não usa a junção
+        new InactivityClock(db),
       );
 
     it('diálogo com humano: encerra o atendimento humano', async () => {

@@ -52,6 +52,7 @@ assinatura da plataforma recusada. Exemplo: `dc logs --since 1h backend-worker |
 | `training-sync`              | `30 * * * *`   | treinamentos                                        |
 | `training-image-cleanup`     | `15 4 * * *`   | limpeza de imagens                                  |
 | `conversation-retention`     | `17 * * * *`   | apaga histórico do motor interno vencido (lotes)    |
+| `agent-inactivity`           | a cada 1 min   | degraus de inatividade do agente de motor interno   |
 | `reconciliation-daily`       | `20 6 * * *`   | reconciliação de consumo (03:20 de Brasília se UTC) |
 | `subscription-consistency`   | `17 */6 * * *` | confere assinaturas com a plataforma                |
 
@@ -770,3 +771,36 @@ consulta o CRM como ferramentas do modelo; agente do GPTMaker não muda de camin
 - **Voltar o agente ao GPTMaker**: as intenções criadas só localmente e o acesso ao CRM habilitado no motor interno **não**
   são publicados no espelho (editar a intenção responde 409 `INTENTION_NOT_SYNCED` e o CRM aparece "conectado" sem as
   ferramentas). A decisão de republicar está em aberto (`design.md`, Open Questions).
+
+## 11. Inatividade do agente (motor interno)
+
+### Como funciona
+
+- O portal configura, por agente, até 3 degraus (minutos → enviar mensagem ou transferir) na tela do agente, seção
+  **Inatividade** (só aparece com modelo interno). A configuração fica em `agent.inactivity_rules`.
+- O relógio de cada diálogo está em `dialog_state`: `last_agent_reply_at` (última resposta do modelo entregue ao
+  cliente; nulo = sem contagem) e `inactivity_step` (degraus já cumpridos). A mensagem do cliente zera os dois; o aviso
+  do sistema (limite diário, sem débito), o aviso de fora do horário e o de falta de crédito não iniciam contagem.
+- O job `agent-inactivity` (todo minuto, lock `job:agent-inactivity`) lê até 5 páginas de 200 diálogos por execução,
+  do mais antigo ao mais novo. Precisão de cerca de 1 minuto; worker parado ⇒ o degrau sai quando voltar, dentro de 24 h.
+- Não dispara com atendimento humano ativo, agente inativo, portal fora de `ACTIVE`, fora do horário de funcionamento
+  (adia; passadas 24 h da resposta, descarta) nem para agente do GPTMaker. Com vários degraus vencidos executa só o de
+  maior prazo.
+- A mensagem sai pelo bot do agente, sem débito, e é gravada no histórico como fala do assistente. A transferência
+  usa o mesmo caminho da transferência pedida pelo agente (`HumanHandoff.start`).
+
+### Conferir
+
+- **Métrica** (worker, `:9464/metrics`): `agent_inactivity_steps_total{action,outcome}` (`action`: `SEND_MESSAGE`,
+  `TRANSFER`; `outcome`: `sent`, `transferred`, `refused`, `lost-claim`, `retry`). Subida de `retry` ⇒ Bitrix24 instável;
+  `refused` ⇒ diálogo que o Bitrix recusou (ex.: sem bot do agente), sem nova tentativa.
+- **Logs** (`degrau executado`, `varredura de inatividade concluída`) trazem só ids e o número do degrau, nunca o texto.
+- **SQL** de um diálogo (ajuste o id): `select last_agent_reply_at, inactivity_step, human_active from dialog_state
+where tenant_id = '<tenant>' and dialog_id = '<chatNNN>';`
+
+### Agir
+
+- O cliente reclama de mensagem "ainda está por aí?" indevida: conferir se `last_agent_reply_at` é anterior à última
+  mensagem dele (o zeramento acontece na recepção do webhook; falha dele só gera aviso `contagem de inatividade não
+zerada` no log). Desligar para o agente: remover os degraus na tela (ou `update agent set inactivity_rules = null`).
+- Para parar tudo de uma vez, remover o job do worker (não há flag de ambiente); as colunas são aditivas e podem ficar.
