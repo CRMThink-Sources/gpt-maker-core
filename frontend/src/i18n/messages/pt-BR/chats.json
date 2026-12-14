@@ -34,6 +34,7 @@
     "knowledgeTitle": "Treinamentos usados",
     "knowledgeEmpty": "Nenhum treinamento foi usado.",
     "proximity": "Proximidade {value}",
+    "foundByWords": "Achado pelas palavras da pergunta",
     "removedTraining": "Treinamento removido",
     "unknownTraining": "Treinamento sem nome",
     "toolsTitle": "Ações executadas",

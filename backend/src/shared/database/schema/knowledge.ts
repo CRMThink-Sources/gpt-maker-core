@@ -1,11 +1,16 @@
 import { sql } from 'drizzle-orm';
-import { index, text, pgTable, uuid, uniqueIndex, vector } from 'drizzle-orm/pg-core';
+import { customType, index, text, pgTable, uuid, uniqueIndex, vector } from 'drizzle-orm/pg-core';
 import { createdAt, timestamptz, updatedAt } from '../columns';
 import { agent, training, trainingImage } from './agents';
 import { tenant } from './tenancy';
 
 /** Dimensão fixa dos vetores; trocar exige migration e reindexação (design D8/D9). */
 export const EMBEDDING_DIMENSIONS = 1536;
+
+/** `tsvector` do Postgres: só lido pela busca por palavras, nunca gravado pela aplicação. */
+const tsvector = customType<{ data: string }>({
+  dataType: () => 'tsvector',
+});
 
 /**
  * Trecho consultável da base de conhecimento de um agente de motor interno (spec
@@ -28,6 +33,14 @@ export const trainingChunk = pgTable(
       .references(() => training.id, { onDelete: 'cascade' }),
     content: text('content').notNull(),
     embedding: vector('embedding', { dimensions: EMBEDDING_DIMENSIONS }).notNull(),
+    /**
+     * Texto sem acento e radicalizado em português, para a busca por palavras (design D1 da change
+     * busca-hibrida-conhecimento). Gerada pelo banco a partir de `content`; `f_unaccent` é o
+     * wrapper imutável criado na migration.
+     */
+    contentTsv: tsvector('content_tsv').generatedAlwaysAs(
+      sql`to_tsvector('portuguese', public.f_unaccent("content"))`,
+    ),
     /** Modelo que gerou o vetor: permite reindexar ao trocar. */
     embeddingModel: text('embedding_model').notNull(),
     tags: text('tags')
@@ -43,6 +56,7 @@ export const trainingChunk = pgTable(
   (t) => [
     uniqueIndex('training_chunk_training_uq').on(t.trainingId),
     index('training_chunk_agent_idx').on(t.tenantId, t.agentId),
+    index('training_chunk_content_tsv_idx').using('gin', t.contentTsv),
     index('training_chunk_embedding_idx').using('hnsw', t.embedding.op('vector_cosine_ops')),
   ],
 );

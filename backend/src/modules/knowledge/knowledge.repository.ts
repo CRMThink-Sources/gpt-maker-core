@@ -23,6 +23,11 @@ export interface FoundChunk {
   distance: number;
 }
 
+/** Trecho achado por palavras: `rank` vai de 0 a 1 (`ts_rank_cd` normalizado), maior é melhor. */
+export interface LexicalChunk extends FoundChunk {
+  rank: number;
+}
+
 /**
  * Acesso a `training_chunk` (design D2/D5). Toda leitura filtra `tenant_id` e `agent_id`; a
  * validade é filtrada na própria consulta, sem depender do job de expiração.
@@ -206,5 +211,50 @@ export class KnowledgeRepository {
         .limit(input.limit);
       return rows;
     });
+  }
+
+  /**
+   * Trechos que contêm os termos da pergunta (busca por palavras, design D1/D2 da change
+   * busca-hibrida-conhecimento), do agente e do tenant, ainda válidos. Os termos são combinados com
+   * OU e o `rank` mínimo afasta termo genérico. Traz também a distância de cosseno do trecho.
+   * Mesmos filtros de isolamento e validade da busca por sentido.
+   */
+  async searchLexical(input: {
+    tenantId: string;
+    agentId: string;
+    text: string;
+    embedding: number[];
+    limit: number;
+    minRank: number;
+    now?: Date;
+  }): Promise<LexicalChunk[]> {
+    const now = input.now ?? new Date();
+    // `websearch_to_tsquery` junta os termos com E; trocar por OU deixa a pergunta inteira valer.
+    // Sem negação nem aspas: o texto do cliente não decide a semântica da consulta (`-palavra`
+    // excluiria trechos). O hífen no meio da palavra ("ZX-900") fica.
+    const words = input.text.replace(/(^|\s)-+/g, '$1').replace(/["!]/g, ' ');
+    const query = sql`replace(websearch_to_tsquery('portuguese', public.f_unaccent(${words}))::text, ' & ', ' | ')::tsquery`;
+    const rank = sql<number>`ts_rank_cd(${trainingChunk.contentTsv}, ${query}, 32)`;
+    const distance = cosineDistance(trainingChunk.embedding, input.embedding);
+    const rows = await this.db
+      .select({
+        trainingId: trainingChunk.trainingId,
+        content: trainingChunk.content,
+        distance: sql<number>`${distance}`.mapWith(Number),
+        rank: rank.mapWith(Number),
+      })
+      .from(trainingChunk)
+      .where(
+        and(
+          eq(trainingChunk.tenantId, input.tenantId),
+          eq(trainingChunk.agentId, input.agentId),
+          or(isNull(trainingChunk.expiresAt), gt(trainingChunk.expiresAt, now)),
+          sql`${trainingChunk.contentTsv} @@ ${query}`,
+          sql`${rank} >= ${input.minRank}`,
+        ),
+      )
+      .orderBy(sql`${rank} desc`, trainingChunk.trainingId)
+      .limit(input.limit);
+    return rows;
   }
 }

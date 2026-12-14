@@ -133,14 +133,22 @@ export interface ChatMessagePage {
   nextCursor: string | null;
 }
 
+/** Por qual busca o trecho entrou: proximidade de sentido, palavras da pergunta ou as duas. */
+export const KNOWLEDGE_ORIGINS = ['VECTOR', 'LEXICAL', 'BOTH'] as const;
+
 /** Trecho da base de conhecimento que foi enviado ao modelo naquela resposta. */
 export interface TraceKnowledgeView {
   trainingId: string;
   /** Nulo quando o treinamento foi apagado depois (o trecho gravado continua aqui). */
   trainingName: string | null;
   removed: boolean;
-  /** Distância de cosseno: quanto menor, mais próximo da pergunta. */
+  /**
+   * Distância de cosseno: quanto menor, mais próximo da pergunta. Trecho achado por palavras
+   * (`origin` LEXICAL) pode estar acima do limite e mesmo assim ter sido entregue.
+   */
   distance: number;
+  /** Ausente em resposta anterior à busca por palavras (só havia busca por sentido). */
+  origin?: (typeof KNOWLEDGE_ORIGINS)[number];
   content: string;
   truncated: boolean;
 }

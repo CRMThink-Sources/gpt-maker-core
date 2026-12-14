@@ -54,6 +54,10 @@ export const envSchema = z
     KNOWLEDGE_TOP_K: z.coerce.number().int().min(1).max(20).default(4),
     /** Distância de cosseno máxima (0 = idêntico, 2 = oposto) para um trecho contar como relevante. */
     KNOWLEDGE_MAX_DISTANCE: z.coerce.number().min(0).max(2).default(0.6),
+    /** Busca por palavras junto com a por sentido (change busca-hibrida-conhecimento); `false` volta só ao vetor. */
+    KNOWLEDGE_HYBRID_ENABLED: booleanFromString.default(true),
+    /** `ts_rank_cd` mínimo para um trecho achado só por palavras contar (afasta termo genérico). */
+    KNOWLEDGE_LEXICAL_MIN_RANK: z.coerce.number().min(0).max(1).default(0.05),
     /** Retenção do texto das conversas do motor interno, em dias (decisão do dono do produto: 90). */
     ENGINE_HISTORY_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
     /** Retenção dos registros de ferramenta do motor (spec engine-tool-call-log, design D6). */

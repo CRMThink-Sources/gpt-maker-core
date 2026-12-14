@@ -401,6 +401,9 @@ function TraceBody({
                     <Badge tone="brand">
                       {fill(labels.proximity, { value: `${proximityPercent(item.distance)}%` })}
                     </Badge>
+                    {item.origin && item.origin !== 'VECTOR' && (
+                      <Badge tone="zinc">{labels.foundByWords}</Badge>
+                    )}
                   </div>
                   <p className="mt-2 text-sm whitespace-pre-wrap text-zinc-700">{item.content}</p>
                   {item.truncated && (

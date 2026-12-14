@@ -12,6 +12,7 @@ import type {
   PromptSentView,
   ResponseTraceView,
   ResponseUsageView,
+  TraceKnowledgeView,
   TraceRoundView,
 } from '@gptmaker/contracts';
 import { ENV } from '../../config/config.module';
@@ -62,7 +63,12 @@ export interface ResponseEvidence {
   recorded: boolean;
   /** Prompt enviado ao modelo; nulo nas respostas anteriores ao registro. */
   prompt: PromptSentView | null;
-  knowledge: Array<{ name: string | null; distance: number; content: string }>;
+  knowledge: Array<{
+    name: string | null;
+    distance: number;
+    origin?: TraceKnowledgeView['origin'];
+    content: string;
+  }>;
   tools: Array<{
     kind: string;
     name: string | null;
@@ -233,6 +239,7 @@ export class ChatsService {
       knowledge: view.knowledge.map((item) => ({
         name: item.trainingName,
         distance: item.distance,
+        ...(item.origin ? { origin: item.origin } : {}),
         content: item.content,
       })),
       tools: view.tools.map((tool) => ({
