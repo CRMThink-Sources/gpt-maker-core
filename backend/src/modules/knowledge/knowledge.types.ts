@@ -26,6 +26,8 @@ export interface KnowledgeSource {
   distance: number;
   /** O mesmo texto que foi para o modelo. */
   content: string;
+  /** Imagem do texto, em endereço público; o motor a envia se a resposta usar o trecho. */
+  imageUrl?: string;
   /** Por qual busca o trecho entrou: sentido, palavras ou as duas (change busca-hibrida-conhecimento). */
   origin: KnowledgeOrigin;
 }

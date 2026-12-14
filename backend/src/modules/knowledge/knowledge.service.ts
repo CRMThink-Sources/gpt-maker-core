@@ -2,7 +2,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { OpenRouterEmbeddingsClient, OpenRouterEmbeddingsError } from '../models';
-import { KnowledgeRepository } from './knowledge.repository';
+import { type FoundChunk, KnowledgeRepository } from './knowledge.repository';
+import { trainingImageUrl } from '../../shared/http/training-image-url';
 import { KnowledgeIndexQueue } from './knowledge-index.queue';
 import { fuseRankings } from './rank-fusion';
 import { Counter, Histogram } from 'prom-client';
@@ -100,7 +101,11 @@ export class KnowledgeService implements KnowledgeProvider {
 
       // O corte de distância vale só para o trecho achado apenas por sentido (design D4).
       const withinLimit = nearestChunks.filter((chunk) => chunk.distance <= limit);
-      const sources = fuseRankings(withinLimit, lexicalChunks, topK);
+      const sources = fuseRankings(
+        this.withImageUrls(withinLimit),
+        this.withImageUrls(lexicalChunks),
+        topK,
+      );
       const distances = [...nearestChunks, ...lexicalChunks].map((chunk) => chunk.distance);
       const nearest = distances.length ? Math.min(...distances) : null;
       return {
@@ -129,6 +134,13 @@ export class KnowledgeService implements KnowledgeProvider {
       const lookup = { limit, nearest: null, empty: 'FAILED' as const };
       return usage ? { snippets: [], usage, lookup } : { snippets: [], lookup };
     }
+  }
+
+  private withImageUrls(chunks: FoundChunk[]) {
+    return chunks.map(({ imageToken, ...chunk }) => ({
+      ...chunk,
+      ...(imageToken && { imageUrl: trainingImageUrl(this.env.API_PUBLIC_URL, imageToken) }),
+    }));
   }
 
   /** Só a categoria: a pergunta do cliente nunca vai para o log. */

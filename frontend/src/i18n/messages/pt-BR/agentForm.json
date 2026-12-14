@@ -233,9 +233,6 @@
     "AGENT_CREATION_IN_PROGRESS": "Outro atendente está sendo criado; aguarde e tente de novo"
   },
   "engine": {
-    "switchTitle": "Trocar o modelo muda o motor do atendente",
-    "switchBody": "Este modelo responde por outro motor. A conversa recomeça sem o contexto anterior: o histórico de cada cliente não acompanha a troca. Os treinamentos de texto feitos enquanto o agente usa o motor interno não são enviados ao GPTMaker se você voltar para ele.",
-    "switchConfirm": "Entendi, quero trocar de motor",
     "unsupportedTitle": "O que o motor interno ainda não cobre",
     "unsupportedHint": "Estes recursos não funcionam com o modelo escolhido; os que dependem de configuração aqui ficam desabilitados.",
     "unsupported": {
@@ -245,7 +242,6 @@
       "video_training": "Treinamento por vídeo",
       "website_training": "Treinamento por site",
       "document_training": "Treinamento por documento",
-      "training_image": "Imagem do texto de treinamento (não é enviada ao cliente)",
       "function_transfer": "Transferência para outros agentes pela função",
       "audio_input": "Áudio recebido (é ignorado)",
       "reminder": "Lembrete ao cliente",

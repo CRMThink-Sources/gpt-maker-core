@@ -1,6 +1,6 @@
 import type { AvailableModel } from '@gptmaker/contracts';
 import { describe, expect, it } from 'vitest';
-import { needsEngineConfirmation, selectedEngine, unsupportedOn } from './agent-engine';
+import { selectedEngine, unsupportedOn } from './agent-engine';
 
 const model = (id: string, engine: AvailableModel['engine']): AvailableModel => ({
   id,
@@ -26,13 +26,6 @@ describe('motor do agente na tela', () => {
 
   it('modelo desconhecido não muda o motor', () => {
     expect(selectedEngine(models, { modelId: 'gpt', engine: 'gptmaker' }, 'x')).toBe('gptmaker');
-  });
-
-  it('só a troca de motor exige confirmação', () => {
-    expect(needsEngineConfirmation('gptmaker', 'internal')).toBe(true);
-    expect(needsEngineConfirmation('internal', 'gptmaker')).toBe(true);
-    expect(needsEngineConfirmation('gptmaker', 'gptmaker')).toBe(false);
-    expect(needsEngineConfirmation('internal', 'internal')).toBe(false);
   });
 
   it('o motor interno lista o que não cobre; o GPTMaker, nada', () => {

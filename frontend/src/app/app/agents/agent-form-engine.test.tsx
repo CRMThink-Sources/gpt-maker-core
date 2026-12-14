@@ -95,73 +95,16 @@ describe('AgentForm: motor do agente', () => {
     expect(notice.textContent).not.toMatch(/Intenç|CRM/);
   });
 
-  it('escolher modelo de outro motor mostra o aviso e exige confirmação para salvar', async () => {
-    const onSubmit = vi.fn(async () => {});
-    render(<Harness engine="gptmaker" modelId="gpt" onSubmit={onSubmit} />);
-    expect(screen.queryByRole('status')).toBeNull();
-
-    fireEvent.click(screen.getByRole('radio', { name: /Modelo Interno/ }));
-    const alert = screen.getByRole('status');
-    expect(alert.textContent).toContain('Trocar o modelo muda o motor do atendente');
-
-    const save = screen.getByRole('button', { name: 'Salvar alterações' }) as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
-
-    fireEvent.click(screen.getByRole('checkbox', { name: /quero trocar de motor/ }));
-    expect(save.disabled).toBe(false);
-    fireEvent.click(save);
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ modelId: 'interno', confirmEngineSwitch: true }),
-    );
-  });
-
-  it('voltar ao modelo do mesmo motor tira o aviso e não envia confirmação', async () => {
+  it('escolher modelo de outro motor salva direto, sem pedir confirmação', async () => {
     const onSubmit = vi.fn(async (_values: AgentFormValues) => {});
     render(<Harness engine="gptmaker" modelId="gpt" onSubmit={onSubmit} />);
-    fireEvent.click(screen.getByRole('radio', { name: /Modelo Interno/ }));
-    expect(screen.getByRole('status')).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: /GPT Mini/ }));
-    expect(screen.queryByRole('status')).toBeNull();
 
-    fireEvent.change(screen.getByPlaceholderText('Ex.: Ana, da Loja Exemplo'), {
-      target: { value: 'Ana Souza' },
-    });
+    fireEvent.click(screen.getByRole('radio', { name: /Modelo Interno/ }));
+
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /trocar de motor/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    expect(onSubmit.mock.calls[0]![0]).not.toHaveProperty('confirmEngineSwitch');
-  });
-
-  it('a confirmação vale só para o modelo confirmado: escolher outra vez exige confirmar de novo', () => {
-    render(<Harness engine="gptmaker" modelId="gpt" />);
-    fireEvent.click(screen.getByRole('radio', { name: /Modelo Interno/ }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /quero trocar de motor/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /GPT Mini/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Modelo Interno/ }));
-
-    const checkbox = screen.getByRole('checkbox', {
-      name: /quero trocar de motor/,
-    }) as HTMLInputElement;
-    expect(checkbox.checked).toBe(false);
-  });
-
-  it('trocar entre modelos do mesmo motor não pede confirmação', () => {
-    const sameEngine = [model('a', 'Modelo A', 'internal'), model('b', 'Modelo B', 'internal')];
-    render(
-      <I18nProvider>
-        <AgentForm
-          initial={initialFor('a')}
-          models={sameEngine}
-          currentModel={{ id: 'a', code: 'a', displayName: 'Modelo A', creditsPerResponse: 1 }}
-          engine="internal"
-          readOnly={false}
-          onSubmit={async () => {}}
-          section="model"
-          onSectionChange={() => {}}
-        />
-      </I18nProvider>,
-    );
-    fireEvent.click(screen.getByRole('radio', { name: /Modelo B/ }));
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ modelId: 'interno' });
   });
 });

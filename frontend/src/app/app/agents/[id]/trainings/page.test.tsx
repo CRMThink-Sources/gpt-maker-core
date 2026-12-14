@@ -292,13 +292,12 @@ describe('aviso do guia do time de atendentes (spec agent-team-guide)', () => {
 });
 
 describe('agente de motor interno', () => {
-  it('avisa o que não é tratado e não mostra a dica do modo avançado', async () => {
+  it('não mostra o aviso do motor nem a dica do modo avançado', async () => {
     engine = 'internal';
     mockApi(listing([training(1)]));
     render(<AgentTrainingsPage />);
     await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
-    expect(screen.getByText('Este agente usa o motor interno')).toBeTruthy();
-    expect(screen.getByText(/Sites, vídeos e documentos não são tratados/)).toBeTruthy();
+    expect(screen.queryByText('Este agente usa o motor interno')).toBeNull();
     expect(screen.queryByText(/modo avançado/)).toBeNull();
   });
 

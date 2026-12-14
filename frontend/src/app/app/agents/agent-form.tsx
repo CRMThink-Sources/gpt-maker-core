@@ -20,7 +20,7 @@ import {
 import { useT } from '@/i18n';
 import { ChatIcon, ClockIcon, LinkIcon, SparkIcon, UserIcon } from '@/components/icons';
 import { buttonClass, Card } from '@/components/ui';
-import { needsEngineConfirmation, selectedEngine, unsupportedOn } from '@/lib/agent-engine';
+import { selectedEngine, unsupportedOn } from '@/lib/agent-engine';
 import {
   type AgentFormValues,
   Field,
@@ -253,14 +253,10 @@ export function AgentForm({
   const t = useT('agentForm');
   const [values, setValues] = useState<AgentFormValues>(initial);
   const [saving, setSaving] = useState(false);
-  // Modelo para o qual a troca foi confirmada: escolher outro modelo exige confirmar de novo.
-  const [confirmedModelId, setConfirmedModelId] = useState<string | null>(null);
   // Um campo inválido por tentativa de salvar: o primeiro leva à sua seção.
   const invalidHandled = useRef(false);
 
   const set = <K extends keyof AgentFormValues>(key: K, value: AgentFormValues[K]) => {
-    // Escolher outro modelo desfaz a confirmação da troca de motor (vale só para o escolhido).
-    if (key === 'modelId') setConfirmedModelId(null);
     setValues((current) => ({ ...current, [key]: value }));
   };
   const setSetting = <K extends keyof AgentSettings>(key: K, value: AgentSettings[K]) =>
@@ -268,8 +264,6 @@ export function AgentForm({
 
   const hoursProblem = businessHoursProblem(values.businessHours, t);
   const chosenEngine = selectedEngine(models, { modelId: initial.modelId, engine }, values.modelId);
-  const switching = needsEngineConfirmation(engine, chosenEngine);
-  const switchConfirmed = confirmedModelId === values.modelId;
   const unsupported = unsupportedOn(chosenEngine);
   const isUnsupported = (feature: UnsupportedFeature) => unsupported.includes(feature);
 
@@ -279,13 +273,9 @@ export function AgentForm({
       setActive('hours');
       return;
     }
-    if (switching && !switchConfirmed) {
-      setActive('model');
-      return;
-    }
     setSaving(true);
     try {
-      await onSubmit(switching ? { ...values, confirmEngineSwitch: true } : values);
+      await onSubmit(values);
     } finally {
       setSaving(false);
     }
@@ -342,23 +332,6 @@ export function AgentForm({
 
           <Section section={sectionOf('model')} active={active === 'model'} disabled={disabled}>
             <ModelFields values={values} set={set} models={models} currentModel={currentModel} />
-            {switching && (
-              <div
-                role="status"
-                className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
-              >
-                <p className="font-medium">{t('engine.switchTitle')}</p>
-                <p className="mt-1">{t('engine.switchBody')}</p>
-                <label className="mt-3 flex items-center gap-2 font-medium">
-                  <input
-                    type="checkbox"
-                    checked={switchConfirmed}
-                    onChange={(e) => setConfirmedModelId(e.target.checked ? values.modelId : null)}
-                  />
-                  {t('engine.switchConfirm')}
-                </label>
-              </div>
-            )}
           </Section>
 
           <Section
@@ -499,11 +472,7 @@ export function AgentForm({
                 >
                   {t('bar.discard')}
                 </button>
-                <button
-                  type="submit"
-                  disabled={saving || (switching && !switchConfirmed)}
-                  className={buttonClass('primary')}
-                >
+                <button type="submit" disabled={saving} className={buttonClass('primary')}>
                   {saving ? t('bar.saving') : t('bar.save')}
                 </button>
               </div>

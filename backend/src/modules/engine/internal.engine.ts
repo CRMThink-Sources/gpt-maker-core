@@ -42,11 +42,14 @@ import {
 import { applyReplySettings, buildSystemPrompt, type PromptAgent } from './internal-prompt';
 import { ResponseTraceRepository } from './response-trace.repository';
 import { buildKnowledgeQuery } from './knowledge-query';
+import { markSnippets, takeImages } from './snippet-images';
 import { buildTraceBlobs, type PromptSent } from './response-trace';
 
 /** Contexto assumido quando o catálogo não informa o tamanho (comum a modelos baratos). */
 const DEFAULT_CONTEXT_TOKENS = 32_000;
 const IMAGE_MARKER = '[o cliente enviou uma imagem]';
+/** Resposta que foi só imagem, como fica no histórico. */
+const IMAGE_ONLY_REPLY = '[imagem enviada ao cliente]';
 /** Ferramenta que o motor executa sozinho na primeira mensagem da sessão (spec agent-engine-tools). */
 const CLIENT_LOOKUP_TOOL = 'consultar_cliente';
 
@@ -161,13 +164,15 @@ export class InternalEngine implements ConversationEngine {
     const known = tools.length
       ? await this.history.loadToolResults(input.tenantId, input.agentId, input.contextId, since)
       : [];
+    const marked = markSnippets(found.snippets, found.sources ?? []);
     const system = buildSystemPrompt(
       promptAgent,
       now,
-      found.snippets,
+      marked.snippets,
       tools.length > 0,
       known,
       toolLabels,
+      marked.images.size > 0,
     );
     const userText = text || IMAGE_MARKER;
 
@@ -212,8 +217,9 @@ export class InternalEngine implements ConversationEngine {
       throw error;
     }
 
-    const message = applyReplySettings(completion.content ?? '', promptAgent);
-    if (!message) {
+    const { text: answer, images } = takeImages(completion.content ?? '', marked.images);
+    const message = applyReplySettings(answer, promptAgent);
+    if (!message && !images.length) {
       this.logger.warn(
         {
           messageId: input.messageId,
@@ -237,7 +243,7 @@ export class InternalEngine implements ConversationEngine {
       })),
       {
         role: 'ASSISTANT',
-        content: completion.content!.trim(),
+        content: answer || IMAGE_ONLY_REPLY,
         outputTokens: completion.usage.completionTokens,
       },
     ]);
@@ -268,6 +274,7 @@ export class InternalEngine implements ConversationEngine {
     }
     return {
       message,
+      ...(images.length && { images }),
       usage: {
         ...completion.usage,
         ...(found.usage && {
