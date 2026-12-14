@@ -1204,9 +1204,7 @@ describe('serviço de agentes', () => {
         await addIntention(existing.id, owner.tenantId, true, 'cancelar');
         const noTools = await internalModelOnPlan(owner.tenantId, false);
 
-        const error = await errorOf(
-          service.update(owner, existing.id, { modelId: noTools.id, confirmEngineSwitch: true }),
-        );
+        const error = await errorOf(service.update(owner, existing.id, { modelId: noTools.id }));
 
         expect(error).toMatchObject({
           code: 'MODEL_LACKS_TOOLS',
@@ -1223,7 +1221,6 @@ describe('serviço de agentes', () => {
 
         const view = await service.update(owner, existing.id, {
           modelId: noTools.id,
-          confirmEngineSwitch: true,
         });
 
         expect(view.model.id).toBe(noTools.id);
@@ -1237,7 +1234,6 @@ describe('serviço de agentes', () => {
 
         const view = await service.update(owner, existing.id, {
           modelId: unknown.id,
-          confirmEngineSwitch: true,
         });
 
         expect(view.model.id).toBe(unknown.id);
@@ -1288,19 +1284,10 @@ describe('serviço de agentes', () => {
         });
       });
 
-      it('GPTMaker → interno sem confirmação: ENGINE_SWITCH_NOT_CONFIRMED, nada muda', async () => {
-        const internal = await internalModelOnPlan(owner.tenantId);
-        const error = await errorOf(service.update(owner, existing.id, { modelId: internal.id }));
-        expect(error).toMatchObject({ code: 'ENGINE_SWITCH_NOT_CONFIRMED' });
-        expect((await rowOf(existing.id)).modelId).toBe(defaultModel.id);
-        expect(await remoteWrites()).toBe(0);
-      });
-
-      it('GPTMaker → interno confirmado: troca o modelo, mantém o agente no GPTMaker sem apagar', async () => {
+      it('GPTMaker → interno: troca o modelo, mantém o agente no GPTMaker sem apagar', async () => {
         const internal = await internalModelOnPlan(owner.tenantId);
         const view = await service.update(owner, existing.id, {
           modelId: internal.id,
-          confirmEngineSwitch: true,
         });
         expect(view.engine).toBe('internal');
         const row = await rowOf(existing.id);
@@ -1315,7 +1302,6 @@ describe('serviço de agentes', () => {
 
         await service.update(owner, existing.id, {
           modelId: internal.id,
-          confirmEngineSwitch: true,
         });
         expect(changes).toContainEqual({
           agentId: existing.id,
@@ -1328,12 +1314,10 @@ describe('serviço de agentes', () => {
         const internal = await internalModelOnPlan(owner.tenantId);
         await service.update(owner, existing.id, {
           modelId: internal.id,
-          confirmEngineSwitch: true,
         });
 
         const view = await service.update(owner, existing.id, {
           modelId: defaultModel.id,
-          confirmEngineSwitch: true,
         });
 
         expect(view.engine).toBe('gptmaker');
@@ -1350,7 +1334,6 @@ describe('serviço de agentes', () => {
         const created = await service.create(owner, form({ modelId: internal.id }));
         const view = await service.update(owner, created.id, {
           modelId: defaultModel.id,
-          confirmEngineSwitch: true,
         });
         expect(view.engine).toBe('gptmaker');
         expect(await wiremock.count('POST', `/v2/workspace/${WS}/agents`)).toBe(1);
@@ -1367,7 +1350,6 @@ describe('serviço de agentes', () => {
         const error = await errorOf(
           service.update(owner, created.id, {
             modelId: defaultModel.id,
-            confirmEngineSwitch: true,
           }),
         );
 

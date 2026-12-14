@@ -156,20 +156,12 @@ export const updateAgentSchema = z
     outOfHoursMessage: outOfHoursMessageSchema.nullable(),
     /** Fora do horário, transfere o diálogo ao operador livre (spec agent-business-hours). */
     outOfHoursTransfer: z.boolean(),
-    /**
-     * Confirmação do aviso de que a conversa recomeça sem contexto ao trocar entre o motor do
-     * GPTMaker e o interno; obrigatória nessa troca (spec internal-engine).
-     */
-    confirmEngineSwitch: z.boolean(),
   })
   .partial()
   .strict()
-  .refine(
-    // A confirmação sozinha não altera nada: precisa vir com a troca de modelo.
-    ({ confirmEngineSwitch: _confirm, ...input }) =>
-      Object.values(input).some((value) => value !== undefined),
-    { message: 'informe ao menos um campo' },
-  );
+  .refine((input) => Object.values(input).some((value) => value !== undefined), {
+    message: 'informe ao menos um campo',
+  });
 export type UpdateAgentInput = z.input<typeof updateAgentSchema>;
 
 /** Modelo que o tenant pode escolher para o agente (`GET /app/models`). */

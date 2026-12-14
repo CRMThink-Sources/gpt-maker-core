@@ -31,7 +31,6 @@ function updateBody(values: AgentFormValues, agent: AgentView): UpdateAgentInput
   const avatarUrl = values.avatarUrl.trim() || null;
   if (avatarUrl !== agent.avatarUrl) body.avatarUrl = avatarUrl;
   if (values.modelId !== agent.model.id) body.modelId = values.modelId;
-  if (values.confirmEngineSwitch) body.confirmEngineSwitch = true;
   const settings = Object.fromEntries(
     Object.entries(values.settings).filter(
       ([key, value]) =>
