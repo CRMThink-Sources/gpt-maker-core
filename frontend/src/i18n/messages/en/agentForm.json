@@ -31,6 +31,10 @@
       "title": "Business hours",
       "description": "Days and times when the assistant responds. Outside them, it does not respond."
     },
+    "inactivity": {
+      "title": "Inactivity",
+      "description": "What the agent does when the customer stops replying."
+    },
     "mcp": {
       "title": "MCP connections",
       "description": "MCP servers whose tools the assistant can use in the conversation."
@@ -248,5 +252,33 @@
       "message_grouping": "Message grouping"
     },
     "disabledByEngine": "Unavailable on this engine"
+  },
+  "inactivity": {
+    "hint": "Counted from the agent's last reply. When the customer writes again, the count starts over. It does not apply during a human takeover, outside business hours (it waits for opening) or after 24 hours.",
+    "empty": "With no steps, the agent does nothing when the customer goes quiet.",
+    "step": "Step {number}",
+    "after": "After",
+    "minutes": "minutes without a reply",
+    "action": "Action",
+    "minutesLabel": "Step {number}: minutes",
+    "actionLabel": "Step {number}: action",
+    "messageAria": "Step {number}: message",
+    "removeLabel": "Step {number}: remove",
+    "remove": "Remove",
+    "actions": {
+      "SEND_MESSAGE": "Send a message",
+      "TRANSFER": "Transfer to a human agent"
+    },
+    "messageLabel": "Message",
+    "messageHint": "Sent to the customer without using credits. E.g. \"Are you still there?\"",
+    "transferHint": "The conversation goes to the free operator of the Open Line and the agent stops replying in it. That is why transfer is always the last step.",
+    "add": "Add step",
+    "maxSteps": "Maximum of 3 steps.",
+    "lastIsTransfer": "Transfer ends the sequence: there is no step after it.",
+    "problems": {
+      "increasing": "times must be increasing",
+      "transferLast": "transfer must be the last step",
+      "step": "enter a time from 1 to 1440 minutes and, for a message, a text of up to 1000 characters"
+    }
   }
 }

@@ -28,6 +28,7 @@ function Harness({
     businessHours: initial,
     outOfHoursMessage: '',
     outOfHoursTransfer: true,
+    inactivityRules: null,
   });
   onValues?.(values);
   return (

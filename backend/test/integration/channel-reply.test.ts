@@ -12,6 +12,7 @@ import { BitrixError } from '../../src/modules/bitrix/bitrix.errors';
 import { isPermanentProcessingError } from '../../src/modules/channel/inbound.consumer';
 import type { InboundMessage } from '../../src/modules/channel/inbound-message';
 import type { UsageResponseEvent } from '../../src/modules/billing/usage-debit.consumer';
+import { InactivityClock } from '../../src/modules/channel/inactivity-clock';
 import { ReplyPublisher, sentMarkerKey } from '../../src/modules/channel/reply-publisher';
 import { GptMakerError } from '../../src/modules/gptmaker/gptmaker.errors';
 import { configureFieldCipher } from '../../src/shared/crypto/field-cipher';
@@ -22,7 +23,7 @@ import { WireMock } from '../support/wiremock';
 import { testPool } from '../support/postgres';
 import { POSTGRES_IMAGE } from '../support/postgres-image';
 
-const { agent, aiModel, messageLog, tenant } = schema;
+const { agent, aiModel, dialogState, messageLog, tenant } = schema;
 const SEND = '/rest/imbot.v2.Chat.Message.send.json';
 
 // Resposta do agente no diálogo do Bitrix e evento de consumo (spec bitrix-chatbot-channel).
@@ -116,7 +117,7 @@ describe('publicação da resposta no Bitrix', () => {
       },
       { timeoutMs: 5000, maxAttempts: 1, acquire: async () => {} },
     );
-    publisher = new ReplyPublisher(bitrix, amqp, db, redis);
+    publisher = new ReplyPublisher(bitrix, amqp, db, redis, new InactivityClock(db));
 
     const code = randomBytes(3).toString('hex');
     const [owner] = await db
@@ -152,6 +153,7 @@ describe('publicação da resposta no Bitrix', () => {
     await wiremock.reset();
     await redis.flushall();
     await db.delete(messageLog);
+    await db.delete(dialogState);
     events.length = 0;
     amqpFails = false;
   });
@@ -280,6 +282,64 @@ describe('publicação da resposta no Bitrix', () => {
     expect(await redis.get(sentMarkerKey(inbound))).toBeNull();
     expect(await logOf(inbound)).toEqual([]);
     expect(events).toEqual([]);
+  });
+
+  describe('contagem de inatividade (spec agent-inactivity)', () => {
+    const internal = { ...target, engine: 'internal' as const, gptmakerAgentId: null };
+    const stateOf = async () =>
+      (await db.select().from(dialogState).where(eq(dialogState.tenantId, tenantId)))[0];
+
+    it('resposta do motor interno inicia a contagem e reinicia os degraus', async () => {
+      await stubSend();
+      await db.insert(dialogState).values({
+        tenantId,
+        dialogId: 'chat9498',
+        agentId,
+        lastAgentReplyAt: new Date('2026-10-01T10:00:00Z'),
+        inactivityStep: 2,
+      });
+      const now = new Date('2026-10-01T12:00:00Z');
+      await publisher.publish(message(), internal, { message: 'Olá' }, 0, now);
+      expect(await stateOf()).toMatchObject({ lastAgentReplyAt: now, inactivityStep: 0 });
+    });
+
+    it('cria o estado do diálogo quando ainda não existe', async () => {
+      await stubSend();
+      const now = new Date('2026-10-01T12:00:00Z');
+      await publisher.publish(message(), internal, { message: 'Olá' }, 0, now);
+      expect(await stateOf()).toMatchObject({ dialogId: 'chat9498', lastAgentReplyAt: now });
+    });
+
+    it('aviso do sistema (sem débito) não inicia a contagem', async () => {
+      await stubSend();
+      await publisher.publish(message(), internal, { message: 'Limite', billable: false }, 0);
+      expect(await stateOf()).toBeUndefined();
+    });
+
+    it('reentrega de resposta já enviada não reabre os degraus nem desloca o relógio', async () => {
+      await stubSend();
+      const inbound = message();
+      const first = new Date('2026-10-01T12:00:00Z');
+      await publisher.publish(inbound, internal, { message: 'Olá' }, 0, first);
+      // Um degrau já foi cumprido quando a mensagem é reentregue.
+      await db.update(dialogState).set({ inactivityStep: 1 });
+
+      const outcome = await publisher.publish(
+        inbound,
+        internal,
+        { message: 'Olá' },
+        1,
+        new Date('2026-10-01T12:20:00Z'),
+      );
+      expect(outcome).toBe('already-sent');
+      expect(await stateOf()).toMatchObject({ lastAgentReplyAt: first, inactivityStep: 1 });
+    });
+
+    it('agente do GPTMaker não grava a contagem', async () => {
+      await stubSend();
+      await publisher.publish(message(), target, { message: 'Olá' }, 0);
+      expect(await stateOf()).toBeUndefined();
+    });
   });
 
   it('quais erros vão direto para a DLQ', () => {

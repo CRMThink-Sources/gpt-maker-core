@@ -294,6 +294,7 @@ export class AgentService {
       businessHours: input.businessHours,
       outOfHoursMessage: input.outOfHoursMessage,
       outOfHoursTransfer: input.outOfHoursTransfer,
+      inactivityRules: input.inactivityRules,
     });
   }
 
@@ -323,6 +324,8 @@ export class AgentService {
       businessHours?: Agent['businessHours'];
       outOfHoursMessage?: string | null;
       outOfHoursTransfer?: boolean;
+      /** `undefined` mantém; `null` remove. Só local e só no motor interno (spec agent-inactivity). */
+      inactivityRules?: Agent['inactivityRules'];
     },
   ): Promise<AgentView> {
     return this.withAgentLock(owner.tenantId, id, async () => {
@@ -342,6 +345,10 @@ export class AgentService {
         if (active > 0) throw modelLacksTools(active);
       }
       const engineChanged = engineOf(model) !== engineOf(currentModel);
+      // Os degraus de inatividade só existem no motor interno: o do GPTMaker tem a própria lógica.
+      if (input.inactivityRules && engineOf(model) === 'gptmaker') {
+        throw inactivityNeedsInternalEngine();
+      }
 
       const next = input.profile;
       const profile: Profile = {
@@ -403,6 +410,7 @@ export class AgentService {
         ...(input.outOfHoursTransfer !== undefined && {
           outOfHoursTransfer: input.outOfHoursTransfer,
         }),
+        ...(input.inactivityRules !== undefined && { inactivityRules: input.inactivityRules }),
         ...(created && {
           gptmakerAgentId: created.remoteId,
           webhookTokenHash: hashWebhookToken(created.webhookToken),
@@ -863,6 +871,13 @@ const modelLacksTools = (activeIntentions: number) =>
     { activeIntentions },
   );
 
+const inactivityNeedsInternalEngine = () =>
+  new DomainError(
+    'INACTIVITY_NEEDS_INTERNAL_ENGINE',
+    'A inatividade só vale para agentes de motor interno',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+  );
+
 const modelNotAllowed = () =>
   new DomainError(
     'MODEL_NOT_ALLOWED',
@@ -894,6 +909,7 @@ function toView(row: Agent, model: AiModel, activeIntentions = 0): AgentView {
     businessHours: row.businessHours,
     outOfHoursMessage: row.outOfHoursMessage,
     outOfHoursTransfer: row.outOfHoursTransfer,
+    inactivityRules: row.inactivityRules,
     status: row.status as AgentView['status'],
     inactiveReason: row.inactiveReason,
     createdAt: row.createdAt.toISOString(),

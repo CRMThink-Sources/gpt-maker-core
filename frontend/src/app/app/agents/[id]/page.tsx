@@ -48,6 +48,9 @@ function updateBody(values: AgentFormValues, agent: AgentView): UpdateAgentInput
   if (values.outOfHoursTransfer !== agent.outOfHoursTransfer) {
     body.outOfHoursTransfer = values.outOfHoursTransfer;
   }
+  if (JSON.stringify(values.inactivityRules) !== JSON.stringify(agent.inactivityRules)) {
+    body.inactivityRules = values.inactivityRules;
+  }
   return body;
 }
 
