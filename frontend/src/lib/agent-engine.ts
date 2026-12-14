@@ -18,11 +18,6 @@ export function selectedEngine(
   return models.find((model) => model.id === selectedModelId)?.engine ?? current.engine;
 }
 
-/** Trocar de motor recomeça a conversa sem contexto: só segue com o aviso confirmado. */
-export function needsEngineConfirmation(current: EngineKind, selected: EngineKind): boolean {
-  return current !== selected;
-}
-
 /** Recursos que o motor não cobre; a tela avisa e desabilita o que depende deles. */
 export function unsupportedOn(engine: EngineKind): UnsupportedFeature[] {
   return unsupportedFeaturesOf(engine);

@@ -20,10 +20,7 @@ export interface AgentFormValues {
   businessHours: BusinessHours | null;
   outOfHoursMessage: string;
   /** Fora do horário, transfere ao operador livre (padrão ligado). */
-  outOfHoursTransfer: boolean;
-  /** Preenchido só no envio: o usuário confirmou o aviso da troca de motor. */
-  confirmEngineSwitch?: boolean;
-}
+  outOfHoursTransfer: boolean;}
 
 export function initialValues(
   agent: AgentView | undefined,

@@ -294,7 +294,6 @@ export class AgentService {
       businessHours: input.businessHours,
       outOfHoursMessage: input.outOfHoursMessage,
       outOfHoursTransfer: input.outOfHoursTransfer,
-      confirmEngineSwitch: input.confirmEngineSwitch,
     });
   }
 
@@ -324,8 +323,6 @@ export class AgentService {
       businessHours?: Agent['businessHours'];
       outOfHoursMessage?: string | null;
       outOfHoursTransfer?: boolean;
-      /** Confirmação do aviso de que a conversa recomeça sem contexto ao trocar de motor. */
-      confirmEngineSwitch?: boolean;
     },
   ): Promise<AgentView> {
     return this.withAgentLock(owner.tenantId, id, async () => {
@@ -338,8 +335,6 @@ export class AgentService {
       const model = modelChanged
         ? await this.resolveModel(owner.tenantId, input.modelId)
         : currentModel;
-      // Trocar de motor recomeça a conversa sem contexto: só com o aviso confirmado (spec
-      // internal-engine, "Trocar o modelo entre motores").
       // Modelo que não chama ferramentas deixaria as intenções ativas sem execução (spec
       // agent-engine-tools): recusa antes de qualquer chamada ao GPTMaker.
       if (modelChanged && lacksTools(model)) {
@@ -347,7 +342,6 @@ export class AgentService {
         if (active > 0) throw modelLacksTools(active);
       }
       const engineChanged = engineOf(model) !== engineOf(currentModel);
-      if (engineChanged && !input.confirmEngineSwitch) throw engineSwitchNotConfirmed();
 
       const next = input.profile;
       const profile: Profile = {
@@ -859,13 +853,6 @@ const outOfSync = () =>
     'AGENT_OUT_OF_SYNC',
     'O agente não foi encontrado no GPTMaker; fale com o suporte',
     HttpStatus.CONFLICT,
-  );
-
-const engineSwitchNotConfirmed = () =>
-  new DomainError(
-    'ENGINE_SWITCH_NOT_CONFIRMED',
-    'Trocar o modelo muda o motor do agente e a conversa recomeça sem o contexto anterior; confirme para continuar',
-    HttpStatus.UNPROCESSABLE_ENTITY,
   );
 
 const modelLacksTools = (activeIntentions: number) =>

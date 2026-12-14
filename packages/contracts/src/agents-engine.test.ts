@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  engineKindSchema,
-  unsupportedFeatureSchema,
-  unsupportedFeaturesOf,
-  updateAgentSchema,
-} from './agents';
+import { engineKindSchema, unsupportedFeatureSchema, unsupportedFeaturesOf } from './agents';
 
 describe('motor do agente (contrato)', () => {
   it('aceita só os dois motores', () => {
@@ -26,25 +21,6 @@ describe('motor do agente (contrato)', () => {
     'message_grouping',
   ])('reconhece o recurso não suportado %s', (feature) => {
     expect(unsupportedFeatureSchema.safeParse(feature).success).toBe(true);
-  });
-
-  it('a edição aceita a confirmação da troca de motor junto com o modelo', () => {
-    const parsed = updateAgentSchema.parse({
-      modelId: '2f1f5f0e-0b0e-4f0e-8f0e-0b0e4f0e8f0e',
-      confirmEngineSwitch: true,
-    });
-    expect(parsed.confirmEngineSwitch).toBe(true);
-  });
-
-  it('a confirmação sozinha não é uma edição e precisa ser booleana', () => {
-    expect(updateAgentSchema.safeParse({ confirmEngineSwitch: true }).success).toBe(false);
-    expect(updateAgentSchema.safeParse({ confirmEngineSwitch: 'sim' }).success).toBe(false);
-    expect(
-      updateAgentSchema.safeParse({
-        confirmEngineSwitch: true,
-        modelId: '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f',
-      }).success,
-    ).toBe(true);
   });
 });
 
