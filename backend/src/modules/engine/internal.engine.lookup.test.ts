@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ChatToolCall } from '../models';
 import { InternalEngine } from './internal.engine';
+import type { KnowledgeProvider } from '../knowledge';
 import type { EngineInput } from './engine.types';
 import type { EngineToolbox, ToolRunResult } from './internal-extensions';
 
@@ -44,6 +45,7 @@ function build(opts: {
   hasMessages?: boolean | Error;
   run?: (call: ChatToolCall) => Promise<ToolRunResult>;
   completions?: { content: string | null; toolCalls?: unknown[] }[];
+  knowledge?: KnowledgeProvider;
 }) {
   const row = {
     id: 'a1',
@@ -106,7 +108,7 @@ function build(opts: {
     chat as never,
     { admit: async () => ({ allowed: true }) } as never,
     { ENGINE_MAX_OUTPUT_TOKENS: 1000, ENGINE_MAX_TOOL_ROUNDS: 3 } as never,
-    undefined,
+    opts.knowledge,
     toolbox,
   );
   return { engine, run, requests, append, history };
@@ -210,5 +212,60 @@ describe('consulta do cliente na primeira mensagem', () => {
       'consultar_cliente',
       'registrar_pedido',
     ]);
+  });
+});
+
+describe('imagem do texto de treinamento', () => {
+  const URL = 'https://api/public/training-images/abc';
+  const knowledge: KnowledgeProvider = {
+    search: async () => ({
+      snippets: ['Tabela de preços'],
+      sources: [
+        {
+          trainingId: 'tr1',
+          distance: 0.1,
+          content: 'Tabela de preços',
+          imageUrl: URL,
+          origin: 'VECTOR',
+        },
+      ],
+    }),
+  };
+
+  it('envia a imagem do trecho usado e tira o marcador da resposta e do histórico', async () => {
+    const { engine, requests, append } = build({
+      tools: [],
+      knowledge,
+      completions: [{ content: 'Segue a tabela.\n[[imagem:1]]' }],
+    });
+
+    const reply = await engine.reply(input());
+
+    expect(reply).toMatchObject({ message: 'Segue a tabela.', images: [URL] });
+    expect(requests[0]!.messages[0]!.content).toContain('Tabela de preços [[imagem:1]]');
+    expect(requests[0]!.messages[0]!.content).not.toContain(URL);
+    expect(append.mock.calls[0]![3]).toContainEqual(
+      expect.objectContaining({ role: 'ASSISTANT', content: 'Segue a tabela.' }),
+    );
+  });
+
+  it('não envia imagem quando a resposta não usa o trecho', async () => {
+    const { engine } = build({ tools: [], knowledge, completions: [{ content: 'Bom dia!' }] });
+
+    const reply = await engine.reply(input());
+
+    expect(reply?.images).toBeUndefined();
+  });
+
+  it('resposta que é só a imagem é entregue', async () => {
+    const { engine } = build({
+      tools: [],
+      knowledge,
+      completions: [{ content: '[[imagem:1]]' }],
+    });
+
+    const reply = await engine.reply(input());
+
+    expect(reply).toMatchObject({ message: '', images: [URL] });
   });
 });

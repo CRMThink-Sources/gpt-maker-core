@@ -245,7 +245,6 @@
       "video_training": "Entrenamiento por video",
       "website_training": "Entrenamiento por sitio web",
       "document_training": "Entrenamiento por documento",
-      "training_image": "Imagen del texto de entrenamiento (no se envía al cliente)",
       "function_transfer": "Transferencia a otros agentes desde una función",
       "audio_input": "Audio recibido (se ignora)",
       "reminder": "Recordatorio al cliente",

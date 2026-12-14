@@ -245,7 +245,6 @@
       "video_training": "Video training",
       "website_training": "Website training",
       "document_training": "Document training",
-      "training_image": "Image of a training text (not sent to the customer)",
       "function_transfer": "Transfer to other agents from a function",
       "audio_input": "Received audio (ignored)",
       "reminder": "Customer reminder",

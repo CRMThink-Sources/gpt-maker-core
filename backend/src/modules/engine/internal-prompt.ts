@@ -75,13 +75,21 @@ export const DEFAULT_LACK_KNOWLEDGE =
 
 const MATERIAL_CLOSE = /<\/?\s*material[^>]*>/gi;
 
+/** Vai junto do material quando algum item tem imagem (`snippet-images`). */
+export const IMAGE_RULE =
+  'Alguns itens do material têm uma imagem, indicada por um marcador como [[imagem:1]]. Quando a sua resposta usar a informação de um desses itens, escreva o marcador dele no fim da resposta, exatamente como está: o cliente recebe a imagem no lugar do marcador. Não escreva marcadores de itens que você não usou nem fale do marcador ao cliente.';
+
 /**
  * Base de conhecimento no prompt (spec agent-knowledge-base). Os trechos são texto escrito pelo
  * cliente da plataforma: entram como material de consulta, delimitado e declarado como informação
  * (não instrução), e qualquer marca de delimitador dentro deles é removida. A instrução de
  * `onLackKnowLedge` vale quando o material não traz a resposta (ou não há material).
  */
-export function knowledgeSection(snippets: string[], settings: AgentSettings): string {
+export function knowledgeSection(
+  snippets: string[],
+  settings: AgentSettings,
+  hasImages = false,
+): string {
   const lack = settings.onLackKnowLedge?.trim() || DEFAULT_LACK_KNOWLEDGE;
   const parts: string[] = [];
   if (snippets.length) {
@@ -93,6 +101,7 @@ export function knowledgeSection(snippets: string[], settings: AgentSettings): s
         material +
         '\n</material>',
     );
+    if (hasImages) parts.push(IMAGE_RULE);
   }
   parts.push(
     `Quando a informação que o cliente pede não estiver no material de consulta nem nas instruções acima, ${lack.charAt(0).toLowerCase()}${lack.slice(1)}`,
@@ -160,6 +169,7 @@ export function buildSystemPrompt(
   hasTools = false,
   toolResults: { name: string; content: string }[] = [],
   toolLabels: { name: string; label?: string }[] = [],
+  hasImages = false,
 ): string {
   const parts: string[] = [];
   const company = agent.jobName?.trim();
@@ -172,7 +182,7 @@ export function buildSystemPrompt(
   if (agent.behavior?.trim()) parts.push(`Instruções de comportamento:\n${agent.behavior.trim()}`);
   const rules = settingRules(agent.settings);
   if (rules.length) parts.push(`Regras:\n${rules.map((rule) => `- ${rule}`).join('\n')}`);
-  parts.push(knowledgeSection(snippets, agent.settings));
+  parts.push(knowledgeSection(snippets, agent.settings, hasImages));
   if (hasTools) {
     parts.push(TOOL_RESULT_RULE);
     parts.push(toolGuideSection(toolLabels));
