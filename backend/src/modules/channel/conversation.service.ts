@@ -17,6 +17,8 @@ import { attachmentFileIds, hasUnknownAttachment } from './message-attachments';
 
 /** Resposta guardada até ser publicada no Bitrix (9.6), para a retentativa não perguntar de novo. */
 const REPLY_TTL_SECONDS = 24 * 60 * 60;
+/** Teto de links pedidos ao Bitrix24 por mensagem; o motor ainda aplica o limite dele. */
+const MAX_RESOLVED_ATTACHMENTS = 10;
 
 export function replyCacheKey(message: InboundMessage): string {
   return `channel:reply:${messageIdOf(message)}`;
@@ -40,8 +42,8 @@ export function isPermanentConversationError(error: unknown): boolean {
 
 /**
  * Pergunta ao motor do agente (GPTMaker ou interno, escolhido pelo gate) com `contextId =
- * tenantId:dialogId`, um contexto por diálogo do portal. Resolve o primeiro anexo para um link que
- * o motor baixa (os demais ficam de fora: uma mídia por chamada). A resposta fica guardada até ser
+ * tenantId:dialogId`, um contexto por diálogo do portal. Resolve os anexos para links que o motor
+ * baixa (o GPTMaker recebe só o primeiro). A resposta fica guardada até ser
  * publicada (retentativa não pergunta de novo, nem gasta outra chamada ao modelo). Sem texto nem
  * anexo utilizável ⇒ `null`.
  */
@@ -59,7 +61,7 @@ export class ConversationService {
     const cached = await this.cachedReply(message);
     if (cached) return cached;
 
-    const attachment = await this.resolveAttachment(message, target);
+    const attachments = await this.resolveAttachments(message, target);
     const reply = await this.engines.reply({
       engine: target.engine,
       tenantId: message.tenantId,
@@ -68,7 +70,7 @@ export class ConversationService {
       contextId: dialogKey(message),
       ...(message.user.name ? { chatName: message.user.name } : {}),
       text: message.text,
-      attachment,
+      attachments,
       messageId: messageIdOf(message),
       source: 'channel',
     });
@@ -81,10 +83,10 @@ export class ConversationService {
     return reply;
   }
 
-  private async resolveAttachment(
+  private async resolveAttachments(
     message: InboundMessage,
     target: ForwardTarget,
-  ): Promise<EngineAttachment | null> {
+  ): Promise<EngineAttachment[]> {
     const fileIds = attachmentFileIds(message.params);
     if (!fileIds.length && hasUnknownAttachment(message.params)) {
       this.logger.warn(
@@ -92,16 +94,21 @@ export class ConversationService {
         'anexo em formato desconhecido; só o texto segue',
       );
     }
-    if (!fileIds.length) return null;
-    if (fileIds.length > 1) {
-      this.logger.warn({ fileIds }, 'mais de um anexo; só o primeiro segue ao motor');
+    // O GPTMaker aceita uma mídia por chamada; o motor interno lê várias.
+    const wanted = fileIds.slice(0, target.engine === 'internal' ? MAX_RESOLVED_ATTACHMENTS : 1);
+    if (wanted.length < fileIds.length) {
+      this.logger.warn({ fileIds }, 'anexos além do limite do motor ficam de fora');
     }
-    const media = await this.media.resolve({
-      installationId: target.installationId,
-      botId: message.botId,
-      fileId: fileIds[0]!,
-    });
-    return media ? { kind: media.kind, url: media.url, fileName: media.fileName } : null;
+    const attachments: EngineAttachment[] = [];
+    for (const fileId of wanted) {
+      const media = await this.media.resolve({
+        installationId: target.installationId,
+        botId: message.botId,
+        fileId,
+      });
+      if (media) attachments.push({ kind: media.kind, url: media.url, fileName: media.fileName });
+    }
+    return attachments;
   }
 
   private async cachedReply(message: InboundMessage): Promise<EngineReply | null> {

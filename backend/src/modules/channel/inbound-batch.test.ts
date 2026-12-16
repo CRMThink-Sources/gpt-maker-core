@@ -57,11 +57,11 @@ describe('mergeInboundMessages', () => {
     );
   });
 
-  it('leva o anexo da primeira mensagem que tiver um, e o texto de todas', () => {
+  it('leva os anexos de todas as mensagens, na ordem, e o texto de todas', () => {
     const photo = message(1, '', { params: { FILE_ID: [10] } });
     const second = message(2, 'essa é a tela do erro', { params: { FILE_ID: [11] } });
     const merged = mergeInboundMessages([photo, second]);
-    expect(merged.params).toEqual({ FILE_ID: [10] });
+    expect(merged.params).toEqual({ FILE_ID: [10, 11] });
     expect(merged.text).toBe('essa é a tela do erro');
   });
 

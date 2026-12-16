@@ -148,14 +148,17 @@ export class UsageDebitConsumer {
       .orderBy(sql`${aiModel.deletedAt} is not null`, desc(aiModel.deletedAt))
       .limit(1);
     if (!model) return;
-    // Custo da resposta = tokens do modelo × preço gravado + o embedding da busca de conhecimento.
+    // Custo da resposta = tokens do modelo × preço gravado + embedding da busca + mídia lida.
     const embeddingCostUsd = usage.embeddingCostUsd ?? 0;
+    const mediaCostUsd = usage.mediaCostUsd ?? 0;
     const estimated =
       estimateCostUsd(usage, {
         pricePromptUsd: model.pricePromptUsd === null ? null : Number(model.pricePromptUsd),
         priceCompletionUsd:
           model.priceCompletionUsd === null ? null : Number(model.priceCompletionUsd),
-      }) + embeddingCostUsd;
+      }) +
+      embeddingCostUsd +
+      mediaCostUsd;
     const inserted = await this.db
       .insert(engineUsage)
       .values({
@@ -168,6 +171,8 @@ export class UsageDebitConsumer {
         completionTokens: usage.completionTokens,
         embeddingTokens: usage.embeddingTokens ?? 0,
         embeddingCostUsd: embeddingCostUsd.toFixed(12),
+        mediaCostUsd: mediaCostUsd.toFixed(12),
+        audioSeconds: (usage.audioSeconds ?? 0).toFixed(3),
         estimatedCostUsd: estimated.toFixed(12),
         reportedCostUsd: usage.reportedCostUsd == null ? null : usage.reportedCostUsd.toFixed(12),
       })
