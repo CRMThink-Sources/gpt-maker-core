@@ -28,6 +28,7 @@ import { ReplyPublisher } from './reply-publisher';
 const SKIP_STATUS = {
   'skip-inactive': 'SKIPPED_INACTIVE',
   'skip-human': 'SKIPPED_HUMAN',
+  'crm-outbound': 'SKIPPED_HUMAN',
 } as const;
 
 /**
@@ -148,6 +149,7 @@ export class InboundConsumer implements OnApplicationBootstrap {
     switch (decision.kind) {
       case 'skip-inactive':
       case 'skip-human':
+      case 'crm-outbound':
         await this.db
           .insert(messageLog)
           .values({
@@ -161,6 +163,7 @@ export class InboundConsumer implements OnApplicationBootstrap {
           })
           .onConflictDoNothing();
         this.logger.log({ messageId: message.messageId, decision }, 'mensagem não encaminhada');
+        if (decision.kind === 'crm-outbound') await this.transferCrmOutbound(message);
         return;
       case 'skip-out-of-hours':
         await this.outOfHours.handle(
@@ -195,6 +198,26 @@ export class InboundConsumer implements OnApplicationBootstrap {
         await this.handoffAfterReply(message);
         return;
       }
+    }
+  }
+
+  /**
+   * Mensagem do CRM: passa o diálogo ao operador livre. `HumanHandoff.start` marca o diálogo como
+   * humano antes de chamar o Bitrix24: sem desfazer, a retentativa daria `skip-human` e a
+   * transferência nunca aconteceria.
+   */
+  private async transferCrmOutbound(message: InboundMessage): Promise<void> {
+    const { tenantId, agentId, dialogId } = message;
+    try {
+      await this.handoff.start({ tenantId, agentId, dialogId });
+    } catch (error) {
+      await this.handoff.stop({ tenantId, dialogId }).catch((undoError: unknown) => {
+        this.logger.error(
+          { err: undoError },
+          'não foi possível desfazer a transferência que falhou',
+        );
+      });
+      throw error;
     }
   }
 

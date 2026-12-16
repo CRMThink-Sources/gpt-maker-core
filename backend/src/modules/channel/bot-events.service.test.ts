@@ -117,3 +117,31 @@ describe('BotEventsService: mensagem do cliente', () => {
     expect(enqueued).toHaveLength(1);
   });
 });
+
+describe('BotEventsService: mensagem enviada pelo CRM', () => {
+  it.each([
+    '[Mensagem enviada a partir do CRM] Olá',
+    '[Message sent from the CRM] Hi',
+    '[Mensaje enviado desde el CRM] Hola',
+  ])('entra na fila mesmo marcada como de sistema: %s', async (text) => {
+    const { service, enqueued } = setup();
+    const fromCrm = event(1, text);
+    fromCrm.data.message.isSystem = '1';
+    await expect(service.handle(tenant, fromCrm)).resolves.toBe('queued');
+    expect(enqueued).toHaveLength(1);
+  });
+
+  it('mensagem de sistema sem o texto continua ignorada', async () => {
+    const { service } = setup();
+    const system = event(1, 'conversa iniciada');
+    system.data.message.isSystem = '1';
+    await expect(service.handle(tenant, system)).resolves.toBe('ignored-own');
+  });
+
+  it('o próprio bot não dispara a regra', async () => {
+    const { service } = setup();
+    const own = event(1, '[Mensagem enviada a partir do CRM]');
+    own.data.user.bot = '1';
+    await expect(service.handle(tenant, own)).resolves.toBe('ignored-own');
+  });
+});
