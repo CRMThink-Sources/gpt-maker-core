@@ -1,0 +1,2 @@
+ALTER TABLE "engine_usage" ADD COLUMN "media_cost_usd" numeric(20, 12) DEFAULT '0' NOT NULL;--> statement-breakpoint
+ALTER TABLE "engine_usage" ADD COLUMN "audio_seconds" numeric(12, 3) DEFAULT '0' NOT NULL;

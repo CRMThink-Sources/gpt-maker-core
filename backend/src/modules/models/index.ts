@@ -26,6 +26,9 @@ export {
   type ChatRequest,
   type ChatTool,
   type ChatToolCall,
+  type ParsedPdf,
+  type PdfEngine,
+  type Transcription,
 } from './openrouter/openrouter-chat.client';
 export {
   OpenRouterChatError,

@@ -25,6 +25,7 @@ import {
 } from './conversation-history.service';
 import { EngineLimits } from './engine-limits';
 import { EngineError } from './engine.errors';
+import { MediaProcessor, type ProcessedMedia } from './media/media-processor';
 import type { ConversationEngine, EngineInput, EngineReply } from './engine.types';
 import type { TraceRoundView } from '@gptmaker/contracts';
 import { EMPTY_AFTER_TOOL_NUDGE, EMPTY_AFTER_TOOL_REPLY, emptyReplyStep } from './empty-reply';
@@ -48,6 +49,9 @@ import { buildTraceBlobs, type PromptSent } from './response-trace';
 /** Contexto assumido quando o catálogo não informa o tamanho (comum a modelos baratos). */
 const DEFAULT_CONTEXT_TOKENS = 32_000;
 const IMAGE_MARKER = '[o cliente enviou uma imagem]';
+/** A busca de conhecimento não precisa de um documento inteiro para achar os trechos. */
+const MAX_QUERY_CHARS = 2_000;
+const NO_MEDIA: ProcessedMedia = { blocks: [], costUsd: 0, audioSeconds: 0 };
 /** Resposta que foi só imagem, como fica no histórico. */
 const IMAGE_ONLY_REPLY = '[imagem enviada ao cliente]';
 /** Ferramenta que o motor executa sozinho na primeira mensagem da sessão (spec agent-engine-tools). */
@@ -61,7 +65,7 @@ interface PreLookup {
 
 /**
  * Motor próprio sobre o OpenRouter (spec internal-engine, design D7): prompt do agente, histórico
- * do diálogo, imagem recebida e laço de ciclos de ferramenta (vazio neste corte). Nunca chama o
+ * do diálogo, imagem, áudio e documento recebidos e laço de ciclos de ferramenta. Nunca chama o
  * GPTMaker. Erros do chat sobem como `OpenRouterChatError` e seguem a regra de retry da fila.
  */
 @Injectable()
@@ -81,20 +85,15 @@ export class InternalEngine implements ConversationEngine {
     @Optional() private readonly traces?: ResponseTraceRepository,
     @Optional() private readonly failures?: EngineFailureRepository,
     @Optional() private readonly payloads?: CallPayloadRepository,
+    @Optional() private readonly media?: MediaProcessor,
   ) {}
 
   async reply(input: EngineInput, now = new Date()): Promise<EngineReply | null> {
-    const text = input.text.trim();
-    const image = input.attachment?.kind === 'image' ? input.attachment : null;
-    if (!text && !image) {
-      // Áudio, vídeo e documento sem texto: o motor interno não os lê neste corte. Só o tipo é
-      // registrado, nunca o conteúdo.
-      this.logger.warn(
-        { messageId: input.messageId, attachment: input.attachment?.kind ?? null },
-        'mensagem sem texto nem imagem: ignorada pelo motor interno',
-      );
-      return null;
-    }
+    const typed = input.text.trim();
+    // A primeira imagem vai ao modelo como imagem; o resto vira texto.
+    const image = input.attachments.find((item) => item.kind === 'image') ?? null;
+    const files = input.attachments.filter((item) => item !== image);
+    if (!typed && !input.attachments.length) return null;
 
     const { row, model } = await this.load(input);
     const promptAgent: PromptAgent = {
@@ -125,6 +124,19 @@ export class InternalEngine implements ConversationEngine {
         : null;
     }
 
+    // Depois do limite: estourado, não se paga transcrição nem OCR.
+    let media = NO_MEDIA;
+    if (files.length && this.media) {
+      try {
+        media = await this.media.process(files, input.messageId);
+      } catch (error) {
+        this.rememberFailure(input, error, newSink(false));
+        throw error;
+      }
+    }
+    const text = [typed, ...media.blocks].filter(Boolean).join('\n\n');
+    if (!text && !image) return null;
+
     // Só a sessão atual do diálogo vale (spec internal-engine): o Bitrix reaproveita o diálogo ao
     // reabrir a conversa. Sem marca (diálogo antigo ou teste do agente), o histórico inteiro.
     const since = await this.sessionStart(input);
@@ -153,7 +165,7 @@ export class InternalEngine implements ConversationEngine {
       this.knowledge.search({
         tenantId: input.tenantId,
         agentId: input.agentId,
-        text: buildKnowledgeQuery(text, lastAgent),
+        text: buildKnowledgeQuery(text.slice(0, MAX_QUERY_CHARS), lastAgent),
       }),
       this.lookupClientFirst(input, tools, since),
     ]);
@@ -280,6 +292,10 @@ export class InternalEngine implements ConversationEngine {
         ...(found.usage && {
           embeddingTokens: found.usage.tokens,
           embeddingCostUsd: found.usage.costUsd,
+        }),
+        ...(media.blocks.length && {
+          mediaCostUsd: media.costUsd,
+          audioSeconds: media.audioSeconds,
         }),
       },
     };

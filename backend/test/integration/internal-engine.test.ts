@@ -90,6 +90,7 @@ describe('motor interno', () => {
     traces?: ConstructorParameters<typeof InternalEngine>[7],
     failures?: ConstructorParameters<typeof InternalEngine>[8],
     payloads?: ConstructorParameters<typeof InternalEngine>[9],
+    media?: ConstructorParameters<typeof InternalEngine>[10],
   ) => {
     const limitedEnv = { ...env, ...over } as Env;
     const database = db as unknown as Database;
@@ -104,6 +105,7 @@ describe('motor interno', () => {
       traces ?? new ResponseTraceRepository(database),
       failures ?? new EngineFailureRepository(database),
       payloads ?? new CallPayloadRepository(database),
+      media,
     );
   };
 
@@ -262,7 +264,7 @@ describe('motor interno', () => {
     gptmakerAgentId: null,
     contextId: `${tenantId}:dialogo-1`,
     text: 'Olá',
-    attachment: null,
+    attachments: [],
     messageId: `msg-${unique()}`,
     source: 'channel',
     ...over,
@@ -361,7 +363,7 @@ describe('motor interno', () => {
 
   it('imagem vai como parte multimodal; modelo sem visão cai para só o texto', async () => {
     await engine.reply(
-      input({ text: 'o que é isto?', attachment: { kind: 'image', url: 'https://x/img.png' } }),
+      input({ text: 'o que é isto?', attachments: [{ kind: 'image', url: 'https://x/img.png' }] }),
     );
     expect(sent[0]!.messages.at(-1)!.content).toEqual([
       { type: 'text', text: 'o que é isto?' },
@@ -371,22 +373,33 @@ describe('motor interno', () => {
     sent = [];
     status = 400;
     const reply = await engine.reply(
-      input({ text: 'e esta?', attachment: { kind: 'image', url: 'https://x/img2.png' } }),
+      input({ text: 'e esta?', attachments: [{ kind: 'image', url: 'https://x/img2.png' }] }),
     );
     expect(reply?.message).toBe('Resposta do modelo');
     expect(sent).toHaveLength(2);
     expect(sent[1]!.messages.at(-1)).toEqual({ role: 'user', content: 'e esta?' });
   });
 
-  it('áudio sem texto: ignorado, sem chamar o modelo nem gravar histórico', async () => {
-    const reply = await engine.reply(
-      input({ text: '', attachment: { kind: 'audio', url: 'https://x/a.ogg' } }),
+  it('áudio sem texto: a transcrição vai ao modelo e ao histórico', async () => {
+    const media = {
+      process: async () => ({ blocks: ['[Áudio transcrito] oi'], costUsd: 0, audioSeconds: 1 }),
+    };
+    const withMedia = makeEngine(
+      {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      media as never,
     );
-    expect(reply).toBeNull();
-    expect(sent).toHaveLength(0);
+    await withMedia.reply(
+      input({ text: '', attachments: [{ kind: 'audio', url: 'https://x/a.mp3' }] }),
+    );
+    expect(sent[0]!.messages.at(-1)).toEqual({ role: 'user', content: '[Áudio transcrito] oi' });
     expect(
       await db.select().from(conversationMessage).where(eq(conversationMessage.tenantId, tenantId)),
-    ).toEqual([]);
+    ).toHaveLength(2);
   });
 
   it('assinatura ligada: a resposta sai assinada com o nome do agente', async () => {
@@ -535,7 +548,7 @@ describe('motor interno', () => {
 
       await expect(
         withTools.reply(
-          input({ text: 'e esta?', attachment: { kind: 'image', url: 'https://x/img.png' } }),
+          input({ text: 'e esta?', attachments: [{ kind: 'image', url: 'https://x/img.png' }] }),
         ),
       ).rejects.toMatchObject({ kind: 'NOT_CONFIGURED' });
 
@@ -1200,7 +1213,7 @@ describe('motor interno', () => {
       await withKnowledge.reply(
         input({
           text: '',
-          attachment: { kind: 'image', url: 'https://img.test/a.png' },
+          attachments: [{ kind: 'image', url: 'https://img.test/a.png' }],
         }),
       );
       expect(embedCalls).toBe(0);

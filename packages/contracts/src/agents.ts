@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { businessHoursSchema, outOfHoursMessageSchema, type BusinessHours } from './business-hours';
+import { inactivityRulesSchema, type InactivityRules } from './inactivity';
 
 export const agentTypeSchema = z.enum(['SUPPORT', 'SALE', 'PERSONAL']);
 export const communicationTypeSchema = z.enum(['FORMAL', 'NORMAL', 'RELAXED']);
@@ -17,7 +18,6 @@ export const unsupportedFeatureSchema = z.enum([
   'website_training',
   'document_training',
   'function_transfer',
-  'audio_input',
   'reminder',
   'message_grouping',
 ]);
@@ -32,7 +32,6 @@ export const UNSUPPORTED_ON_INTERNAL_ENGINE: readonly UnsupportedFeature[] = [
   'website_training',
   'document_training',
   'function_transfer',
-  'audio_input',
   'reminder',
   'message_grouping',
 ];
@@ -156,6 +155,8 @@ export const updateAgentSchema = z
     outOfHoursMessage: outOfHoursMessageSchema.nullable(),
     /** Fora do horário, transfere o diálogo ao operador livre (spec agent-business-hours). */
     outOfHoursTransfer: z.boolean(),
+    /** `null` remove os degraus de inatividade (spec agent-inactivity); só motor interno. */
+    inactivityRules: inactivityRulesSchema.nullable(),
   })
   .partial()
   .strict()
@@ -201,6 +202,8 @@ export interface AgentView {
   businessHours: BusinessHours | null;
   outOfHoursMessage: string | null;
   outOfHoursTransfer: boolean;
+  /** Degraus de inatividade (só agente de motor interno); `null` = sem degraus. */
+  inactivityRules: InactivityRules | null;
   status: z.infer<typeof agentStatusSchema>;
   inactiveReason: string | null;
   createdAt: string;

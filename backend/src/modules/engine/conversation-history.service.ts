@@ -63,6 +63,19 @@ export class ConversationHistoryService {
     return firstUser === -1 ? [] : kept.slice(firstUser);
   }
 
+  /**
+   * Grava uma fala do assistente que não veio do modelo (mensagem automática de inatividade, spec
+   * agent-inactivity): quando o cliente voltar, o agente sabe o que já foi dito. Sem tokens.
+   */
+  async appendAssistantNotice(
+    tenantId: string,
+    agentId: string,
+    dialogKey: string,
+    content: string,
+  ): Promise<void> {
+    await this.repository.append(tenantId, agentId, dialogKey, [{ role: 'ASSISTANT', content }]);
+  }
+
   /** Início da sessão atual do diálogo (`null` = sem marca, histórico inteiro). */
   sessionStart(tenantId: string, dialogId: string): Promise<Date | null> {
     return this.repository.sessionStart(tenantId, dialogId);

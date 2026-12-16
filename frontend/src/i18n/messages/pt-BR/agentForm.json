@@ -31,6 +31,10 @@
       "title": "Horário de funcionamento",
       "description": "Dias e horários em que o atendente responde. Fora deles, ele não atende."
     },
+    "inactivity": {
+      "title": "Inatividade",
+      "description": "O que o atendente faz quando o cliente para de responder."
+    },
     "mcp": {
       "title": "Conexões MCP",
       "description": "Servidores MCP cujas ferramentas o atendente pode usar na conversa."
@@ -243,10 +247,37 @@
       "website_training": "Treinamento por site",
       "document_training": "Treinamento por documento",
       "function_transfer": "Transferência para outros agentes pela função",
-      "audio_input": "Áudio recebido (é ignorado)",
       "reminder": "Lembrete ao cliente",
       "message_grouping": "Agrupamento de mensagens"
     },
     "disabledByEngine": "Indisponível neste motor"
+  },
+  "inactivity": {
+    "hint": "Conta a partir da última resposta do atendente. Quando o cliente escreve de novo, a contagem recomeça. Não vale com atendimento humano em curso, fora do horário de funcionamento (espera abrir) nem depois de 24 horas.",
+    "empty": "Sem degraus, o atendente não faz nada quando o cliente some.",
+    "step": "Degrau {number}",
+    "after": "Depois de",
+    "minutes": "minutos sem resposta",
+    "action": "Ação",
+    "minutesLabel": "Degrau {number}: minutos",
+    "actionLabel": "Degrau {number}: ação",
+    "messageAria": "Degrau {number}: mensagem",
+    "removeLabel": "Degrau {number}: remover",
+    "remove": "Remover",
+    "actions": {
+      "SEND_MESSAGE": "Enviar uma mensagem",
+      "TRANSFER": "Transferir para um atendente"
+    },
+    "messageLabel": "Mensagem",
+    "messageHint": "Enviada ao cliente sem consumir créditos. Ex.: \"Ainda está por aí?\"",
+    "transferHint": "A conversa vai para o operador livre da Linha Aberta e o atendente deixa de responder nela. Por isso a transferência é sempre o último degrau.",
+    "add": "Adicionar degrau",
+    "maxSteps": "Máximo de 3 degraus.",
+    "lastIsTransfer": "A transferência encerra a sequência: não há degrau depois dela.",
+    "problems": {
+      "increasing": "os prazos devem ser crescentes",
+      "transferLast": "a transferência deve ser o último degrau",
+      "step": "informe um prazo de 1 a 1440 minutos e, para mensagem, um texto de até 1000 caracteres"
+    }
   }
 }

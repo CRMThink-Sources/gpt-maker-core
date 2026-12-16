@@ -40,23 +40,22 @@ export function decideFlush(input: {
 
 /**
  * Uma mensagem só para o agente: textos não vazios na ordem de chegada, um por linha; `messageId`
- * da última (deduplicação, resposta guardada e marcador de envio são por `messageIdOf`); o anexo
- * é o da primeira mensagem que tiver um (o motor aceita uma mídia por chamada); demais campos da
- * última; `receivedAt` da primeira (quando o cliente começou a escrever).
+ * da última (deduplicação, resposta guardada e marcador de envio são por `messageIdOf`); os anexos
+ * de todas as mensagens, na ordem (spec agent-media-understanding); demais campos da última; `receivedAt` da primeira (quando o cliente começou a escrever).
  */
 export function mergeInboundMessages(messages: readonly InboundMessage[]): InboundMessage {
   const first = messages[0];
   const last = messages[messages.length - 1];
   if (!first || !last) throw new Error('lote sem mensagens');
   if (messages.length === 1) return last;
-  const withAttachment = messages.find((item) => attachmentFileIds(item.params).length > 0);
+  const fileIds = [...new Set(messages.flatMap((item) => attachmentFileIds(item.params)))];
   return {
     ...last,
     text: messages
       .map((item) => item.text.trim())
       .filter((text) => text !== '')
       .join('\n'),
-    params: withAttachment ? withAttachment.params : last.params,
+    params: fileIds.length ? { ...(last.params as object), FILE_ID: fileIds } : last.params,
     receivedAt: first.receivedAt,
   };
 }

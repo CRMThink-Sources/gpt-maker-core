@@ -13,7 +13,7 @@ const input = (overrides: Partial<EngineInput> = {}): EngineInput => ({
   gptmakerAgentId: 'gm-1',
   contextId: 't1:chat1',
   text: 'Oi',
-  attachment: null,
+  attachments: [],
   messageId: 'msg:1',
   source: 'channel',
   ...overrides,
@@ -56,7 +56,7 @@ describe('motor do GPTMaker', () => {
     ['document', { document: 'https://x/a.png', prompt: 'Oi' }],
     ['audio', { audio: 'https://x/a.png' }],
   ] as const)('anexo %s vai na variante do tipo', (kind, expected) => {
-    const request = engine.buildRequest(input({ attachment: { kind, url: 'https://x/a.png' } }));
+    const request = engine.buildRequest(input({ attachments: [{ kind, url: 'https://x/a.png' }] }));
     expect(request).toEqual({ contextId: 't1:chat1', ...expected });
   });
 

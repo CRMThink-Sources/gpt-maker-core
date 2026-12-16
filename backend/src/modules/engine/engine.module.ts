@@ -11,6 +11,7 @@ import { EngineFailureRepository } from './engine-failure.repository';
 import { EngineLimits } from './engine-limits';
 import { GptMakerEngine } from './gptmaker.engine';
 import { InternalEngine } from './internal.engine';
+import { MediaProcessor } from './media/media-processor';
 import { ResponseTraceRepository } from './response-trace.repository';
 
 /** Motores de conversa do agente: GPTMaker e interno (spec internal-engine). */
@@ -19,6 +20,7 @@ import { ResponseTraceRepository } from './response-trace.repository';
   providers: [
     GptMakerEngine,
     InternalEngine,
+    MediaProcessor,
     ConversationEngines,
     ConversationHistoryRepository,
     ConversationHistoryService,
@@ -30,6 +32,7 @@ import { ResponseTraceRepository } from './response-trace.repository';
   ],
   exports: [
     ConversationEngines,
+    ConversationHistoryService,
     ResponseTraceRepository,
     EngineFailureRepository,
     CallPayloadRepository,

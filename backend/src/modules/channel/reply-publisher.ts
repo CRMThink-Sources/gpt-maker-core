@@ -13,6 +13,7 @@ import type { ForwardTarget } from './inbound-gate';
 import type { InboundMessage } from './inbound-message';
 import { messageIdOf } from './inbound-retry';
 import { engineUsageEvent } from '../billing';
+import { InactivityClock } from './inactivity-clock';
 import { replyFields } from './reply-format';
 
 /** Marca de resposta já enviada ao Bitrix: a retentativa não manda de novo ao cliente. */
@@ -39,6 +40,7 @@ export class ReplyPublisher {
     private readonly amqp: AmqpConnection,
     @Inject(DB) private readonly db: Database,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly inactivity: InactivityClock,
   ) {}
 
   async publish(
@@ -68,6 +70,7 @@ export class ReplyPublisher {
     }
 
     await this.record(message, target, replyMessageId, attempt);
+    await this.startInactivityClock(message, target, reply, now, marked !== null);
     // Aviso do sistema (limite diário) não é resposta do modelo: sai no Bitrix, sem débito.
     if (reply.billable === false) {
       this.logger.log(
@@ -95,6 +98,32 @@ export class ReplyPublisher {
       marked ? 'resposta já enviada; registro e consumo refeitos' : 'resposta enviada ao Bitrix',
     );
     return marked ? 'already-sent' : 'sent';
+  }
+
+  /**
+   * A contagem de inatividade parte desta resposta (spec agent-inactivity, design D3), só no motor
+   * interno e só para resposta do modelo: aviso do sistema (`billable === false`) não conta. Falha
+   * aqui não derruba a mensagem, já entregue ao cliente: só se perde a contagem desta resposta.
+   */
+  private async startInactivityClock(
+    message: InboundMessage,
+    target: ForwardTarget,
+    reply: EngineReply,
+    now: Date,
+    redelivery: boolean,
+  ): Promise<void> {
+    if (target.engine !== 'internal' || reply.billable === false) return;
+    try {
+      await this.inactivity.markAgentReplied({
+        tenantId: message.tenantId,
+        agentId: message.agentId,
+        dialogId: message.dialogId,
+        now,
+        onlyIfNone: redelivery,
+      });
+    } catch (error) {
+      this.logger.warn({ err: error }, 'contagem de inatividade não iniciada');
+    }
   }
 
   /** Entrada como `RESPONDED` e a saída com o id do Bitrix; repetir não duplica. */

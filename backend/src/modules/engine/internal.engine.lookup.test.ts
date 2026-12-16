@@ -22,6 +22,7 @@ const input = (over: Partial<EngineInput> = {}): EngineInput =>
     contextId: `${TENANT}:d1`,
     messageId: 'm1',
     text: 'oi',
+    attachments: [],
     source: 'channel',
     ...over,
   }) as EngineInput;
@@ -46,6 +47,7 @@ function build(opts: {
   run?: (call: ChatToolCall) => Promise<ToolRunResult>;
   completions?: { content: string | null; toolCalls?: unknown[] }[];
   knowledge?: KnowledgeProvider;
+  media?: { process: () => Promise<unknown> };
 }) {
   const row = {
     id: 'a1',
@@ -110,6 +112,10 @@ function build(opts: {
     { ENGINE_MAX_OUTPUT_TOKENS: 1000, ENGINE_MAX_TOOL_ROUNDS: 3 } as never,
     opts.knowledge,
     toolbox,
+    undefined,
+    undefined,
+    undefined,
+    opts.media as never,
   );
   return { engine, run, requests, append, history };
 }
@@ -267,5 +273,31 @@ describe('imagem do texto de treinamento', () => {
     const reply = await engine.reply(input());
 
     expect(reply).toMatchObject({ message: '', images: [URL] });
+  });
+});
+
+describe('áudio e documento', () => {
+  const audio = { kind: 'audio' as const, url: 'https://portal/a', fileName: 'a.mp3' };
+
+  it('responde ao que foi dito no áudio, guarda a transcrição e mede o custo', async () => {
+    const { engine, requests, append } = build({
+      tools: [],
+      media: {
+        process: async () => ({
+          blocks: ['[Áudio transcrito] quero um orçamento'],
+          costUsd: 0.001,
+          audioSeconds: 3,
+        }),
+      },
+    });
+    const reply = await engine.reply(input({ text: '', attachments: [audio] }));
+    expect(requests[0]!.messages.at(-1)).toEqual({
+      role: 'user',
+      content: '[Áudio transcrito] quero um orçamento',
+    });
+    expect(append.mock.calls[0]![3]![0]).toMatchObject({
+      content: '[Áudio transcrito] quero um orçamento',
+    });
+    expect(reply?.usage).toMatchObject({ mediaCostUsd: 0.001, audioSeconds: 3 });
   });
 });

@@ -223,7 +223,7 @@ export class AgentTestService {
         contextId: conversation.contextId,
         chatName: `Teste — ${tester.userName}`.slice(0, 120),
         text,
-        attachment: null,
+        attachments: [],
         messageId: `test:${conversation.id}:${question!.id}`,
         source: 'test',
       });

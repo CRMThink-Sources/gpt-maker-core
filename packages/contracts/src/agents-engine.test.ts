@@ -16,7 +16,6 @@ describe('motor do agente (contrato)', () => {
     'website_training',
     'document_training',
     'function_transfer',
-    'audio_input',
     'reminder',
     'message_grouping',
   ])('reconhece o recurso não suportado %s', (feature) => {
@@ -35,7 +34,6 @@ describe('recursos sem suporte por motor', () => {
       'website_training',
       'document_training',
       'function_transfer',
-      'audio_input',
       'reminder',
       'message_grouping',
     ]);

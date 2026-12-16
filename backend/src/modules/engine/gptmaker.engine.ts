@@ -32,7 +32,7 @@ export class GptMakerEngine implements ConversationEngine {
       ...(input.chatName ? { chatName: input.chatName } : {}),
     };
     const text = input.text.trim();
-    const media = input.attachment;
+    const media = input.attachments[0];
     switch (media?.kind) {
       case 'image':
         return { ...base, image: media.url, ...(text ? { prompt: text } : {}) };

@@ -33,6 +33,7 @@ const initialFor = (modelId: string): AgentFormValues => ({
   businessHours: null,
   outOfHoursMessage: '',
   outOfHoursTransfer: true,
+  inactivityRules: null,
 });
 
 function Harness({
@@ -106,5 +107,59 @@ describe('AgentForm: motor do agente', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit.mock.calls[0]![0]).toMatchObject({ modelId: 'interno' });
+  });
+});
+
+describe('seção de inatividade por motor', () => {
+  it('aparece para modelo interno', () => {
+    render(<Harness engine="internal" modelId="interno" />);
+    expect(screen.getByRole('tab', { name: /Inatividade/ })).toBeTruthy();
+  });
+
+  it('fica fora para o motor do GPTMaker', () => {
+    render(<Harness engine="gptmaker" modelId="gpt" />);
+    expect(screen.queryByRole('tab', { name: /Inatividade/ })).toBeNull();
+  });
+
+  it('trocar para o motor do GPTMaker com a aba aberta volta ao modelo, sem tela em branco', () => {
+    render(<Harness engine="internal" modelId="interno" start="inactivity" />);
+    expect(screen.getByRole('tab', { name: /Inatividade/ }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /Modelo de IA/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /GPT Mini/ }));
+    expect(screen.queryByRole('tab', { name: /Inatividade/ })).toBeNull();
+    expect(screen.getByRole('tab', { name: /Modelo de IA/ }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+  });
+
+  it('degrau inválido bloqueia o salvamento e abre a aba com o erro', async () => {
+    const onSubmit = vi.fn<(values: AgentFormValues) => Promise<void>>(async () => {});
+    render(<Harness engine="internal" modelId="interno" start="model" onSubmit={onSubmit} />);
+    fireEvent.click(screen.getByRole('tab', { name: /Inatividade/ }));
+    fireEvent.click(screen.getByText('Adicionar degrau'));
+    fireEvent.click(screen.getByRole('tab', { name: /Modelo de IA/ }));
+    // Mensagem vazia no degrau: não salva e leva à aba com o problema.
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /Inatividade/ }).getAttribute('aria-selected')).toBe(
+        'true',
+      ),
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toMatch(/prazo de 1 a 1440 minutos/);
+  });
+
+  it('com motor do GPTMaker os degraus editados não são enviados', async () => {
+    const onSubmit = vi.fn<(values: AgentFormValues) => Promise<void>>(async () => {});
+    render(<Harness engine="internal" modelId="interno" onSubmit={onSubmit} />);
+    fireEvent.click(screen.getByRole('tab', { name: /Inatividade/ }));
+    fireEvent.click(screen.getByText('Adicionar degrau'));
+    fireEvent.click(screen.getByRole('tab', { name: /Modelo de IA/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /GPT Mini/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ modelId: 'gpt', inactivityRules: null });
   });
 });

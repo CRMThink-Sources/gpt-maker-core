@@ -11,6 +11,9 @@ export interface EngineUsageEvent {
   /** Busca na base de conhecimento: tokens e custo do embedding da pergunta (spec agent-knowledge-base). */
   embeddingTokens?: number;
   embeddingCostUsd?: number;
+  /** Transcrição de áudio e leitura de documento (spec agent-media-understanding). */
+  mediaCostUsd?: number;
+  audioSeconds?: number;
 }
 
 /** Uso medido pelo motor, como o `EngineReply` o devolve, para o formato do evento. */
@@ -20,6 +23,8 @@ export function engineUsageEvent(usage: {
   reportedCostUsd?: number | null;
   embeddingTokens?: number;
   embeddingCostUsd?: number;
+  mediaCostUsd?: number;
+  audioSeconds?: number;
 }): EngineUsageEvent {
   return {
     engine: 'internal',
@@ -28,6 +33,8 @@ export function engineUsageEvent(usage: {
     reportedCostUsd: usage.reportedCostUsd ?? null,
     embeddingTokens: usage.embeddingTokens ?? 0,
     embeddingCostUsd: usage.embeddingCostUsd ?? 0,
+    mediaCostUsd: usage.mediaCostUsd ?? 0,
+    audioSeconds: usage.audioSeconds ?? 0,
   };
 }
 

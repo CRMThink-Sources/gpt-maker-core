@@ -6,10 +6,12 @@ import { agentBot } from '../../shared/database/schema/index';
 import { REDIS } from '../../shared/redis/redis.module';
 import type { Tenant } from '../tenancy';
 import { DialogSession } from './dialog-session';
+import { InactivityClock } from './inactivity-clock';
 import { HumanHandoff } from './human-handoff';
 import { InboundBatcher } from './inbound-batcher';
 import {
   type InboundMessage,
+  isCrmOutbound,
   JOIN_CHAT_EVENT,
   joinChatDataSchema,
   MESSAGE_ADD_EVENT,
@@ -46,6 +48,7 @@ export class BotEventsService {
     private readonly handoff: HumanHandoff,
     private readonly session: DialogSession,
     private readonly batcher: InboundBatcher,
+    private readonly inactivity: InactivityClock,
   ) {}
 
   async handle(tenant: Tenant, body: unknown, now = new Date()): Promise<BotEventOutcome> {
@@ -61,8 +64,10 @@ export class BotEventsService {
       return 'ignored-invalid';
     }
     const data = parsed.data;
-    // Mensagens de bots (inclusive as do próprio agente) e de sistema não vão ao GPTMaker.
-    if (data.user.bot || data.message.isSystem || data.message.authorId === 0) {
+    // Mensagens de bots (inclusive as do próprio agente) e de sistema não vão ao motor. A do CRM
+    // passa mesmo marcada como de sistema: é ela que manda a conversa ao atendente.
+    const system = data.message.isSystem || data.message.authorId === 0;
+    if (data.user.bot || (system && !isCrmOutbound(data.message.text))) {
       return 'ignored-own';
     }
 
@@ -100,6 +105,11 @@ export class BotEventsService {
       language: data.language,
       receivedAt: now.toISOString(),
     };
+    // O cliente voltou: zera a contagem de inatividade já na entrada, antes da espera do lote
+    // (spec agent-inactivity, design D3). Falha aqui não pode perder a mensagem.
+    await this.inactivity.resetByCustomer(tenant.id, data.chat.dialogId).catch((error) => {
+      this.logger.warn({ err: error }, 'contagem de inatividade não zerada');
+    });
     try {
       // Junta as mensagens seguidas do diálogo (spec inbound-message-batching); sem junção, publica direto.
       await this.batcher.enqueue(message);

@@ -1,6 +1,12 @@
 'use client';
 
-import type { AgentSettings, AgentView, AvailableModel, BusinessHours } from '@gptmaker/contracts';
+import type {
+  AgentSettings,
+  AgentView,
+  AvailableModel,
+  BusinessHours,
+  InactivityRules,
+} from '@gptmaker/contracts';
 import type { ReactNode } from 'react';
 import { Avatar } from '@/components/ui';
 import { useErrorMessage, useT } from '@/i18n';
@@ -20,7 +26,10 @@ export interface AgentFormValues {
   businessHours: BusinessHours | null;
   outOfHoursMessage: string;
   /** Fora do horário, transfere ao operador livre (padrão ligado). */
-  outOfHoursTransfer: boolean;}
+  outOfHoursTransfer: boolean;
+  /** Degraus de inatividade (só motor interno); `null` = nenhum. */
+  inactivityRules: InactivityRules | null;
+}
 
 export function initialValues(
   agent: AgentView | undefined,
@@ -34,6 +43,7 @@ export function initialValues(
     businessHours: agent?.businessHours ?? null,
     outOfHoursMessage: agent?.outOfHoursMessage ?? '',
     outOfHoursTransfer: agent?.outOfHoursTransfer ?? true,
+    inactivityRules: agent?.inactivityRules ?? null,
   };
 }
 

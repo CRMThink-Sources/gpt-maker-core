@@ -77,3 +77,50 @@ describe('InboundConsumer: aviso de fechamento do lote', () => {
     expect(batcher.flush).not.toHaveBeenCalled();
   });
 });
+
+describe('InboundConsumer: mensagem enviada pelo CRM', () => {
+  function build(start: () => Promise<string>) {
+    const handoff = { start: vi.fn(start), stop: vi.fn(async () => 'stopped') };
+    const retry = {
+      retryOrDeadLetter: vi.fn(async () => ({ kind: 'retry', attempts: 1 })),
+      deadLetter: vi.fn(),
+    };
+    const db = { insert: () => ({ values: () => ({ onConflictDoNothing: async () => {} }) }) };
+    const consumer = new InboundConsumer(
+      {} as never,
+      { check: async () => ({ kind: 'crm-outbound' }) } as never,
+      {} as never,
+      retry as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      handoff as never,
+      db as never,
+      { APP_ROLE: 'worker' } as Env,
+    );
+    const message = { tenantId: 't1', agentId: 'a1', dialogId: 'chat1', messageId: 1 } as never;
+    return { consumer, handoff, retry, message };
+  }
+
+  it('transfere ao atendente sem perguntar ao agente', async () => {
+    const { consumer, handoff, message } = build(async () => 'started');
+    await consumer.process(message, 0);
+    expect(handoff.start).toHaveBeenCalledWith({
+      tenantId: 't1',
+      agentId: 'a1',
+      dialogId: 'chat1',
+    });
+  });
+
+  it('falha na transferência: desfaz a marca e retenta', async () => {
+    const { consumer, handoff, retry, message } = build(async () => {
+      throw new Error('Bitrix fora');
+    });
+    await consumer.process(message, 0);
+    expect(handoff.stop).toHaveBeenCalledWith({ tenantId: 't1', dialogId: 'chat1' });
+    expect(retry.retryOrDeadLetter).toHaveBeenCalled();
+  });
+});
