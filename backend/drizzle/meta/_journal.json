@@ -330,6 +330,13 @@
       "when": 1797277108280,
       "tag": "0046_eminent_iron_monger",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797449474192,
+      "tag": "0047_huge_felicia_hardy",
+      "breakpoints": true
     }
   ]
 }

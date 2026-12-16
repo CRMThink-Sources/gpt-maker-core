@@ -111,7 +111,7 @@ describe('ferramentas de intenção do motor interno', () => {
     contextId: `${tenantA}:dialogo-1`,
     chatName: 'Maria',
     text: 'quero fazer um pedido',
-    attachment: null,
+    attachments: [],
     messageId: randomUUID(),
     source: 'channel',
     ...overrides,

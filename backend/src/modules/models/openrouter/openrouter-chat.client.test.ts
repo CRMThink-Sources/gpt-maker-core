@@ -222,3 +222,59 @@ describe('OpenRouterChatClient', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('mídia no OpenRouter', () => {
+  const media = (body: unknown) => {
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    const client = new OpenRouterChatClient({
+      baseUrl: 'https://openrouter.test/api/v1',
+      apiKey: 'chave',
+      timeoutMs: 1000,
+      fetchImpl: (async (url: string, init: RequestInit) => {
+        sent.push({ url, body: JSON.parse(init.body as string) });
+        return new Response(JSON.stringify(body), { status: 200 });
+      }) as unknown as typeof fetch,
+    });
+    return { client, sent };
+  };
+
+  it('transcreve o áudio em base64 sem retenção pelo provedor', async () => {
+    const { client, sent } = media({ text: ' oi ', usage: { seconds: 2.5, cost: 0.00002 } });
+    const result = await client.transcribe({ model: 'w', audio: Buffer.from('a'), format: 'mp3' });
+    expect(result).toEqual({ text: 'oi', seconds: 2.5, costUsd: 0.00002 });
+    expect(sent[0]).toEqual({
+      url: 'https://openrouter.test/api/v1/audio/transcriptions',
+      body: {
+        model: 'w',
+        input_audio: { data: 'YQ==', format: 'mp3' },
+        provider: { data_collection: 'deny' },
+      },
+    });
+  });
+
+  it.each([
+    ['com texto', 'Pedido 4821', 'Pedido 4821'],
+    ['escaneado, sem texto', '', ''],
+  ])('tira marcadores e metadados do PDF %s', async (_case, page, expected) => {
+    const part = (text: string) => ({ type: 'text', text });
+    const content = [
+      part('<file name="a.pdf">'),
+      part(`# a.pdf\n## Metadata\n- X=1\n\n## Contents\n### Page 1\n${page}`),
+      part('</file>'),
+    ];
+    const { client, sent } = media({
+      choices: [{ message: { annotations: [{ type: 'file', file: { content } }] } }],
+      usage: { cost: 0.001 },
+    });
+    const result = await client.parsePdf({
+      model: 'm',
+      pdf: Buffer.from('%PDF'),
+      fileName: 'a.pdf',
+      engine: 'cloudflare-ai',
+    });
+    expect(result).toEqual({ text: expected, costUsd: 0.001 });
+    expect(sent[0]!.body.plugins).toEqual([
+      { id: 'file-parser', pdf: { engine: 'cloudflare-ai' } },
+    ]);
+  });
+});

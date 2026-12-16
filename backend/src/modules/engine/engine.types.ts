@@ -7,7 +7,7 @@ export interface EngineAttachment {
   fileName?: string;
 }
 
-/** Uma pergunta ao motor: o diálogo, o texto e no máximo um anexo (spec internal-engine). */
+/** Uma pergunta ao motor: o diálogo, o texto e os anexos (spec internal-engine). */
 export interface EngineInput {
   engine: EngineKind;
   tenantId: string;
@@ -18,7 +18,7 @@ export interface EngineInput {
   contextId: string;
   chatName?: string;
   text: string;
-  attachment: EngineAttachment | null;
+  attachments: EngineAttachment[];
   /** Chave idempotente da mensagem (a mesma do evento de uso). */
   messageId: string;
   source: 'channel' | 'test';
@@ -33,6 +33,9 @@ export interface EngineUsage {
   /** Busca na base de conhecimento (embedding da pergunta); ausente quando não houve busca. */
   embeddingTokens?: number;
   embeddingCostUsd?: number;
+  /** Transcrição de áudio e leitura de documento (spec agent-media-understanding). */
+  mediaCostUsd?: number;
+  audioSeconds?: number;
 }
 
 /** Resposta neutra: o canal e o teste não conhecem o formato de cada motor. */

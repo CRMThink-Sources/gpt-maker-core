@@ -83,7 +83,10 @@ export const engineUsage = pgTable(
     embeddingCostUsd: numeric('embedding_cost_usd', { precision: 20, scale: 12 })
       .notNull()
       .default('0'),
-    /** Tokens × preço gravado do modelo mais o embedding da busca, em USD. */
+    /** Transcrição de áudio e leitura de documento (spec agent-media-understanding). */
+    mediaCostUsd: numeric('media_cost_usd', { precision: 20, scale: 12 }).notNull().default('0'),
+    audioSeconds: numeric('audio_seconds', { precision: 12, scale: 3 }).notNull().default('0'),
+    /** Tokens × preço gravado do modelo, mais o embedding da busca e a mídia, em USD. */
     estimatedCostUsd: numeric('estimated_cost_usd', { precision: 20, scale: 12 }).notNull(),
     /** Custo informado pelo OpenRouter, quando vier. */
     reportedCostUsd: numeric('reported_cost_usd', { precision: 20, scale: 12 }),

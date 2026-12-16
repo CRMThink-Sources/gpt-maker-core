@@ -247,7 +247,6 @@
       "website_training": "Website training",
       "document_training": "Document training",
       "function_transfer": "Transfer to other agents from a function",
-      "audio_input": "Received audio (ignored)",
       "reminder": "Customer reminder",
       "message_grouping": "Message grouping"
     },

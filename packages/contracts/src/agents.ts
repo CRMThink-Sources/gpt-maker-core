@@ -18,7 +18,6 @@ export const unsupportedFeatureSchema = z.enum([
   'website_training',
   'document_training',
   'function_transfer',
-  'audio_input',
   'reminder',
   'message_grouping',
 ]);
@@ -33,7 +32,6 @@ export const UNSUPPORTED_ON_INTERNAL_ENGINE: readonly UnsupportedFeature[] = [
   'website_training',
   'document_training',
   'function_transfer',
-  'audio_input',
   'reminder',
   'message_grouping',
 ];

@@ -31,7 +31,7 @@ describe('motor do agente na tela', () => {
   it('o motor interno lista o que não cobre; o GPTMaker, nada', () => {
     expect(unsupportedOn('gptmaker')).toEqual([]);
     expect(unsupportedOn('internal')).toEqual(
-      expect.arrayContaining(['reminder', 'message_grouping', 'audio_input']),
+      expect.arrayContaining(['reminder', 'message_grouping']),
     );
   });
 });

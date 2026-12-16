@@ -73,6 +73,16 @@ export const envSchema = z
     ENGINE_MAX_TOOL_ROUNDS: z.coerce.number().int().positive().default(5),
     /** Teto de tokens gerados em uma resposta. */
     ENGINE_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(2000),
+    // Áudio e documento no motor interno (spec agent-media-understanding).
+    /** Modelo de transcrição (`/audio/transcriptions` do OpenRouter). */
+    ENGINE_TRANSCRIPTION_MODEL: z.string().trim().min(1).default('openai/whisper-large-v3'),
+    /** Modelo que carrega a leitura de PDF; o texto vem do leitor, não dele. */
+    ENGINE_DOCUMENT_MODEL: z.string().trim().min(1).default('openai/gpt-4o-mini'),
+    ENGINE_MEDIA_MAX_ATTACHMENTS: z.coerce.number().int().positive().default(5),
+    ENGINE_MEDIA_MAX_AUDIO_MB: z.coerce.number().positive().default(20),
+    ENGINE_MEDIA_MAX_DOCUMENT_MB: z.coerce.number().positive().default(10),
+    /** Caracteres de texto aproveitados de cada documento. */
+    ENGINE_MEDIA_MAX_TEXT_CHARS: z.coerce.number().int().positive().default(20_000),
     /** Teto de respostas por dia, por agente e por tenant (proteção do custo da CRMThink). */
     ENGINE_DAILY_LIMIT_PER_AGENT: z.coerce.number().int().positive().default(1000),
     ENGINE_DAILY_LIMIT_PER_TENANT: z.coerce.number().int().positive().default(5000),

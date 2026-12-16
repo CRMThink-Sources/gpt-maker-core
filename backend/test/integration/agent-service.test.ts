@@ -1137,7 +1137,7 @@ describe('serviço de agentes', () => {
       expect(await remoteWrites()).toBe(0);
       expect(view.engine).toBe('internal');
       expect(view.unsupported).toEqual(
-        expect.arrayContaining(['reminder', 'message_grouping', 'audio_input', 'client_mcp']),
+        expect.arrayContaining(['reminder', 'message_grouping', 'client_mcp']),
       );
       const row = await rowOf(view.id);
       expect(row.gptmakerAgentId).toBeNull();
