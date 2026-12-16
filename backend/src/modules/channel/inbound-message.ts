@@ -91,3 +91,16 @@ export interface InboundMessage {
 export function dialogKey(message: Pick<InboundMessage, 'tenantId' | 'dialogId'>): string {
   return `${message.tenantId}:${message.dialogId}`;
 }
+
+/** Textos que o Bitrix24 põe na mensagem disparada pelo CRM (spec crm-outbound-handoff). */
+const CRM_OUTBOUND_MARKERS = [
+  '[mensagem enviada a partir do crm]',
+  '[message sent from the crm]',
+  '[mensaje enviado desde el crm]',
+];
+
+/** Mensagem disparada pelo CRM: alguém da equipe assumiu o contato, o agente não responde. */
+export function isCrmOutbound(text: string): boolean {
+  const lower = text.toLowerCase();
+  return CRM_OUTBOUND_MARKERS.some((marker) => lower.includes(marker));
+}

@@ -11,6 +11,7 @@ import { HumanHandoff } from './human-handoff';
 import { InboundBatcher } from './inbound-batcher';
 import {
   type InboundMessage,
+  isCrmOutbound,
   JOIN_CHAT_EVENT,
   joinChatDataSchema,
   MESSAGE_ADD_EVENT,
@@ -63,8 +64,10 @@ export class BotEventsService {
       return 'ignored-invalid';
     }
     const data = parsed.data;
-    // Mensagens de bots (inclusive as do próprio agente) e de sistema não vão ao GPTMaker.
-    if (data.user.bot || data.message.isSystem || data.message.authorId === 0) {
+    // Mensagens de bots (inclusive as do próprio agente) e de sistema não vão ao motor. A do CRM
+    // passa mesmo marcada como de sistema: é ela que manda a conversa ao atendente.
+    const system = data.message.isSystem || data.message.authorId === 0;
+    if (data.user.bot || (system && !isCrmOutbound(data.message.text))) {
       return 'ignored-own';
     }
 

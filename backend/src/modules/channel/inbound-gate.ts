@@ -6,7 +6,7 @@ import { agent, aiModel, tenant } from '../../shared/database/schema/index';
 import { BalanceReader } from '../billing';
 import { engineOf } from '../models';
 import { HumanAttendance } from './human-attendance';
-import type { InboundMessage } from './inbound-message';
+import { type InboundMessage, isCrmOutbound } from './inbound-message';
 
 /** Para onde a mensagem liberada vai: agente no GPTMaker, portal do tenant e modelo (débito). */
 export interface ForwardTarget {
@@ -25,6 +25,8 @@ export type GateDecision =
   | { kind: 'skip-inactive'; reason: 'agent' | 'tenant' }
   /** Operador atendendo o diálogo: o agente não responde. */
   | { kind: 'skip-human' }
+  /** Mensagem disparada pelo CRM: o agente não responde e o diálogo vai ao atendente. */
+  | { kind: 'crm-outbound' }
   /** Fora do horário de funcionamento do agente: não vai ao GPTMaker; `notice` é o aviso opcional. */
   | {
       kind: 'skip-out-of-hours';
@@ -38,7 +40,7 @@ export type GateDecision =
 
 /**
  * Checagens do worker antes de encaminhar ao GPTMaker (design D5), nesta ordem: agente e portal
- * ativos, atendimento humano, horário de funcionamento, saldo. Agente e portal vêm do banco (inativação vale na hora);
+ * ativos, atendimento humano, mensagem do CRM, horário de funcionamento, saldo. Agente e portal vêm do banco (inativação vale na hora);
  * atendimento humano e saldo, do Redis com o banco como reserva.
  */
 @Injectable()
@@ -73,6 +75,9 @@ export class InboundGate {
     if (await this.human.isActive(message.tenantId, message.dialogId)) {
       return { kind: 'skip-human' };
     }
+
+    // Antes do horário e do saldo: a transferência vale em qualquer caso.
+    if (isCrmOutbound(message.text)) return { kind: 'crm-outbound' };
 
     // Antes do saldo: fora do expediente ninguém recebe o aviso de falta de crédito.
     if (!isWithinBusinessHours(row.businessHours)) {
