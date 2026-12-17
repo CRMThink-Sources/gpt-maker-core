@@ -1,4 +1,5 @@
 // API pública do módulo: outros módulos só importam daqui.
+export { HandoffSummarizer, type HandoffSummary, type HandoffTranscript } from './handoff-summary';
 export { ConversationEngines } from './conversation-engines';
 export { EngineError, type EngineErrorKind } from './engine.errors';
 export { EngineModule } from './engine.module';

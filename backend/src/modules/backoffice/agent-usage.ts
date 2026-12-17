@@ -78,7 +78,8 @@ export function buildAgentUsage(input: {
   };
   for (const row of input.usage) {
     const target = row.source === 'test' ? test : day(row.date);
-    target.responses += row.responses;
+    // O resumo de transferência custa, mas não é resposta ao cliente.
+    if (row.source !== 'handoff_note') target.responses += row.responses;
     target.promptTokens += row.promptTokens;
     target.completionTokens += row.completionTokens;
     target.costUsd += row.costUsd;

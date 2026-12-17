@@ -6,6 +6,7 @@ import { messageLog, tenant } from '../../shared/database/schema/index';
 import { REDIS } from '../../shared/redis/redis.module';
 import { BitrixClient } from '../bitrix';
 import { EngineFailureRepository } from '../engine';
+import { HandoffNotes, noteFor } from './handoff-notes';
 import { HumanAttendance } from './human-attendance';
 import type { InboundMessage } from './inbound-message';
 import { messageIdOf } from './inbound-retry';
@@ -30,6 +31,7 @@ export class DeliveryFailureHandler {
     private readonly human: HumanAttendance,
     /** Marca no registro de falha do motor interno que o diálogo foi transferido (spec engine-call-trace). */
     @Optional() private readonly engineFailures?: EngineFailureRepository,
+    @Optional() private readonly notes?: HandoffNotes,
   ) {}
 
   async handle(
@@ -92,6 +94,12 @@ export class DeliveryFailureHandler {
             'diálogo transferido, mas a falha do motor não foi marcada',
           ),
         );
+      await this.notes?.request({
+        ...noteFor(message, 'FAILURE'),
+        tenantId: message.tenantId,
+        agentId: message.agentId,
+        dialogId: message.dialogId,
+      });
       this.logger.warn(
         { messageId: message.messageId, chatId: message.chatId },
         'mensagem na DLQ: diálogo transferido ao operador',

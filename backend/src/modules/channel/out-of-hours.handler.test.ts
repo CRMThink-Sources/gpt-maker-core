@@ -86,7 +86,12 @@ describe('OutOfHoursHandler', () => {
       const { handler, call, start, inserted } = setup();
       expect(await handler.handle(message, 1, null, true, 0)).toBe('transferred');
       expect(call).not.toHaveBeenCalled();
-      expect(start).toHaveBeenCalledWith({ tenantId: 't1', agentId: 'a1', dialogId: 'chat1' });
+      expect(start).toHaveBeenCalledWith({
+        tenantId: 't1',
+        agentId: 'a1',
+        dialogId: 'chat1',
+        note: expect.objectContaining({ reason: 'OUT_OF_HOURS' }),
+      });
       expect(inserted[0]).toMatchObject({ status: 'SKIPPED_OUT_OF_HOURS' });
     });
 

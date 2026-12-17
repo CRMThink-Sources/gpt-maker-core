@@ -112,6 +112,7 @@ describe('InboundConsumer: mensagem enviada pelo CRM', () => {
       tenantId: 't1',
       agentId: 'a1',
       dialogId: 'chat1',
+      note: { reason: 'CRM_OUTBOUND', id: expect.stringMatching(/^msg:/) },
     });
   });
 

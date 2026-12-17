@@ -555,9 +555,9 @@ order by created_at desc;
 
 ## 12. Modelos internos (OpenRouter): câmbio e divergência de preço
 
-Backoffice → **Modelos**. Spec: `openrouter-models`. Com o motor interno desligado (`INTERNAL_ENGINE_ENABLED=false`, produção), modelo interno só é cadastrado e
-liberado por portal: não é atribuível a agente, não aparece no portal e nunca vai ao GPTMaker. Ligado (staging), vale
-para o portal com plano e liberação (seção 11).
+Backoffice → **Modelos**. Spec: `openrouter-models`. Com o motor interno ligado (`INTERNAL_ENGINE_ENABLED=true`, staging
+e produção), o modelo interno vale para o portal com plano e liberação (seção 11). Desligado (o padrão do código), só é
+cadastrado e liberado por portal: não é atribuível a agente, não aparece no portal e nunca vai ao GPTMaker.
 
 - **Parâmetros de preço** (botão no topo da tela): valor de 1 crédito (R$), câmbio USD→BRL, margem, tokens médios
   de entrada/saída. O câmbio é **manual**: confirmar o do dia antes de cadastrar ou reajustar modelos. Mostra autor
@@ -577,15 +577,26 @@ para o portal com plano e liberação (seção 11).
 Spec: `internal-engine`. O agente cujo modelo é do provedor `openrouter` responde pelo motor interno: sem espelho
 no GPTMaker (`agent.gptmaker_agent_id` nulo), histórico próprio e débito fixo por resposta.
 
-### Ligar no staging
+### Ligar num ambiente
 
 1. `INTERNAL_ENGINE_ENABLED=true` e `OPENROUTER_API_KEY` no `.env` do backend (API **e** worker) e reiniciar os dois.
    Sem a chave, toda resposta do motor falha com erro permanente e vai para atendente (nada é debitado).
 2. Backoffice → **Modelos**: cadastrar o modelo interno, liberar para o portal e conferir o plano do portal.
 3. No portal, trocar o modelo do agente (a tela pede a confirmação do aviso de contexto) e conversar no canal.
-4. **Produção fica com `INTERNAL_ENGINE_ENABLED=false`** até as três changes do motor e o piloto. Desligado, modelo
-   interno não é atribuível nem aparece no portal; agentes já internos deixam de poder ser criados, mas os que
-   existem continuam sendo respondidos pelo gate pelo `provider` do modelo.
+4. **Staging e produção rodam com o motor ligado.** Desligado, modelo interno não é atribuível nem aparece no portal;
+   agentes já internos deixam de poder ser criados, mas os que existem continuam sendo respondidos pelo gate pelo
+   `provider` do modelo.
+
+### Nota de resumo na transferência
+
+Spec `agent-handoff-note`. **A publicação no Bitrix24 ainda não está implementada** (falta definir, por teste no
+staging, um local que o contato não veja): manter `HANDOFF_NOTE_ENABLED=false`. Ligada hoje, a nota é gerada (com
+custo) e descartada, com o aviso `nota da transferência não publicada: sem local seguro`.
+
+- `HANDOFF_NOTE_ENABLED` (padrão `false`): liga o pedido da nota. Desligar é o rollback.
+- `HANDOFF_NOTE_MODEL` (padrão `anthropic/claude-haiku-5.5`): cadastrar em Backoffice → **Modelos** (não precisa
+  liberar a portal). Sem cadastro, o custo vai só para o log (`modelo do resumo fora do catálogo`).
+- Sem retentativa: falhas ficam no log como `nota da transferência falhou` ou `resumo falhou; nota sem IA`, sem texto.
 
 ### Limites e variáveis
 
@@ -717,7 +728,7 @@ Agente de modelo interno (OpenRouter) consulta os treinamentos de **texto** em u
 
 Spec: `agent-engine-tools` (change `motor-intencoes-crm`). O agente de motor interno executa as intenções ativas e
 consulta o CRM como ferramentas do modelo; agente do GPTMaker não muda de caminho. Tudo só age com
-`INTERNAL_ENGINE_ENABLED=true` (produção fica desligada).
+`INTERNAL_ENGINE_ENABLED=true` (ligado em staging e produção).
 
 - **O que o modelo recebe**: uma ferramenta por intenção ativa do agente (`BITRIX` ou `WEBHOOK`, nome `<nome>_<6 do id>`)
   e, com o acesso ao CRM habilitado, `consultar_cliente`, `negocios_do_cliente` e `etapas_do_funil` (sem as de agenda).

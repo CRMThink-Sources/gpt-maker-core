@@ -1,0 +1,50 @@
+# Design
+
+## Context
+
+Há três caminhos de transferência: `HumanHandoff.start` (intenção, limite diário, mensagem do CRM, fora do horário, inatividade), `NoCreditHandler` e `DeliveryFailureHandler`, os dois últimos chamando `imopenlines.bot.session.operator` direto. O histórico do motor interno (`conversation_message`, com resultados de ferramenta no papel `TOOL`) não contém as mensagens que o gate barrou (fora do horário, sem crédito, CRM). Motivação em proposal.md.
+
+## Goals / Non-Goals
+
+**Goals:** um só ponto de geração e publicação; nenhum risco para a transferência; sem migration.
+
+**Non-Goals:** agentes do GPTMaker; configuração por agente; guardar a nota no nosso banco; retentativa dedicada.
+
+## Decisions
+
+### D1. Fila própria, depois da transferência
+Os três caminhos publicam `channel.handoff-note` (tenant, agente, diálogo, chat, motivo, id da transferência e, quando houver, o texto que a provocou). O worker gera e publica. Falha ao enfileirar só vai para o log. Alternativa: gerar dentro do `start`, o que somaria a latência do modelo à partição do diálogo e faria a falha do resumo mexer na retentativa da mensagem.
+
+### D2. Uma nota por transferência
+`SET NX` no Redis por tenant + diálogo + id da transferência (a mensagem que a provocou; na inatividade, o degrau e a marca da última resposta). Assim a retentativa não duplica e uma transferência posterior gera outra nota.
+
+### D3. Resumo no `engine`, entrega no `channel`
+O `engine` expõe o gerador (modelo fixo pelo `OpenRouterChatClient`, sem ferramentas, saída curta e estruturada); o `channel` monta o motivo, o contato (`dialog_state.contact_name`) e publica. Segue a fronteira atual (`channel` importa `engine`). O modelo vem de `HANDOFF_NOTE_MODEL` (padrão `anthropic/claude-haiku-5.5`; US$ 0,10 / 0,50 por milhão de tokens de entrada / saída em prompts de até 100 mil tokens), igual para todos os agentes. Ele pensa por padrão: usar esforço de raciocínio baixo e reservar saída suficiente para a resposta não sair vazia. Alternativa: o modelo do agente, descartada porque o custo variaria por portal e uma falha dele derrubaria também o resumo.
+
+### D4. Reserva sem IA
+Erro, tempo esgotado, saída inválida ou transferência por falta de créditos ⇒ modelo de texto fixo com contato, últimas 3 mensagens do contato (truncadas), nomes das ferramentas executadas e motivo.
+
+### D5. Uso registrado em `engine_usage` com `source = 'handoff_note'`
+A coluna é texto, sem migration. `engine_usage.model_id` é obrigatório e aponta para o catálogo, então o modelo de `HANDOFF_NOTE_MODEL` precisa estar cadastrado em Backoffice → Modelos (não precisa ser liberado a portal); sem cadastro, a nota sai do mesmo jeito e o custo vai só para o log, com aviso. As consultas de uso/custo do backoffice e a métrica de margem precisam tratar essa origem como custo que não é resposta.
+
+### D6. Local da nota: decidido por teste, antes do resto
+A documentação não mostra um método REST para mensagem oculta na Linha Aberta. `system: true` **não** é presumido seguro: o aviso de falta de créditos usa essa opção e é dirigido ao cliente. Testar no staging, com um contato externo real, nesta ordem:
+1. mensagem no chat visível só ao operador (`im.message.add` com `SYSTEM=Y`, e o que mais o teste revelar);
+2. comentário na linha do tempo do CRM (`crm.timeline.comment.add` no negócio, lead ou contato vinculado ao diálogo), que o cliente não acessa.
+
+Vale a primeira opção que o contato comprovadamente não receber em nenhum canal testado. Com a opção 2, conversa sem vínculo no CRM fica sem nota.
+
+### D7. Chave de ambiente
+`HANDOFF_NOTE_ENABLED` (padrão `false`): liga no staging e depois na produção; desligar é o rollback.
+
+## Risks / Trade-offs
+
+- [Nota chega ao cliente] → D6: teste com contato externo antes de implementar a entrega.
+- [Modelo inventa informação] → instrução de usar só a conversa; nota curta e identificada como resumo automático.
+- [Contato pede na conversa que a nota diga algo] → o histórico entra como dado, sem ferramentas; o pior caso é um texto errado, lido por um atendente.
+- [Custo extra por transferência] → medido (D5).
+- [Nota chega segundos depois de o atendente abrir o chat] → aceito.
+
+## Migration Plan
+
+Deploy com a chave desligada; ligar no staging e validar; ligar na produção. Rollback: desligar a chave.
