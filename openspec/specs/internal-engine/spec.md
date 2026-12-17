@@ -60,14 +60,14 @@ Trocar o modelo de um agente entre um modelo do GPTMaker e um interno MUST ser a
 - **THEN** o portal informa que a conversa recomeça sem o contexto anterior e pede confirmação
 
 ### Requirement: Resposta do agente pelo motor interno
-O motor interno MUST responder usando o comportamento configurado no agente (nome da função, site, descrição, tipo, tom de comunicação e instruções), as configurações do agente e a data e hora atuais no fuso do agente, além do histórico recente da conversa, respeitando o limite de contexto do modelo. O histórico enviado MUST pertencer apenas ao diálogo e ao tenant da mensagem. Uma imagem recebida MUST ser considerada na resposta quando o modelo a suporta; áudio recebido MUST ser ignorado neste corte. A resposta MUST seguir o mesmo formato de entrega ao Bitrix do motor do GPTMaker. Quando o agente tem ferramentas (capacidade `agent-engine-tools`), o motor MUST oferecê-las ao modelo e executar as que ele pedir antes de responder, dentro do máximo de ciclos; o histórico MUST guardar apenas a mensagem do cliente e a resposta final do agente, nunca o resultado das ferramentas. Se o modelo do agente não aceitar ferramentas e o agente tiver alguma, a resposta MUST falhar com erro claro, sem responder em silêncio como se elas não existissem.
+O motor interno MUST responder usando o comportamento configurado no agente (nome da função, site, descrição, tipo, tom de comunicação e instruções), as configurações do agente e a data e hora atuais no fuso do agente, além do histórico recente da sessão atual da conversa e dos resultados de ferramenta já obtidos nela, respeitando o limite de contexto do modelo. O histórico enviado MUST pertencer apenas ao diálogo, à sessão e ao tenant da mensagem. Os resultados de ferramenta MUST entrar como informação para consulta, delimitada e declarada como não sendo instrução. Uma imagem recebida MUST ser considerada na resposta quando o modelo a suporta; áudio recebido MUST ser ignorado neste corte. A resposta MUST seguir o mesmo formato de entrega ao Bitrix do motor do GPTMaker. Quando o agente tem ferramentas (capacidade `agent-engine-tools`), o motor MUST oferecê-las ao modelo e executar as que ele pedir antes de responder, dentro do máximo de ciclos. Se o modelo do agente não aceitar ferramentas e o agente tiver alguma, a resposta MUST falhar com erro claro, sem responder em silêncio como se elas não existissem.
 
 #### Scenario: Resposta com histórico
-- **WHEN** o cliente envia a terceira mensagem de um diálogo
-- **THEN** a resposta considera as duas trocas anteriores do mesmo diálogo e nenhuma de outro diálogo ou tenant
+- **WHEN** o cliente envia a terceira mensagem de uma sessão
+- **THEN** a resposta considera as duas trocas anteriores da mesma sessão e nenhuma de outra sessão, de outro diálogo ou de outro tenant
 
 #### Scenario: Histórico maior que o contexto
-- **WHEN** o histórico do diálogo não cabe no contexto do modelo
+- **WHEN** o histórico da sessão não cabe no contexto do modelo
 - **THEN** as mensagens mais antigas são deixadas de fora e as mais recentes são mantidas
 
 #### Scenario: Imagem recebida
@@ -83,8 +83,12 @@ O motor interno MUST responder usando o comportamento configurado no agente (nom
 - **THEN** o motor executa a ferramenta, devolve o resultado ao modelo e entrega a resposta final ao cliente
 
 #### Scenario: Histórico sem resultado de ferramenta
-- **WHEN** uma resposta usou ferramentas de CRM
-- **THEN** o histórico do diálogo guarda só a mensagem do cliente e a resposta final do agente
+- **WHEN** uma resposta usou uma ferramenta que falhou ou que não é de consulta ao CRM
+- **THEN** o histórico guarda só a mensagem do cliente e a resposta final do agente
+
+#### Scenario: Resultado de ferramenta já obtido
+- **WHEN** o agente consultou o cliente no CRM na primeira mensagem da sessão e o cliente envia a segunda
+- **THEN** o modelo recebe o resultado da consulta junto do histórico e não precisa consultar de novo
 
 #### Scenario: Modelo sem suporte a ferramentas
 - **WHEN** o modelo do agente recusa a requisição por não aceitar ferramentas e o agente tem ferramentas
@@ -102,7 +106,7 @@ O motor interno MUST cumprir as configurações do agente que o GPTMaker cumpre 
 - **THEN** o lembrete, o agrupamento de mensagens e o conhecimento por função aparecem indicados como não suportados neste motor
 
 ### Requirement: Histórico próprio das conversas
-O sistema MUST guardar o histórico das conversas respondidas pelo motor interno, isolado por tenant e por diálogo, com o conteúdo cifrado. O conteúdo MUST NOT aparecer em logs. O histórico MUST ser apagado automaticamente após o prazo de retenção, de 90 dias por padrão e configurável por ambiente. O histórico de um tenant MUST NOT ser lido nem enviado em contexto de outro tenant.
+O sistema MUST guardar o histórico das conversas respondidas pelo motor interno, isolado por tenant e por diálogo, com o conteúdo cifrado. Além do texto de cliente e resposta, MUST guardar o resultado das ferramentas de consulta ao CRM que terminaram bem, truncado a um limite, sem os argumentos da chamada; resultado de ferramenta que falhou, ou de ferramenta que não é só de consulta (ação no Bitrix24, API do cliente), MUST NOT ser guardado. O conteúdo MUST NOT aparecer em logs nem no backoffice. O histórico MUST ser apagado automaticamente após o prazo de retenção, de 90 dias por padrão e configurável por ambiente. O histórico de um tenant MUST NOT ser lido nem enviado em contexto de outro tenant.
 
 #### Scenario: Retenção
 - **WHEN** uma mensagem do histórico completa 90 dias
@@ -114,7 +118,11 @@ O sistema MUST guardar o histórico das conversas respondidas pelo motor interno
 
 #### Scenario: Conteúdo protegido
 - **WHEN** o histórico é gravado e as operações são registradas em log
-- **THEN** o texto das mensagens fica cifrado no armazenamento e não aparece no log
+- **THEN** o texto das mensagens e os resultados de ferramenta ficam cifrados no armazenamento e não aparecem no log
+
+#### Scenario: Ferramenta que falhou
+- **WHEN** uma ferramenta termina em falha, tempo esgotado ou argumento inválido, ou executa uma ação em vez de consultar
+- **THEN** nada dela é guardado no histórico
 
 ### Requirement: Medição de uso com débito fixo
 Cada resposta entregue pelo motor interno MUST registrar os tokens de entrada e de saída e o custo estimado em dólar pelo preço gravado do modelo. O débito de créditos do cliente MUST continuar sendo o custo fixo por resposta do modelo, uma única vez por mensagem, sem depender dos tokens medidos. O sistema MUST expor uma indicação de margem (custo estimado acima do valor dos créditos debitados) para alerta operacional.
@@ -191,3 +199,18 @@ Enquanto não cobrir, o sistema MUST indicar, na tela do agente de motor interno
 #### Scenario: Indexação visível no backoffice
 - **WHEN** o operador abre a visão de um agente de motor interno
 - **THEN** cada treinamento mostra se está em processamento, concluído ou falho
+
+### Requirement: Sessão do diálogo delimita o histórico
+O sistema MUST registrar o início da sessão de um diálogo do canal quando o Bitrix coloca o bot nele (evento `ONIMBOTV2JOINCHAT`). O histórico e os resultados de ferramenta enviados ao modelo MUST ser apenas os posteriores ao início da sessão atual; o que veio antes MUST permanecer guardado, sob a mesma retenção, sem entrar no contexto. O registro MUST ser idempotente: o mesmo evento entregue de novo, ou fora de ordem, MUST NOT mover o início da sessão para trás nem esconder mensagens da sessão em andamento. Diálogo sem início registrado, e a conversa de teste do agente, MUST usar o histórico inteiro do contexto, como antes.
+
+#### Scenario: Conversa reaberta no mesmo diálogo
+- **WHEN** o Bitrix reabre uma conversa no mesmo diálogo e coloca o bot nela de novo
+- **THEN** a primeira mensagem da nova sessão é respondida sem as mensagens e resultados de ferramenta da sessão anterior
+
+#### Scenario: Evento repetido durante a conversa
+- **WHEN** o evento de entrada do bot chega de novo logo depois de já ter sido processado
+- **THEN** o início da sessão não muda e o histórico da sessão em andamento continua no contexto
+
+#### Scenario: Diálogo sem início de sessão
+- **WHEN** o diálogo é anterior a esta funcionalidade e nunca recebeu o evento
+- **THEN** o histórico enviado é o mesmo de antes
