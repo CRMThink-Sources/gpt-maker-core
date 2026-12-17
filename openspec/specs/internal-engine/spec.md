@@ -60,7 +60,7 @@ Trocar o modelo de um agente entre um modelo do GPTMaker e um interno MUST ser a
 - **THEN** o portal informa que a conversa recomeça sem o contexto anterior e pede confirmação
 
 ### Requirement: Resposta do agente pelo motor interno
-O motor interno MUST responder usando o comportamento configurado no agente (nome da função, site, descrição, tipo, tom de comunicação e instruções), as configurações do agente e a data e hora atuais no fuso do agente, além do histórico recente da sessão atual da conversa e dos resultados de ferramenta já obtidos nela, respeitando o limite de contexto do modelo. O histórico enviado MUST pertencer apenas ao diálogo, à sessão e ao tenant da mensagem. Os resultados de ferramenta MUST entrar como informação para consulta, delimitada e declarada como não sendo instrução. Uma imagem recebida MUST ser considerada na resposta quando o modelo a suporta; áudio recebido MUST ser ignorado neste corte. A resposta MUST seguir o mesmo formato de entrega ao Bitrix do motor do GPTMaker. Quando o agente tem ferramentas (capacidade `agent-engine-tools`), o motor MUST oferecê-las ao modelo e executar as que ele pedir antes de responder, dentro do máximo de ciclos. Se o modelo do agente não aceitar ferramentas e o agente tiver alguma, a resposta MUST falhar com erro claro, sem responder em silêncio como se elas não existissem.
+O motor interno MUST responder usando o comportamento configurado no agente (nome da função, site, descrição, tipo, tom de comunicação e instruções), as configurações do agente e a data e hora atuais no fuso do agente, além do histórico recente da sessão atual da conversa e dos resultados de ferramenta já obtidos nela, respeitando o limite de contexto do modelo. O histórico enviado MUST pertencer apenas ao diálogo, à sessão e ao tenant da mensagem. Os resultados de ferramenta MUST entrar como informação para consulta, delimitada e declarada como não sendo instrução. Uma imagem recebida MUST ser considerada na resposta quando o modelo a suporta; áudio e documento recebidos MUST ser transformados em texto antes da resposta (capacidade `agent-media-understanding`). A resposta MUST seguir o mesmo formato de entrega ao Bitrix do motor do GPTMaker. Quando o agente tem ferramentas (capacidade `agent-engine-tools`), o motor MUST oferecê-las ao modelo e executar as que ele pedir antes de responder, dentro do máximo de ciclos. Se o modelo do agente não aceitar ferramentas e o agente tiver alguma, a resposta MUST falhar com erro claro, sem responder em silêncio como se elas não existissem.
 
 #### Scenario: Resposta com histórico
 - **WHEN** o cliente envia a terceira mensagem de uma sessão
@@ -76,7 +76,7 @@ O motor interno MUST responder usando o comportamento configurado no agente (nom
 
 #### Scenario: Áudio recebido
 - **WHEN** o cliente envia somente um áudio a um agente de motor interno
-- **THEN** o áudio é ignorado, nada é respondido nem debitado, e o fato é registrado sem o conteúdo
+- **THEN** o áudio é transcrito, o agente responde e a resposta é debitada como as demais
 
 #### Scenario: Resposta com ferramenta
 - **WHEN** o modelo pede uma ferramenta do agente antes de responder
@@ -182,7 +182,7 @@ Se o motor interno não conseguir produzir a resposta (provedor indisponível, r
 - **THEN** a mensagem não é repetida, a conversa segue para um atendente e nada é debitado
 
 ### Requirement: Transparência do que o motor interno não cobre
-Enquanto não cobrir, o sistema MUST indicar, na tela do agente de motor interno, que MCP do cliente, agenda e gatilhos não funcionam nesse motor, que treinamentos de site, de vídeo e de documento e áudio recebido não são tratados, e que a imagem de um treinamento de texto não é enviada ao cliente. O backoffice MUST mostrar o motor de cada agente e, na visão do agente, o estado de indexação de cada treinamento.
+Enquanto não cobrir, o sistema MUST indicar, na tela do agente de motor interno, que MCP do cliente, agenda e gatilhos não funcionam nesse motor, que treinamentos de site, de vídeo e de documento não são tratados, que a imagem de um treinamento de texto não é enviada ao cliente e que regras de transferência para outros agentes, vindas de uma função, não são aplicadas. O backoffice MUST mostrar o motor de cada agente e, na visão do agente, o estado de indexação de cada treinamento.
 
 #### Scenario: Recurso indisponível no agente interno
 - **WHEN** o administrador abre a tela de um agente de motor interno
@@ -191,6 +191,10 @@ Enquanto não cobrir, o sistema MUST indicar, na tela do agente de motor interno
 #### Scenario: Treinamento não tratado
 - **WHEN** o administrador abre os treinamentos de um agente de motor interno
 - **THEN** a tela indica que site, vídeo, documento e a imagem do texto não são tratados nesse motor
+
+#### Scenario: Transferência da função não aplicada
+- **WHEN** o administrador abre a função de um agente de motor interno que define transferência para outro agente
+- **THEN** a tela indica que essa transferência não é aplicada nesse motor
 
 #### Scenario: Motor visível no backoffice
 - **WHEN** o operador lista os agentes de um tenant no backoffice
@@ -214,3 +218,141 @@ O sistema MUST registrar o início da sessão de um diálogo do canal quando o B
 #### Scenario: Diálogo sem início de sessão
 - **WHEN** o diálogo é anterior a esta funcionalidade e nunca recebeu o evento
 - **THEN** o histórico enviado é o mesmo de antes
+
+### Requirement: Publicação de função no agente de motor interno
+O sistema MUST publicar a função de um agente de motor interno, na criação e em cada republicação, aplicando no próprio sistema, sem chamar o GPTMaker, os treinamentos de texto, as intenções e o acesso ao CRM que a função define, com a mesma idempotência da publicação no GPTMaker: o que não mudou não é reaplicado, o que saiu da função é removido e uma tentativa repetida não duplica nada. O comportamento, o perfil e as configurações da função MUST continuar sendo aplicados como hoje. A publicação MUST concluir com sucesso quando o único conteúdo não aplicado é o que o motor interno não cobre (regras de transferência para outros agentes e treinamentos de site e vídeo do modo avançado), e MUST informar quais itens ficaram de fora.
+
+#### Scenario: Criar agente interno a partir de uma função
+- **WHEN** o administrador cria um agente de modelo interno a partir de uma função com treinamentos e intenções
+- **THEN** a publicação conclui sem falha, os treinamentos ficam indexados no conhecimento do agente, cada intenção vira uma ferramenta do agente e o estado da publicação não mostra erro
+
+#### Scenario: Republicar sem mudança
+- **WHEN** o administrador republica a função de um agente interno sem alterar respostas nem versão
+- **THEN** nada é aplicado de novo e nenhum treinamento ou intenção é duplicado
+
+#### Scenario: Item removido da função
+- **WHEN** uma resposta nova faz a função deixar de gerar um treinamento ou uma intenção que o agente interno já tinha
+- **THEN** o item gerado é removido do agente e os itens criados à mão pelo cliente permanecem
+
+#### Scenario: Retomada de uma tentativa interrompida
+- **WHEN** uma publicação de agente interno cai depois de criar um treinamento e antes de registrá-lo, e é repetida
+- **THEN** o treinamento já criado é adotado em vez de criar outro
+
+#### Scenario: Conteúdo que o motor interno não cobre
+- **WHEN** a função de um agente interno inclui transferência para outro agente ou, no modo avançado, treinamento de site ou de vídeo
+- **THEN** a publicação conclui, esses itens não são aplicados e a prévia e o resultado da publicação listam o que ficou de fora e o motivo
+
+#### Scenario: Agente do GPTMaker não muda
+- **WHEN** a função de um agente que responde pelo GPTMaker é publicada
+- **THEN** a publicação segue aplicando treinamentos, intenções, transferências e mídia no GPTMaker como antes
+
+### Requirement: Prompt enviado gravado no rastro da resposta
+O motor interno MUST gravar, junto do rastro de cada resposta de conversa real, o prompt de sistema exatamente como foi enviado ao modelo, o modelo, o limite de tokens de saída, a quantidade de mensagens de histórico enviadas e os nomes das ferramentas oferecidas. O prompt MUST ficar cifrado em repouso, truncado num limite de caracteres (com indicação de que foi cortado) e com a mesma retenção do histórico, sendo apagado junto com a mensagem do agente. Gravar o prompt MUST NOT atrasar nem derrubar a resposta ao cliente: uma falha vira registro técnico sem o conteúdo. O teste do agente MUST NOT gravar o prompt.
+
+#### Scenario: Resposta de conversa real
+- **WHEN** o agente de motor interno responde uma mensagem de um cliente
+- **THEN** o rastro da resposta passa a ter o prompt enviado, o modelo, o limite de saída, o tamanho do histórico e os nomes das ferramentas oferecidas
+
+#### Scenario: Prompt como foi enviado
+- **WHEN** o comportamento do agente é republicado depois de uma resposta
+- **THEN** o prompt gravado naquela resposta continua sendo o que foi enviado na hora, sem refletir a republicação
+
+#### Scenario: Prompt acima do limite
+- **WHEN** o prompt de sistema passa do limite de caracteres do rastro
+- **THEN** é gravado cortado no limite e marcado como truncado
+
+#### Scenario: Falha ao gravar
+- **WHEN** a gravação do prompt falha
+- **THEN** a resposta é entregue ao cliente normalmente e a falha fica só em registro técnico, sem o conteúdo
+
+#### Scenario: Teste do agente
+- **WHEN** o administrador conversa com o agente na tela de teste
+- **THEN** nenhum prompt é gravado
+
+#### Scenario: Retenção
+- **WHEN** o job de retenção apaga as mensagens mais antigas que o prazo do histórico
+- **THEN** o prompt gravado dessas respostas é apagado junto
+
+### Requirement: Consulta de conhecimento com contexto da conversa
+Quando a mensagem do cliente é curta, o motor interno MUST montar a consulta à base de conhecimento com a última pergunta do agente na sessão atual somada à mensagem do cliente, para que respostas curtas e perguntas de continuação encontrem os trechos certos. Mensagens longas MUST ser consultadas como estão, sem contexto. A pergunta do agente MUST ser limitada em tamanho, MUST vir só da sessão atual do diálogo e o custo do embedding continua medido como uso do motor. A consulta nunca MUST ir a log.
+
+#### Scenario: Resposta curta a uma pergunta do agente
+- **WHEN** o agente perguntou "Qual o valor médio da sua conta de luz?" e o cliente responde "R$ 3.000"
+- **THEN** a busca usa a pergunta do agente junto da resposta do cliente
+
+#### Scenario: Mensagem longa
+- **WHEN** o cliente envia uma mensagem com mais texto que o limite de mensagem curta
+- **THEN** a busca usa só o texto da mensagem
+
+#### Scenario: Primeira mensagem da sessão
+- **WHEN** não há pergunta anterior do agente na sessão atual
+- **THEN** a busca usa só a mensagem do cliente
+
+#### Scenario: Pergunta de uma sessão anterior
+- **WHEN** a última mensagem do agente é anterior ao início da sessão atual do diálogo
+- **THEN** ela não entra na consulta
+
+### Requirement: Resultado da busca de conhecimento gravado no rastro
+O motor interno MUST gravar, junto do rastro de cada resposta de conversa real, o resultado da busca de conhecimento: o limite de distância usado, a menor distância encontrada e, quando nenhum trecho foi usado, o motivo (`ABOVE_LIMIT` quando o mais próximo passou do limite, `NONE_INDEXED` quando o agente não tem trecho indexado e válido, `FAILED` quando a busca falhou, `NO_TEXT` quando não havia texto para buscar). O registro MUST NOT conter texto de cliente nem de treinamento. Respostas sem esse registro (anteriores ao recurso) MUST continuar legíveis. A falha de gravar MUST NOT afetar a resposta.
+
+#### Scenario: Trecho acima do limite
+- **WHEN** o trecho mais próximo tem distância 0,68 e o limite é 0,6
+- **THEN** o rastro registra o motivo `ABOVE_LIMIT`, a menor distância 0,68 e o limite 0,6
+
+#### Scenario: Agente sem base indexada
+- **WHEN** o agente não tem nenhum trecho indexado e válido
+- **THEN** o rastro registra o motivo `NONE_INDEXED`
+
+#### Scenario: Busca com falha
+- **WHEN** a geração do embedding ou a consulta ao banco falha
+- **THEN** a resposta segue sem trechos e o rastro registra `FAILED`
+
+#### Scenario: Imagem sem legenda
+- **WHEN** o cliente envia só uma imagem
+- **THEN** o rastro registra `NO_TEXT`
+
+#### Scenario: Busca com trechos
+- **WHEN** ao menos um trecho ficou dentro do limite
+- **THEN** o rastro registra o limite e a menor distância, sem motivo de vazio
+
+#### Scenario: Resposta anterior ao recurso
+- **WHEN** a resposta foi gravada antes desta mudança
+- **THEN** o rastro é lido normalmente, sem o resultado da busca
+
+### Requirement: Consumo da resposta legível junto do rastro, só no backoffice
+O consumo medido de cada resposta do motor interno (tokens de entrada, de saída e de embedding da busca, custo estimado, custo reportado pelo OpenRouter e modelo) MUST poder ser lido junto do rastro da resposta, usando o registro de uso já gravado, pela mesma chave de mensagem. A leitura MUST filtrar por tenant e agente. O consumo MUST ser entregue somente ao backoffice, depois da auditoria de leitura de conversas, e MUST NOT ser entregue ao portal do cliente. Resposta sem registro de uso (anterior ao recurso, de teste ou ainda não gravado) MUST ser lida normalmente, com o consumo ausente.
+
+#### Scenario: Resposta com uso gravado
+- **WHEN** o operador abre o rastro de uma resposta de conversa real cujo uso já foi gravado
+- **THEN** a resposta do backoffice traz os tokens, os custos e o modelo daquela resposta
+
+#### Scenario: Portal do cliente
+- **WHEN** o administrador do portal abre o rastro da mesma resposta
+- **THEN** a resposta não traz nenhum dado de tokens, custo ou modelo
+
+#### Scenario: Uso ainda não gravado
+- **WHEN** o rastro é aberto antes de o worker gravar o uso da resposta
+- **THEN** o rastro é entregue normalmente e o consumo vem ausente
+
+#### Scenario: Isolamento
+- **WHEN** a mensagem pedida não pertence ao agente e ao tenant informados
+- **THEN** a resposta é 404 e nenhum consumo é lido
+
+### Requirement: Resposta vazia depois de ferramenta executada
+Quando o modelo do motor interno responde sem texto depois de uma ou mais ferramentas desta mensagem terem terminado com sucesso, o motor MUST fazer a nova tentativa incluindo uma instrução ao modelo para responder ao cliente em texto com base nos resultados, sem repetir as ações. Se a resposta ainda vier vazia, o motor MUST entregar ao cliente uma resposta neutra curta, sem prometer transferência, em vez de falhar a mensagem, e MUST NOT encaminhar o diálogo a um atendente por esse motivo. O motor MUST registrar em log, sem o conteúdo da conversa, que a resposta veio do plano B. A instrução e a resposta neutra MUST NOT alterar o histórico enviado ao modelo nas mensagens seguintes além da resposta entregue. Sem ferramenta executada com sucesso, o tratamento de resposta vazia MUST seguir como antes (uma nova tentativa com mais espaço e, persistindo, falha permanente).
+
+#### Scenario: Modelo responde depois do empurrão
+- **WHEN** o modelo chama uma ferramenta que termina bem, responde vazio, e responde com texto na nova tentativa
+- **THEN** o cliente recebe a resposta do modelo e nenhum atendente é acionado
+
+#### Scenario: Ainda vazio com ferramenta ok
+- **WHEN** a ferramenta terminou bem e o modelo continua respondendo vazio na nova tentativa
+- **THEN** o cliente recebe a resposta neutra, o diálogo não é transferido por falha e o fato é registrado em log
+
+#### Scenario: Vazio sem ferramenta
+- **WHEN** o modelo responde vazio sem nenhuma ferramenta executada com sucesso nesta mensagem
+- **THEN** o motor tenta uma vez de novo com mais espaço e, se persistir, a mensagem falha como antes e a conversa segue para um atendente
+
+#### Scenario: Ferramenta que falhou
+- **WHEN** a única ferramenta chamada terminou com falha e o modelo responde vazio
+- **THEN** vale o tratamento de vazio sem ferramenta bem-sucedida
