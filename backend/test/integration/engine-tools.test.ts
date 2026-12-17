@@ -805,13 +805,6 @@ describe('ferramentas de intenção do motor interno', () => {
         await new Promise((done) => openrouter?.close(done));
       });
 
-      const toolCall = (name: string, args: unknown = {}) => ({
-        content: null,
-        tool_calls: [
-          { id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(args) } },
-        ],
-      });
-
       const makeEngine = (crmToolbox: EngineToolboxService, rounds = 5) => {
         const database = db as unknown as Database;
         const env = {
@@ -845,15 +838,15 @@ describe('ferramentas de intenção do motor interno', () => {
           .values({ tenantId: tenantA, agentId: agentA, status: 'CONNECTED' });
         const engine = makeEngine(crmToolbox);
 
-        script = [toolCall('consultar_cliente'), { content: 'Oi! Como posso ajudar?' }];
+        script = [{ content: 'Oi! Como posso ajudar?' }];
         let reply: Awaited<ReturnType<typeof engine.reply>> = null;
         const logs = await capturingLogs(async () => {
           reply = await engine.reply(input({ text: 'Oi' }));
         });
 
         expect(reply).toMatchObject({ message: 'Oi! Como posso ajudar?' });
-        // O modelo recebeu o resultado da ferramenta (dados do cliente) no segundo ciclo...
-        const tool = requests[1]!.messages.find((m) => m.role === 'tool');
+        // O motor consultou o cliente antes do modelo, que já recebeu os dados...
+        const tool = requests[0]!.messages.find((m) => m.role === 'tool');
         expect(String(tool?.content)).toContain('Maria Souza');
         // ... o histórico guarda a conversa e o resultado da ferramenta (cifrado, spec
         // internal-engine "Histórico próprio")...
@@ -917,12 +910,9 @@ describe('ferramentas de intenção do motor interno', () => {
         });
 
         it('o modelo usa a ação do Bitrix24, a API do cliente e o CRM na mesma resposta', async () => {
+          // `consultar_cliente` não entra no roteiro: o motor já a executa na primeira mensagem.
           script = [
-            toolCalls(
-              intentionToolName(bitrixIntention),
-              intentionToolName(apiIntention),
-              'consultar_cliente',
-            ),
+            toolCalls(intentionToolName(bitrixIntention), intentionToolName(apiIntention)),
             { content: 'Pedido registrado, Maria!' },
           ];
           const reply = await makeEngine(full).reply(input({ text: 'quero fazer um pedido' }));
@@ -939,12 +929,12 @@ describe('ferramentas de intenção do motor interno', () => {
           expect(calls.map((c) => c.type)).toEqual(['CREATE_LEAD']);
           expect(apiCalls).toHaveLength(1);
           expect(portal.count('crm.contact.get')).toBeGreaterThan(0);
-          // As três respostas voltaram ao modelo, em ordem.
+          // As três respostas chegaram ao modelo: primeiro a consulta do motor, depois as pedidas.
           const results = requests[1]!.messages.filter((m) => m.role === 'tool');
           expect(results).toHaveLength(3);
-          expect(String(results[0]!.content)).toBe('Feito: lead criado.');
-          expect(String(results[1]!.content)).toContain('situacao');
-          expect(String(results[2]!.content)).toContain('Maria Souza');
+          expect(String(results[0]!.content)).toContain('Maria Souza');
+          expect(String(results[1]!.content)).toBe('Feito: lead criado.');
+          expect(String(results[2]!.content)).toContain('situacao');
           // Uso somado dos dois ciclos; só a consulta ao CRM entra no histórico (ação no Bitrix24 e
           // API do cliente, não).
           expect(reply?.usage).toMatchObject({ promptTokens: 20, completionTokens: 4 });

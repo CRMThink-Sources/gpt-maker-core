@@ -200,10 +200,11 @@ describe('análise da resposta do agente', () => {
       await chats.replyWithContext(o.tenantId, other.agentId, dialogKey, o.messageId, 2),
     ).toBeNull();
     // Mensagem do cliente não é resposta do agente.
-    const [user] = await db
-      .select({ id: conversationMessage.id })
+    const rows = await db
+      .select({ id: conversationMessage.id, content: conversationMessage.content })
       .from(conversationMessage)
-      .where(eq(conversationMessage.content, 'primeira'));
+      .where(eq(conversationMessage.tenantId, o.tenantId));
+    const user = rows.find((row) => row.content === 'primeira');
     expect(await chats.replyWithContext(o.tenantId, o.agentId, dialogKey, user!.id, 2)).toBeNull();
   });
 });
