@@ -87,7 +87,9 @@ export class HandoffNoteConsumer {
       transcript,
     });
     if (!(await this.publisher.publish(job, text))) {
-      this.logger.warn('nota da transferência não publicada: sem local seguro');
+      this.logger.warn('nota da transferência não publicada');
+    } else {
+      this.logger.log('nota da transferência publicada');
     }
   }
 

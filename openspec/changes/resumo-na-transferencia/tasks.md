@@ -1,8 +1,8 @@
 # Tasks
 
-## 1. Local da nota (bloqueia o grupo 3)
+## 1. Local da nota (bloqueia ligar na produção)
 
-- [ ] 1.1 Testar no staging, com contato externo real, as opções do design D6 e registrar no design.md o método escolhido, os canais testados e o escopo do app exigido; conferir que o contato não recebeu a nota
+- [ ] 1.1 Testar no staging, com contato externo real, a publicação do design D6 e registrar no design.md os canais testados; conferir que o contato não recebeu a nota
 
 ## 2. Geração do resumo (`engine`)
 
