@@ -130,14 +130,8 @@ describe('junção das mensagens seguidas do cliente', () => {
     app = await moduleRef.init();
     amqp = app.get(AmqpConnection);
     await amqp.managedConnection.connect();
-    for (let i = 0; i < 100; i++) {
-      try {
-        await amqp.channel.checkQueue(channelDebounceName(WINDOW_MS));
-        break;
-      } catch {
-        await sleep(100);
-      }
-    }
+    // Só depois da topologia declarada: perguntar por fila que ainda não existe fecha o canal.
+    await amqp.managedChannel.waitForConnect();
     batcher = app.get(InboundBatcher);
   }, 120_000);
 
@@ -175,11 +169,12 @@ describe('junção das mensagens seguidas do cliente', () => {
 
   it('cliente que não para de escrever: o teto fecha o lote', async () => {
     // Mensagens a cada 250 ms (< janela): sem o teto de 3 s o lote nunca fecharia.
+    const worker = runWorker(16 * 250 + WINDOW_MS * 4);
     for (let id = 1; id <= 16; id++) {
       await batcher.enqueue(message(id, `m${id}`, 'chat-d'));
       await sleep(250);
     }
-    const toAgent = await runWorker(WINDOW_MS * 4);
+    const toAgent = await worker;
     expect(toAgent.length).toBeGreaterThanOrEqual(2);
     expect(
       toAgent
