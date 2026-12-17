@@ -36,11 +36,6 @@ export const QUEUES = {
   /** Transferências que falharam (inspeção manual; falha transitória já foi retentada pelos clientes). */
   channelTransferDeadLetter: 'channel.transfer.dlq',
   /**
-   * Nota de resumo da transferência (spec agent-handoff-note), pela exchange padrão. Melhor
-   * esforço: sem retentativa nem DLQ.
-   */
-  channelHandoffNote: 'channel.handoff-note',
-  /**
    * Publicações da função do agente (design D5), pela exchange padrão. Uma mensagem por agente; o
    * estado fica no banco, então mensagem perdida é retomada pela varredura do worker.
    */

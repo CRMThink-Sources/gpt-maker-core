@@ -594,9 +594,12 @@ confirmar no staging que o contato externo não a recebe**: até lá, ligar só 
 `HANDOFF_NOTE_ENABLED=false` na produção.
 
 - No log do worker: `nota da transferência publicada` (o Bitrix24 aceitou), `nota da transferência recusada pelo
-  Bitrix24` (com o código do erro; `ACCESS_DENIED` indica que o bot já não está no chat) ou `nota da transferência:
+  Bitrix24` (com o código do erro; `ACCESS_DENIED` indica que o bot já não está no chat, por exemplo numa conversa que já
+  estava com um operador) ou `nota da transferência:
   agente sem bot`. Sem nenhuma linha: conferir a chave, o motor do agente (só interno) e o deploy.
 
+- A nota é gerada e publicada **antes** de a conversa passar ao operador (depois disso o bot já saiu do chat): a
+  transferência espera o resumo, no máximo 10 s pelo modelo.
 - `HANDOFF_NOTE_ENABLED` (padrão `false`): liga o pedido da nota. Desligar é o rollback.
 - `HANDOFF_NOTE_MODEL` (padrão `anthropic/claude-haiku-5.5`): cadastrar em Backoffice → **Modelos** (não precisa
   liberar a portal). Sem cadastro, o custo vai só para o log (`modelo do resumo fora do catálogo`).

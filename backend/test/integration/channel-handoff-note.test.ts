@@ -1,5 +1,4 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { RedisContainer, StartedRedisContainer } from '@testcontainers/redis';
 import { eq } from 'drizzle-orm';
@@ -11,9 +10,9 @@ import type { Env } from '../../src/config/env';
 import { BalanceReader } from '../../src/modules/billing/balance.reader';
 import { HandoffNoteUsage } from '../../src/modules/billing/handoff-note-usage';
 import type { BitrixClient } from '../../src/modules/bitrix/bitrix.client';
-import { HandoffNoteConsumer } from '../../src/modules/channel/handoff-note.consumer';
 import type { HandoffNotePublisher } from '../../src/modules/channel/handoff-note.publisher';
-import { type HandoffNoteJob, HandoffNotes } from '../../src/modules/channel/handoff-notes';
+import { HandoffNoteSender } from '../../src/modules/channel/handoff-note.sender';
+import { HandoffNotes } from '../../src/modules/channel/handoff-notes';
 import { HumanAttendance } from '../../src/modules/channel/human-attendance';
 import { HumanHandoff } from '../../src/modules/channel/human-handoff';
 import { ConversationHistoryRepository } from '../../src/modules/engine/conversation-history.repository';
@@ -96,23 +95,10 @@ describe('nota na transferência', () => {
     ]);
 
     const env = { HANDOFF_NOTE_ENABLED: true, HANDOFF_NOTE_MODEL: MODEL } as Env;
-    const jobs: HandoffNoteJob[] = [];
-    const amqp = {
-      publish: async (_exchange: string, _queue: string, job: HandoffNoteJob) => {
-        jobs.push(job);
-      },
-    } as unknown as AmqpConnection;
-    const handoff = new HumanHandoff(
-      new HumanAttendance(db, redis),
-      { call: vi.fn() } as unknown as BitrixClient,
-      {} as GptMakerClient,
-      db,
-      new HandoffNotes(env, db, amqp),
-    );
     const publish = vi.fn().mockResolvedValue(true);
     // Saldo em cache: o resumo só chama o modelo com créditos.
     vi.spyOn(BalanceReader.prototype, 'total').mockResolvedValue(10);
-    const consumer = new HandoffNoteConsumer(
+    const sender = new HandoffNoteSender(
       env,
       db,
       redis,
@@ -126,17 +112,26 @@ describe('nota na transferência', () => {
       new HandoffNoteUsage(db),
       { publish } as unknown as HandoffNotePublisher,
     );
+    const call = vi.fn();
+    const handoff = new HumanHandoff(
+      new HumanAttendance(db, redis),
+      { call } as unknown as BitrixClient,
+      {} as GptMakerClient,
+      db,
+      new HandoffNotes(env, db, sender),
+    );
 
-    await handoff.start({
+    const input = {
       tenantId,
       agentId,
       dialogId: 'chat7',
-      note: { reason: 'INTENTION', id: 'msg:1' },
-    });
-    expect(jobs).toHaveLength(1);
-    await consumer.onMessage(jobs[0]);
-    await consumer.onMessage(jobs[0]);
+      note: { reason: 'INTENTION' as const, id: 'msg:1' },
+    };
+    await handoff.start(input);
+    await handoff.start(input);
 
+    // A nota sai antes de o bot passar a conversa ao operador (e sair do chat).
+    expect(publish.mock.invocationCallOrder[0]!).toBeLessThan(call.mock.invocationCallOrder[0]!);
     expect(publish).toHaveBeenCalledOnce();
     expect(publish.mock.calls[0]![1]).toContain('Quer: trocar de plano');
     const usage = await db.select().from(engineUsage).where(eq(engineUsage.tenantId, tenantId));

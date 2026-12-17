@@ -59,7 +59,7 @@ export class HumanHandoff {
     lineId?: number;
     /** Chat recebido pela intenção; o dono dele é o agente do diálogo (design D17). */
     gptmakerChatId?: string;
-    /** Nota de resumo para a equipe, pedida depois da transferência. */
+    /** Nota de resumo para a equipe, publicada antes da transferência. */
     note?: HandoffNoteRequest;
   }): Promise<HandoffOutcome> {
     // Depois de uma troca de agente no GPTMaker, a intenção é do destino, mas o chat e o diálogo
@@ -87,6 +87,16 @@ export class HumanHandoff {
       gptmakerChatId,
       active: true,
     });
+
+    // Antes de transferir: ao passar a conversa, o Bitrix24 tira o bot do chat.
+    if (input.note) {
+      await this.notes?.deliver({
+        ...input.note,
+        tenantId: input.tenantId,
+        agentId,
+        dialogId: input.dialogId,
+      });
+    }
 
     const chatId = chatIdOf(input.dialogId);
     if (chatId === null) {
@@ -129,14 +139,6 @@ export class HumanHandoff {
       );
     }
     this.logger.log({ dialogId: input.dialogId }, 'diálogo transferido para atendimento humano');
-    if (input.note) {
-      await this.notes?.request({
-        ...input.note,
-        tenantId: input.tenantId,
-        agentId,
-        dialogId: input.dialogId,
-      });
-    }
     return 'started';
   }
 

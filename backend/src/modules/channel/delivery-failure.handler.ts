@@ -67,6 +67,12 @@ export class DeliveryFailureHandler {
         .from(tenant)
         .where(eq(tenant.id, message.tenantId));
       if (!row) throw new Error('tenant não encontrado');
+      await this.notes?.deliver({
+        ...noteFor(message, 'FAILURE'),
+        tenantId: message.tenantId,
+        agentId: message.agentId,
+        dialogId: message.dialogId,
+      });
       await this.bitrix.call(Number(row.installationId), 'imopenlines.bot.session.operator', {
         CHAT_ID: message.chatId,
       });
@@ -94,12 +100,6 @@ export class DeliveryFailureHandler {
             'diálogo transferido, mas a falha do motor não foi marcada',
           ),
         );
-      await this.notes?.request({
-        ...noteFor(message, 'FAILURE'),
-        tenantId: message.tenantId,
-        agentId: message.agentId,
-        dialogId: message.dialogId,
-      });
       this.logger.warn(
         { messageId: message.messageId, chatId: message.chatId },
         'mensagem na DLQ: diálogo transferido ao operador',

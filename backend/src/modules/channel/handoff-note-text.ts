@@ -1,6 +1,6 @@
 import type { Locale } from '@gptmaker/contracts';
 import type { HandoffSummary, HandoffTranscript } from '../engine';
-import type { HandoffReason } from './handoff-notes';
+import type { HandoffReason } from './handoff-note.types';
 
 /** Mensagens do contato citadas na nota sem IA, e o tamanho de cada uma (design D4). */
 const FALLBACK_MESSAGES = 3;

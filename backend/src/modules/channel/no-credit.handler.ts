@@ -84,14 +84,14 @@ export class NoCreditHandler {
       });
       await this.redis.set(key, 'notified', 'EX', NOTICE_WINDOW_SECONDS);
     }
-    await this.transfer(message, installationId);
-    await this.redis.set(key, 'transferred', 'EX', NOTICE_WINDOW_SECONDS);
-    await this.notes?.request({
+    await this.notes?.deliver({
       ...noteFor(message, 'NO_CREDIT'),
       tenantId: message.tenantId,
       agentId: message.agentId,
       dialogId: message.dialogId,
     });
+    await this.transfer(message, installationId);
+    await this.redis.set(key, 'transferred', 'EX', NOTICE_WINDOW_SECONDS);
     this.logger.warn(
       { messageId: message.messageId },
       'sem saldo: aviso enviado e diálogo transferido ao operador',

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Database } from '../../shared/database/database.module';
 import { type BitrixClient, BitrixError } from '../bitrix';
 import { HandoffNotePublisher } from './handoff-note.publisher';
-import type { HandoffNoteJob } from './handoff-notes';
+import type { HandoffNoteJob } from './handoff-note.types';
 
 const job: HandoffNoteJob = {
   tenantId: 'tenant-1',
