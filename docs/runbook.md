@@ -589,9 +589,13 @@ no GPTMaker (`agent.gptmaker_agent_id` nulo), histórico próprio e débito fixo
 
 ### Nota de resumo na transferência
 
-Spec `agent-handoff-note`. **A publicação no Bitrix24 ainda não está implementada** (falta definir, por teste no
-staging, um local que o contato não veja): manter `HANDOFF_NOTE_ENABLED=false`. Ligada hoje, a nota é gerada (com
-custo) e descartada, com o aviso `nota da transferência não publicada: sem local seguro`.
+Spec `agent-handoff-note`. A nota é publicada dentro da conversa, como mensagem de sistema do bot. **Ainda falta
+confirmar no staging que o contato externo não a recebe**: até lá, ligar só no staging e manter
+`HANDOFF_NOTE_ENABLED=false` na produção.
+
+- No log do worker: `nota da transferência publicada` (o Bitrix24 aceitou), `nota da transferência recusada pelo
+  Bitrix24` (com o código do erro; `ACCESS_DENIED` indica que o bot já não está no chat) ou `nota da transferência:
+  agente sem bot`. Sem nenhuma linha: conferir a chave, o motor do agente (só interno) e o deploy.
 
 - `HANDOFF_NOTE_ENABLED` (padrão `false`): liga o pedido da nota. Desligar é o rollback.
 - `HANDOFF_NOTE_MODEL` (padrão `anthropic/claude-haiku-5.5`): cadastrar em Backoffice → **Modelos** (não precisa

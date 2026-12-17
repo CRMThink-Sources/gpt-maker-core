@@ -27,19 +27,17 @@ Erro, tempo esgotado, saída inválida ou transferência por falta de créditos 
 ### D5. Uso registrado em `engine_usage` com `source = 'handoff_note'`
 A coluna é texto, sem migration. `engine_usage.model_id` é obrigatório e aponta para o catálogo, então o modelo de `HANDOFF_NOTE_MODEL` precisa estar cadastrado em Backoffice → Modelos (não precisa ser liberado a portal); sem cadastro, a nota sai do mesmo jeito e o custo vai só para o log, com aviso. As consultas de uso/custo do backoffice e a métrica de margem precisam tratar essa origem como custo que não é resposta.
 
-### D6. Local da nota: decidido por teste, antes do resto
-A documentação não mostra um método REST para mensagem oculta na Linha Aberta. `system: true` **não** é presumido seguro: o aviso de falta de créditos usa essa opção e é dirigido ao cliente. Testar no staging, com um contato externo real, nesta ordem:
-1. mensagem no chat visível só ao operador (`im.message.add` com `SYSTEM=Y`, e o que mais o teste revelar);
-2. comentário na linha do tempo do CRM (`crm.timeline.comment.add` no negócio, lead ou contato vinculado ao diálogo), que o cliente não acessa.
+### D6. Local da nota: dentro da conversa
+Decisão do usuário: o resumo fica na própria conversa, não na linha do tempo do CRM. A documentação não mostra um método REST para mensagem oculta na Linha Aberta, então a nota sai como mensagem de sistema do bot (`imbot.v2.Chat.Message.send` com `system: true`), com os colchetes trocados por parênteses para não interpretar BB-code.
 
-Vale a primeira opção que o contato comprovadamente não receber em nenhum canal testado. Com a opção 2, conversa sem vínculo no CRM fica sem nota.
+`system: true` **não** é presumido seguro: o aviso de falta de créditos usa essa opção e é dirigido ao cliente. A chave fica desligada na produção até o teste no staging, com um contato externo real, mostrar que ele não recebe a nota em nenhum canal testado (tarefa 1.1). Se receber, este método é descartado. O teste também precisa mostrar se o bot ainda consegue escrever depois de `imopenlines.bot.session.operator`, que o retira do chat.
 
 ### D7. Chave de ambiente
 `HANDOFF_NOTE_ENABLED` (padrão `false`): liga no staging e depois na produção; desligar é o rollback.
 
 ## Risks / Trade-offs
 
-- [Nota chega ao cliente] → D6: teste com contato externo antes de implementar a entrega.
+- [Nota chega ao cliente] → D6: teste com contato externo no staging antes de ligar a chave na produção.
 - [Modelo inventa informação] → instrução de usar só a conversa; nota curta e identificada como resumo automático.
 - [Contato pede na conversa que a nota diga algo] → o histórico entra como dado, sem ferramentas; o pior caso é um texto errado, lido por um atendente.
 - [Custo extra por transferência] → medido (D5).
