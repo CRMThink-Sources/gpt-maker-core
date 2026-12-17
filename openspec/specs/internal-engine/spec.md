@@ -37,7 +37,7 @@ O sistema MUST manter o motor interno desligado por padrão. Com o motor desliga
 - **THEN** o modelo não aparece e a atribuição é recusada sem revelar que o modelo existe
 
 ### Requirement: Trocar o modelo entre motores
-Trocar o modelo de um agente entre um modelo do GPTMaker e um interno MUST ser atômico: se a preparação do novo motor falhar (por exemplo, criar o agente no GPTMaker), a troca MUST ser recusada com erro claro e o modelo MUST permanecer o anterior. A troca MUST NOT apagar o agente do GPTMaker nem os dados do agente. O histórico de conversa de um motor MUST NOT ser transferido ao outro: a conversa continua sem o contexto anterior. Na troca para um modelo interno, os treinamentos de texto que o agente já tem MUST passar a ser indexados para o motor próprio, sem alterar os treinamentos existentes. O portal MUST avisar isso antes de confirmar a troca.
+Trocar o modelo de um agente entre um modelo do GPTMaker e um interno MUST ser atômico: se a preparação do novo motor falhar (por exemplo, criar o agente no GPTMaker), a troca MUST ser recusada com erro claro e o modelo MUST permanecer o anterior. A troca MUST NOT apagar o agente do GPTMaker nem os dados do agente. O histórico de conversa de um motor MUST NOT ser transferido ao outro: a conversa continua sem o contexto anterior. Na troca para um modelo interno, os treinamentos de texto que o agente já tem MUST passar a ser indexados para o motor próprio, sem alterar os treinamentos existentes. O portal MUST salvar a troca sem pedir confirmação.
 
 #### Scenario: Troca para interno
 - **WHEN** o administrador troca o modelo de um agente do GPTMaker para um modelo interno
@@ -56,8 +56,8 @@ Trocar o modelo de um agente entre um modelo do GPTMaker e um interno MUST ser a
 - **THEN** a troca é recusada com erro claro e o agente continua com o modelo interno anterior
 
 #### Scenario: Aviso de contexto
-- **WHEN** o administrador escolhe um modelo de outro motor
-- **THEN** o portal informa que a conversa recomeça sem o contexto anterior e pede confirmação
+- **WHEN** o administrador escolhe um modelo de outro motor e salva
+- **THEN** a troca é feita sem aviso nem pedido de confirmação
 
 ### Requirement: Resposta do agente pelo motor interno
 O motor interno MUST responder usando o comportamento configurado no agente (nome da função, site, descrição, tipo, tom de comunicação e instruções), as configurações do agente e a data e hora atuais no fuso do agente, além do histórico recente da sessão atual da conversa e dos resultados de ferramenta já obtidos nela, respeitando o limite de contexto do modelo. O histórico enviado MUST pertencer apenas ao diálogo, à sessão e ao tenant da mensagem. Os resultados de ferramenta MUST entrar como informação para consulta, delimitada e declarada como não sendo instrução. Uma imagem recebida MUST ser considerada na resposta quando o modelo a suporta; áudio e documento recebidos MUST ser transformados em texto antes da resposta (capacidade `agent-media-understanding`). A resposta MUST seguir o mesmo formato de entrega ao Bitrix do motor do GPTMaker. Quando o agente tem ferramentas (capacidade `agent-engine-tools`), o motor MUST oferecê-las ao modelo e executar as que ele pedir antes de responder, dentro do máximo de ciclos. Se o modelo do agente não aceitar ferramentas e o agente tiver alguma, a resposta MUST falhar com erro claro, sem responder em silêncio como se elas não existissem.
@@ -182,7 +182,7 @@ Se o motor interno não conseguir produzir a resposta (provedor indisponível, r
 - **THEN** a mensagem não é repetida, a conversa segue para um atendente e nada é debitado
 
 ### Requirement: Transparência do que o motor interno não cobre
-Enquanto não cobrir, o sistema MUST indicar, na tela do agente de motor interno, que MCP do cliente, agenda e gatilhos não funcionam nesse motor, que treinamentos de site, de vídeo e de documento não são tratados, que a imagem de um treinamento de texto não é enviada ao cliente e que regras de transferência para outros agentes, vindas de uma função, não são aplicadas. O backoffice MUST mostrar o motor de cada agente e, na visão do agente, o estado de indexação de cada treinamento.
+Enquanto não cobrir, o sistema MUST indicar, na tela do agente de motor interno, que MCP do cliente, agenda e gatilhos não funcionam nesse motor, que treinamentos de site, de vídeo e de documento não são tratados e que regras de transferência para outros agentes, vindas de uma função, não são aplicadas. O backoffice MUST mostrar o motor de cada agente e, na visão do agente, o estado de indexação de cada treinamento. A tela de treinamentos MUST NOT repetir esse aviso.
 
 #### Scenario: Recurso indisponível no agente interno
 - **WHEN** o administrador abre a tela de um agente de motor interno
@@ -190,7 +190,7 @@ Enquanto não cobrir, o sistema MUST indicar, na tela do agente de motor interno
 
 #### Scenario: Treinamento não tratado
 - **WHEN** o administrador abre os treinamentos de um agente de motor interno
-- **THEN** a tela indica que site, vídeo, documento e a imagem do texto não são tratados nesse motor
+- **THEN** a tela não mostra aviso do motor e não oferece site nem vídeo
 
 #### Scenario: Transferência da função não aplicada
 - **WHEN** o administrador abre a função de um agente de motor interno que define transferência para outro agente
