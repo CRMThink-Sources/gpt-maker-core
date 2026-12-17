@@ -12,10 +12,10 @@
 
 ## 3. Fila e entrega (`channel`)
 
-- [x] 3.1 Fila `channel.handoff-note`, `HANDOFF_NOTE_ENABLED`, `HANDOFF_NOTE_MODEL` e `.env.example`; verificar com teste de env (padrão desligado)
-- [x] 3.2 Pedir a nota nos três caminhos de transferência, só para motor interno e nunca em teste; verificar com testes de que falha ao enfileirar não afeta a transferência e que agente do GPTMaker não publica
-- [ ] 3.3 Consumidor: deduplicação (design D2), motivo no idioma do portal e publicação pelo método de 1.1; verificar com testes de nota única, nova transferência, publicação recusada e ausência de texto nos logs
-- [ ] 3.4 Teste de integração: transferência gera uma nota; rodar `npm run test:integration -w backend`
+- [x] 3.1 `HANDOFF_NOTE_ENABLED`, `HANDOFF_NOTE_MODEL` e `.env.example`; verificar com teste de env (padrão desligado)
+- [x] 3.2 Pedir a nota nos três caminhos de transferência, só para motor interno e nunca em teste; verificar com testes de que falha da nota não impede a transferência e que agente do GPTMaker não publica
+- [ ] 3.3 Envio antes da transferência (design D1): deduplicação (design D2), motivo no idioma do portal e publicação pelo método de 1.1; verificar com testes de nota única, nova transferência, publicação recusada e ausência de texto nos logs
+- [x] 3.4 Teste de integração: transferência gera uma nota; rodar `npm run test:integration -w backend`
 - [ ] 3.5 Atualizar `CLAUDE.md` e `docs/runbook.md` (chave, modelo e seu cadastro no catálogo, local da nota, como diagnosticar); conferir o texto contra o código
 
 ## 4. Verificação

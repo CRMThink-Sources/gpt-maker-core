@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
 import { agentBot, tenant } from '../../shared/database/schema/index';
 import { BitrixClient, BitrixError } from '../bitrix';
-import type { HandoffNoteJob } from './handoff-notes';
+import type { HandoffNoteJob } from './handoff-note.types';
 
 /**
  * Publica a nota dentro da conversa, como mensagem de sistema do bot (design

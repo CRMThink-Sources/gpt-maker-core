@@ -1,12 +1,11 @@
-import type { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { describe, expect, it, vi } from 'vitest';
 import type { Env } from '../../config/env';
 import type { Database } from '../../shared/database/database.module';
 import type { BalanceReader, HandoffNoteUsage } from '../billing';
 import type { HandoffSummarizer } from '../engine';
 import { handoffNoteText } from './handoff-note-text';
-import { HandoffNoteConsumer } from './handoff-note.consumer';
 import type { HandoffNotePublisher } from './handoff-note.publisher';
+import { HandoffNoteSender, SUMMARY_TIMEOUT_MS } from './handoff-note.sender';
 import { type HandoffNoteJob, HandoffNotes } from './handoff-notes';
 
 const job: HandoffNoteJob = {
@@ -29,40 +28,40 @@ function database(...results: unknown[][]): Database {
 
 describe('pedido da nota', () => {
   function setup(options: { enabled?: boolean; provider?: string; fail?: boolean } = {}) {
-    const publish = vi.fn(async () => {
-      if (options.fail) throw new Error('fila fora');
+    const send = vi.fn(async () => {
+      if (options.fail) throw new Error('banco fora');
     });
     const notes = new HandoffNotes(
       { HANDOFF_NOTE_ENABLED: options.enabled ?? true } as Env,
       database([{ provider: options.provider ?? 'openrouter' }]),
-      { publish } as unknown as AmqpConnection,
+      { send } as unknown as HandoffNoteSender,
     );
-    return { notes, publish };
+    return { notes, send };
   }
 
-  it('enfileira para agente de motor interno', async () => {
-    const { notes, publish } = setup();
-    await notes.request(job);
-    expect(publish).toHaveBeenCalledWith('', 'channel.handoff-note', job, { persistent: true });
+  it('envia para agente de motor interno', async () => {
+    const { notes, send } = setup();
+    await notes.deliver(job);
+    expect(send).toHaveBeenCalledWith(job);
   });
 
   it.each([
     ['chave desligada', { enabled: false }, job],
     ['agente do GPTMaker', { provider: 'gptmaker' }, job],
     ['conversa de teste', {}, { ...job, dialogId: 'test-abc' }],
-  ])('não enfileira: %s', async (_name, options, input) => {
-    const { notes, publish } = setup(options);
-    await notes.request(input);
-    expect(publish).not.toHaveBeenCalled();
+  ])('não envia: %s', async (_name, options, input) => {
+    const { notes, send } = setup(options);
+    await notes.deliver(input);
+    expect(send).not.toHaveBeenCalled();
   });
 
-  it('falha ao enfileirar não sobe', async () => {
+  it('falha ao enviar não sobe', async () => {
     const { notes } = setup({ fail: true });
-    await expect(notes.request(job)).resolves.toBeUndefined();
+    await expect(notes.deliver(job)).resolves.toBeUndefined();
   });
 });
 
-describe('consumidor da nota', () => {
+describe('envio da nota', () => {
   function setup(options: { claimed?: boolean; balance?: number; fail?: boolean } = {}) {
     const publish = vi.fn().mockResolvedValue(true);
     const summarize = vi.fn(async () => {
@@ -73,7 +72,7 @@ describe('consumidor da nota', () => {
       };
     });
     const record = vi.fn().mockResolvedValue(undefined);
-    const consumer = new HandoffNoteConsumer(
+    const sender = new HandoffNoteSender(
       { HANDOFF_NOTE_MODEL: 'modelo' } as Env,
       database([{ locale: 'pt-BR' }], [{ contactName: 'Maria' }]),
       { set: vi.fn().mockResolvedValue(options.claimed === false ? null : 'OK') } as never,
@@ -88,20 +87,20 @@ describe('consumidor da nota', () => {
       { record } as unknown as HandoffNoteUsage,
       { publish } as unknown as HandoffNotePublisher,
     );
-    return { consumer, publish, summarize, record };
+    return { sender, publish, summarize, record };
   }
 
   it('publica o resumo e registra o custo', async () => {
-    const { consumer, publish, record } = setup();
-    await consumer.onMessage(job);
+    const { sender, publish, record } = setup();
+    await sender.send(job);
     expect(publish.mock.calls[0]![1]).toContain('Quer: trocar de plano');
     expect(publish.mock.calls[0]![1]).toContain('Contato: Maria');
     expect(record).toHaveBeenCalledOnce();
   });
 
   it('mesma transferência não publica de novo', async () => {
-    const { consumer, publish } = setup({ claimed: false });
-    await consumer.onMessage(job);
+    const { sender, publish } = setup({ claimed: false });
+    await sender.send(job);
     expect(publish).not.toHaveBeenCalled();
   });
 
@@ -109,16 +108,42 @@ describe('consumidor da nota', () => {
     ['portal sem saldo', { balance: 0 }, job],
     ['transferência por falta de crédito', {}, { ...job, reason: 'NO_CREDIT' as const }],
   ])('sem chamar o modelo: %s', async (_name, options, input) => {
-    const { consumer, publish, summarize } = setup(options);
-    await consumer.onMessage(input);
+    const { sender, publish, summarize } = setup(options);
+    await sender.send(input);
     expect(summarize).not.toHaveBeenCalled();
     expect(publish.mock.calls[0]![1]).toContain('- quero trocar de plano');
   });
 
   it('modelo fora do ar: publica a nota sem IA', async () => {
-    const { consumer, publish } = setup({ fail: true });
-    await consumer.onMessage(job);
+    const { sender, publish } = setup({ fail: true });
+    await sender.send(job);
     expect(publish.mock.calls[0]![1]).toContain('Últimas mensagens do contato');
+  });
+});
+
+describe('tempo limite do resumo', () => {
+  it('modelo que não responde: publica a nota sem IA para não prender a transferência', async () => {
+    vi.useFakeTimers();
+    const publish = vi.fn().mockResolvedValue(true);
+    const sender = new HandoffNoteSender(
+      { HANDOFF_NOTE_MODEL: 'modelo' } as Env,
+      database([{ locale: 'pt-BR' }], [{ contactName: 'Maria' }]),
+      { set: vi.fn().mockResolvedValue('OK') } as never,
+      {
+        collect: vi.fn().mockResolvedValue({ lines: [{ from: 'contact', text: 'oi' }], tools: [] }),
+        summarize: vi.fn(() => new Promise(() => {})),
+      } as unknown as HandoffSummarizer,
+      { total: vi.fn().mockResolvedValue(10) } as unknown as BalanceReader,
+      { record: vi.fn() } as unknown as HandoffNoteUsage,
+      { publish } as unknown as HandoffNotePublisher,
+    );
+
+    const sent = sender.send(job);
+    await vi.advanceTimersByTimeAsync(SUMMARY_TIMEOUT_MS);
+    await sent;
+
+    expect(publish.mock.calls[0]![1]).toContain('Últimas mensagens do contato');
+    vi.useRealTimers();
   });
 });
 

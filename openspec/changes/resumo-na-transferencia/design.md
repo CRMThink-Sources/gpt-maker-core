@@ -12,8 +12,8 @@ Há três caminhos de transferência: `HumanHandoff.start` (intenção, limite d
 
 ## Decisions
 
-### D1. Fila própria, depois da transferência
-Os três caminhos publicam `channel.handoff-note` (tenant, agente, diálogo, chat, motivo, id da transferência e, quando houver, o texto que a provocou). O worker gera e publica. Falha ao enfileirar só vai para o log. Alternativa: gerar dentro do `start`, o que somaria a latência do modelo à partição do diálogo e faria a falha do resumo mexer na retentativa da mensagem.
+### D1. Na própria transferência, antes de passar a conversa
+Os três caminhos geram e publicam a nota **antes** de chamar `imopenlines.bot.session.*`: no teste no staging, enviada depois, ela foi recusada com `ACCESS_DENIED`, porque o bot já não estava no chat. A transferência passa a esperar o resumo, com teto de 10 s para o modelo (depois disso sai a nota sem IA), e nenhuma falha da nota a impede. Alternativa descartada: fila própria depois da transferência, que era a decisão anterior.
 
 ### D2. Uma nota por transferência
 `SET NX` no Redis por tenant + diálogo + id da transferência (a mensagem que a provocou; na inatividade, o degrau e a marca da última resposta). Assim a retentativa não duplica e uma transferência posterior gera outra nota.
@@ -41,7 +41,7 @@ Decisão do usuário: o resumo fica na própria conversa, não na linha do tempo
 - [Modelo inventa informação] → instrução de usar só a conversa; nota curta e identificada como resumo automático.
 - [Contato pede na conversa que a nota diga algo] → o histórico entra como dado, sem ferramentas; o pior caso é um texto errado, lido por um atendente.
 - [Custo extra por transferência] → medido (D5).
-- [Nota chega segundos depois de o atendente abrir o chat] → aceito.
+- [Transferência espera o resumo (cerca de 3 s no primeiro teste, teto de 10 s no modelo)] → aceito.
 
 ## Migration Plan
 

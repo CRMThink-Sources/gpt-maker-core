@@ -7,11 +7,11 @@ Entrega à equipe do portal um resumo da conversa quando o agente de motor inter
 ## ADDED Requirements
 
 ### Requirement: Nota na transferência
-O sistema SHALL publicar uma nota para a equipe depois de transferir para atendimento humano uma conversa de agente de motor interno, qualquer que seja o motivo: intenção, limite de respostas, inatividade, fora do horário, mensagem enviada pelo CRM, falta de créditos ou falha na resposta. O sistema SHALL NOT publicar a nota para agente do GPTMaker nem em conversa de teste.
+O sistema SHALL publicar uma nota para a equipe ao transferir para atendimento humano uma conversa de agente de motor interno, qualquer que seja o motivo: intenção, limite de respostas, inatividade, fora do horário, mensagem enviada pelo CRM, falta de créditos ou falha na resposta. O sistema SHALL NOT publicar a nota para agente do GPTMaker nem em conversa de teste.
 
 #### Scenario: Transferência pedida por intenção
 - **WHEN** um agente de motor interno transfere a conversa por uma intenção
-- **THEN** a equipe recebe uma nota sobre essa conversa depois da transferência
+- **THEN** a equipe recebe uma nota sobre essa conversa na transferência
 
 #### Scenario: Agente do GPTMaker
 - **WHEN** um agente do GPTMaker transfere a conversa
@@ -48,7 +48,7 @@ A nota SHALL ser publicada em local que o contato externo não acessa. Sem um lo
 - **THEN** a transferência é feita, nada é publicado e a ocorrência é registrada em log sem o texto
 
 ### Requirement: A nota não interfere no atendimento
-A transferência SHALL ser concluída sem esperar a nota, e nenhuma falha ao gerar ou publicar a nota SHALL desfazer, repetir ou atrasar a transferência.
+A nota SHALL ser publicada antes de a conversa passar ao operador. A espera pelo modelo SHALL ter um tempo limite, e nenhuma falha ao gerar ou publicar a nota SHALL impedir, desfazer ou repetir a transferência.
 
 #### Scenario: Modelo indisponível
 - **WHEN** o modelo falha ao gerar o resumo
