@@ -4,6 +4,7 @@ import { BalanceReader } from './balance.reader';
 import { CreditAlerts } from './credit-alerts';
 import { CreditCycleService } from './credit-cycle.service';
 import { CreditStatementService } from './credit-statement.service';
+import { HandoffNoteUsage } from './handoff-note-usage';
 import { LedgerService } from './ledger.service';
 import { UsageDebitConsumer } from './usage-debit.consumer';
 
@@ -16,7 +17,15 @@ import { UsageDebitConsumer } from './usage-debit.consumer';
     CreditStatementService,
     LedgerService,
     UsageDebitConsumer,
+    HandoffNoteUsage,
   ],
-  exports: [BalanceReader, CreditAlerts, CreditCycleService, CreditStatementService, LedgerService],
+  exports: [
+    HandoffNoteUsage,
+    BalanceReader,
+    CreditAlerts,
+    CreditCycleService,
+    CreditStatementService,
+    LedgerService,
+  ],
 })
 export class BillingModule {}

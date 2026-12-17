@@ -20,6 +20,7 @@ import { attemptOf, InboundRetry, type RetryOutcome } from './inbound-retry';
 import { DeliveryFailureHandler } from './delivery-failure.handler';
 import { NoCreditHandler } from './no-credit.handler';
 import { OutOfHoursHandler } from './out-of-hours.handler';
+import { noteFor } from './handoff-notes';
 import { HumanHandoff } from './human-handoff';
 import { PendingHandoffs } from './pending-handoff';
 import { ReplyPublisher } from './reply-publisher';
@@ -193,6 +194,7 @@ export class InboundConsumer implements OnApplicationBootstrap {
             tenantId: message.tenantId,
             agentId: message.agentId,
             dialogId: message.dialogId,
+            note: noteFor(message, 'LIMIT'),
           });
         }
         await this.handoffAfterReply(message);
@@ -209,7 +211,9 @@ export class InboundConsumer implements OnApplicationBootstrap {
   private async transferCrmOutbound(message: InboundMessage): Promise<void> {
     const { tenantId, agentId, dialogId } = message;
     try {
-      await this.handoff.start({ tenantId, agentId, dialogId });
+      // Sem o texto: a mensagem do CRM é da equipe, não do contato.
+      const note = { reason: 'CRM_OUTBOUND' as const, id: `msg:${message.messageId}` };
+      await this.handoff.start({ tenantId, agentId, dialogId, note });
     } catch (error) {
       await this.handoff.stop({ tenantId, dialogId }).catch((undoError: unknown) => {
         this.logger.error(
@@ -236,6 +240,7 @@ export class InboundConsumer implements OnApplicationBootstrap {
       userId: pending.userId,
       lineId: pending.lineId,
       gptmakerChatId: pending.gptmakerChatId,
+      note: noteFor(message, 'INTENTION'),
     });
     await this.handoffs.clear(message.tenantId, message.dialogId);
   }

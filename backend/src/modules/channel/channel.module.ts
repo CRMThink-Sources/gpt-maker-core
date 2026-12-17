@@ -14,6 +14,9 @@ import { ChatbotSync } from './chatbot-sync';
 import { ChatMedia } from './chat-media';
 import { ChatbotService } from './chatbot.service';
 import { ConversationService } from './conversation.service';
+import { HandoffNoteConsumer } from './handoff-note.consumer';
+import { HandoffNotePublisher } from './handoff-note.publisher';
+import { HandoffNotes } from './handoff-notes';
 import { HumanAttendance } from './human-attendance';
 import { DialogSession } from './dialog-session';
 import { InactivityClock } from './inactivity-clock';
@@ -47,6 +50,9 @@ import { TransferConsumer } from './transfer.consumer';
     DeliveryFailureHandler,
     HumanAttendance,
     HumanHandoff,
+    HandoffNotes,
+    HandoffNoteConsumer,
+    HandoffNotePublisher,
     DialogSession,
     InactivityClock,
     InactivityJob,

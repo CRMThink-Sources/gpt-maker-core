@@ -288,6 +288,10 @@ export const envSchema = z
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.coerce.number().int().nonnegative().optional(),
     ),
+    // Nota de resumo para o atendente na transferência (spec agent-handoff-note).
+    HANDOFF_NOTE_ENABLED: booleanFromString.default(false),
+    /** Modelo do OpenRouter do resumo; cadastrado no catálogo para o custo ser registrado. */
+    HANDOFF_NOTE_MODEL: z.string().trim().min(1).default('anthropic/claude-haiku-5.5'),
     // Análise de uma resposta do agente por IA (spec agent-response-analysis).
     /** Modelo do OpenRouter que faz a análise (precisa seguir o formato JSON pedido). */
     RESPONSE_ANALYSIS_MODEL: z.string().trim().min(1).default('anthropic/claude-sonnet-4.5'),

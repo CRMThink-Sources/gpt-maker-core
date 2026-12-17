@@ -149,6 +149,10 @@ export class InactivityService {
         tenantId: c.tenantId,
         agentId: c.agentId,
         dialogId: c.dialogId,
+        note: {
+          reason: 'INACTIVITY',
+          id: `inactivity:${c.lastAgentReplyAt.getTime()}:${due.number}`,
+        },
       });
       return started === 'skipped' ? 'refused' : 'transferred';
     }
