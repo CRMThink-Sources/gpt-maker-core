@@ -36,7 +36,7 @@ import {
   type GptMakerIntention,
   type GptMakerWriteIntention,
 } from '../gptmaker';
-import { lacksTools } from '../models';
+import { engineOf, lacksTools } from '../models';
 
 type Intention = typeof agentIntention.$inferSelect;
 type Input = ReturnType<typeof intentionInputSchema.parse>;
@@ -206,6 +206,19 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
     }
   }
 
+  /**
+   * Motor interno pelo modelo, não pelo espelho: o agente que trocou do GPTMaker para um modelo
+   * interno mantém o `gptmakerAgentId` (parado), mas suas intenções são só locais e nunca existem
+   * no GPTMaker. Mesmo critério do `TrainingService` e do `agent-mcp`.
+   */
+  private async isInternal(owner: Agent): Promise<boolean> {
+    const [model] = await this.db
+      .select({ provider: aiModel.provider })
+      .from(aiModel)
+      .where(eq(aiModel.id, owner.modelId));
+    return model ? engineOf(model) === 'internal' : false;
+  }
+
   private remote(row: Intention): GptMakerWriteIntention {
     return toRemote(row, this.env.API_PUBLIC_URL);
   }
@@ -226,7 +239,9 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
   async list(tenantId: string, agentId: string): Promise<IntentionView[]> {
     const owner = await this.agents.getById(tenantId, agentId);
     let rows = await this.rowsOf(owner);
-    if (!hasGptmakerId(owner)) return rows.map((row) => toView(row, true));
+    if (!hasGptmakerId(owner) || (await this.isInternal(owner))) {
+      return rows.map((row) => toView(row, true));
+    }
     // Criada sem id (listagem do GPTMaker falhou na hora): tenta localizar agora.
     if (
       rows.some((row) => row.gptmakerIntentionId === null) &&
@@ -252,7 +267,9 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
     const input = intentionInputSchema.parse(raw);
     const owner = await this.editableAgent(tenantId, agentId);
     if (input.active) await this.assertModelRunsIntentions(owner);
-    if (!hasGptmakerId(owner)) return this.createLocal(owner, input, access);
+    if (!hasGptmakerId(owner) || (await this.isInternal(owner))) {
+      return this.createLocal(owner, input, access);
+    }
     return this.withAgentLock(owner.id, async () => {
       await this.assertUniqueName(owner, input.name);
       const id = randomUUID();
@@ -302,7 +319,9 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
     if (input.active && !(await this.rowOf(owner, id)).active) {
       await this.assertModelRunsIntentions(owner);
     }
-    if (!hasGptmakerId(owner)) return this.updateLocal(owner, id, input, access);
+    if (!hasGptmakerId(owner) || (await this.isInternal(owner))) {
+      return this.updateLocal(owner, id, input, access);
+    }
     return this.withAgentLock(owner.id, async () => {
       const current = await this.rowOf(owner, id);
       assertAccess(current, access);
@@ -355,7 +374,9 @@ export class IntentionService implements OnModuleInit, AgentChangeListener {
     access: ManagedAccess = {},
   ): Promise<void> {
     const owner = await this.agents.getById(tenantId, agentId);
-    if (!hasGptmakerId(owner)) return this.removeLocal(owner, id, access);
+    if (!hasGptmakerId(owner) || (await this.isInternal(owner))) {
+      return this.removeLocal(owner, id, access);
+    }
     await this.withAgentLock(owner.id, async () => {
       const current = await this.rowOf(owner, id);
       assertAccess(current, access);

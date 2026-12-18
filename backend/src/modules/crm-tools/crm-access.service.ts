@@ -12,7 +12,7 @@ import type Redis from 'ioredis';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { DB, type Database } from '../../shared/database/database.module';
-import { agentCrmAccess } from '../../shared/database/schema/index';
+import { agentCrmAccess, aiModel } from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
 import { DistributedLock } from '../../shared/redis/distributed-lock';
 import { REDIS } from '../../shared/redis/redis.module';
@@ -25,6 +25,7 @@ import {
   hashWebhookToken,
 } from '../agents';
 import { collectAllPages, GptMakerClient, GptMakerError } from '../gptmaker';
+import { engineOf } from '../models';
 import { mcpConnection, systemIntention } from './system-intention';
 
 type Access = typeof agentCrmAccess.$inferSelect;
@@ -98,9 +99,11 @@ export class CrmAccessService implements OnModuleInit, AgentChangeListener {
         HttpStatus.CONFLICT,
       );
     }
+    // Motor interno pelo modelo, mesmo com espelho parado no GPTMaker (troca de modelo).
+    const internal = !hasGptmakerId(owner) || (await this.isInternal(owner));
     const outcome = await this.lock.runExclusive(`crm-access:${owner.id}`, LOCK_TTL_MS, () =>
       // Agente de motor interno: sem espelho, só liga e desliga o acesso (design D7).
-      !hasGptmakerId(owner)
+      internal || !hasGptmakerId(owner)
         ? this.setLocal(owner, input.enabled)
         : input.enabled
           ? this.enable(owner)
@@ -131,6 +134,14 @@ export class CrmAccessService implements OnModuleInit, AgentChangeListener {
         HttpStatus.BAD_GATEWAY,
       );
     }
+  }
+
+  private async isInternal(owner: Agent): Promise<boolean> {
+    const [model] = await this.db
+      .select({ provider: aiModel.provider })
+      .from(aiModel)
+      .where(eq(aiModel.id, owner.modelId));
+    return model ? engineOf(model) === 'internal' : false;
   }
 
   /**
