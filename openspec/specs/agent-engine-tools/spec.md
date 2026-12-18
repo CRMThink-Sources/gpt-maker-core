@@ -9,7 +9,7 @@ Permite que o agente de motor interno aja durante a conversa: executar as inten�
 ## Requirements
 
 ### Requirement: Ferramentas oferecidas ao modelo
-O motor interno MUST oferecer ao modelo, a cada mensagem, uma ferramenta por intenção ativa do agente e, se o acesso ao CRM do agente estiver habilitado, as ferramentas de CRM `consultar_cliente`, `negocios_do_cliente` e `etapas_do_funil`. Cada ferramenta de intenção MUST descrever quando usar (o texto da intenção) e pedir os campos da intenção, com os obrigatórios marcados como tais. O motor MUST NOT oferecer intenção inativa, apagada ou de outro agente ou tenant, nem ferramentas de agenda. Um agente sem intenção ativa e sem CRM habilitado MUST conversar sem ferramentas.
+O motor interno MUST oferecer ao modelo, a cada mensagem, uma ferramenta por intenção ativa do agente, as ferramentas ativas das conexões MCP conectadas do agente e, se o acesso ao CRM do agente estiver habilitado, as ferramentas de CRM `consultar_cliente`, `negocios_do_cliente` e `etapas_do_funil`. Cada ferramenta de intenção MUST descrever quando usar (o texto da intenção) e pedir os campos da intenção, com os obrigatórios marcados como tais. Cada ferramenta MCP MUST ser oferecida com a descrição e o esquema de entrada do servidor. O motor MUST NOT oferecer intenção inativa, apagada ou de outro agente ou tenant, ferramenta MCP desativada ou de conexão que não esteja conectada ou que seja de outro agente ou tenant, nem ferramentas de agenda. Um agente sem intenção ativa, sem ferramenta MCP ativa e sem CRM habilitado MUST conversar sem ferramentas.
 
 #### Scenario: Intenção ativa vira ferramenta
 - **WHEN** um agente de motor interno com uma intenção ativa que coleta nome e telefone recebe uma mensagem
@@ -18,6 +18,10 @@ O motor interno MUST oferecer ao modelo, a cada mensagem, uma ferramenta por int
 #### Scenario: Intenção desativada
 - **WHEN** a intenção foi desativada ou apagada
 - **THEN** o modelo não a recebe e nenhuma chamada a ela é executada
+
+#### Scenario: Ferramenta MCP ativa
+- **WHEN** o agente tem uma conexão MCP conectada com uma ferramenta ativa
+- **THEN** o modelo recebe essa ferramenta com a descrição e o esquema do servidor
 
 #### Scenario: CRM habilitado
 - **WHEN** o acesso ao CRM do agente está habilitado
@@ -28,7 +32,7 @@ O motor interno MUST oferecer ao modelo, a cada mensagem, uma ferramenta por int
 - **THEN** o modelo não recebe ferramentas de CRM
 
 #### Scenario: Sem ferramentas
-- **WHEN** o agente não tem intenção ativa nem CRM habilitado
+- **WHEN** o agente não tem intenção ativa, ferramenta MCP ativa nem CRM habilitado
 - **THEN** a conversa segue como antes, sem ferramentas na chamada ao modelo
 
 ### Requirement: Execução de intenção de ação no Bitrix24
@@ -94,7 +98,7 @@ Quando o modelo chamar uma intenção de API do cliente, o motor MUST chamar a U
 - **THEN** a API do cliente não é chamada e o modelo recebe que a chamada foi simulada
 
 ### Requirement: Ferramentas de CRM no motor interno
-As ferramentas de CRM do motor interno MUST ser somente leitura e seguir a camada semântica, como no GPTMaker: `consultar_cliente` MUST identificar o cliente exclusivamente pelo vínculo do diálogo com o CRM e devolver os dados expostos, os negócios em andamento e a referência opaca do cliente; `negocios_do_cliente` MUST listar os negócios do cliente pela referência, com filtro de situação; `etapas_do_funil` MUST devolver os funis e as etapas. O cliente MUST NOT ser localizado por telefone, e-mail ou nome informados na conversa. As chamadas MUST respeitar o limite de chamadas por agente e o tempo máximo das ferramentas de CRM, e falha ou indisponibilidade do Bitrix24 MUST voltar ao modelo como texto orientando a responder sem os dados. Numa conversa de teste, o cliente é o simulado escolhido pelo testador, como no GPTMaker. O resultado das ferramentas de CRM MUST NOT ser gravado no histórico da conversa nem em log.
+As ferramentas de CRM do motor interno MUST ser somente leitura e seguir a camada semântica, como no GPTMaker: `consultar_cliente` MUST identificar o cliente exclusivamente pelo vínculo do diálogo com o CRM e devolver os dados expostos, os negócios em andamento e a referência opaca do cliente; `negocios_do_cliente` MUST listar os negócios do cliente pela referência, com filtro de situação; `etapas_do_funil` MUST devolver os funis e as etapas. O cliente MUST NOT ser localizado por telefone, e-mail ou nome informados na conversa. As chamadas MUST respeitar o limite de chamadas por agente e o tempo máximo das ferramentas de CRM, e falha ou indisponibilidade do Bitrix24 MUST voltar ao modelo como texto orientando a responder sem os dados. Numa conversa de teste, o cliente é o simulado escolhido pelo testador, como no GPTMaker. O resultado das ferramentas de CRM MUST NOT ser gravado em log; no histórico da conversa só MUST entrar cifrado, truncado e restrito à sessão do diálogo (capacidade `internal-engine`, "Histórico próprio das conversas").
 
 #### Scenario: Cliente identificado pelo diálogo
 - **WHEN** o modelo chama `consultar_cliente` numa conversa da Linha Aberta vinculada a um contato
@@ -121,8 +125,12 @@ As ferramentas de CRM do motor interno MUST ser somente leitura e seguir a camad
 - **THEN** o modelo recebe a orientação de responder sem os dados do CRM
 
 #### Scenario: Resultado fora do histórico
+- **WHEN** uma ferramenta de CRM devolve dados de um cliente e o diálogo começa uma sessão nova
+- **THEN** o resultado antigo não é enviado ao modelo da sessão nova nem aparece em log
+
+#### Scenario: Resultado só cifrado e na sessão
 - **WHEN** uma ferramenta de CRM devolve dados de um cliente
-- **THEN** o histórico da conversa guarda só a mensagem do cliente e a resposta final do agente
+- **THEN** o resultado é guardado cifrado e truncado no histórico da sessão, não aparece em log e não é enviado ao modelo numa sessão nova do diálogo
 
 ### Requirement: Intenções e acesso ao CRM de agente de motor interno
 O administrador MUST poder criar, editar, ativar, desativar e apagar intenções de um agente de motor interno, e habilitar e desabilitar o acesso dele ao CRM, sem que isso dependa do GPTMaker. Habilitar o CRM num agente de motor interno MUST NOT gerar credencial nem criar intenção de sistema ou conexão MCP, e MUST ficar disponível imediatamente. A publicação de função do agente em agente de motor interno MUST continuar indisponível, com erro claro. Agente de outro tenant MUST responder como não encontrado.
@@ -148,7 +156,7 @@ O administrador MUST poder criar, editar, ativar, desativar e apagar intenções
 - **THEN** o sistema responde que o agente não foi encontrado
 
 ### Requirement: Falha de ferramenta e isolamento
-Falha de ferramenta MUST voltar ao modelo como texto amigável em português, nunca como erro técnico, pilha, URL, cabeçalho ou segredo, e MUST NOT derrubar a conversa. Ferramenta desconhecida ou argumentos inválidos pedidos pelo modelo MUST voltar ao modelo como erro de uso da ferramenta, sem executar nada. Toda ferramenta MUST operar só sobre dados do tenant e do agente da conversa; nenhum argumento do modelo pode apontar para outro tenant ou agente.
+Falha de ferramenta MUST voltar ao modelo como texto amigável em português, nunca como erro técnico, pilha, URL, cabeçalho ou segredo, e MUST NOT derrubar a conversa. Ferramenta desconhecida ou argumentos inválidos pedidos pelo modelo MUST voltar ao modelo como erro de uso da ferramenta, sem executar nada. Toda ferramenta, inclusive as MCP, MUST operar só sobre dados do tenant e do agente da conversa; nenhum argumento do modelo pode apontar para outro tenant ou agente.
 
 #### Scenario: Falha amigável
 - **WHEN** uma ferramenta falha por erro interno
@@ -165,3 +173,118 @@ Falha de ferramenta MUST voltar ao modelo como texto amigável em português, nu
 #### Scenario: Intenção de outro agente
 - **WHEN** o modelo cita o identificador de uma intenção de outro agente ou tenant
 - **THEN** nada é executado e o modelo recebe que a ferramenta não existe
+
+#### Scenario: Servidor MCP fora do ar
+- **WHEN** o servidor MCP do cliente não responde ou recusa a chamada
+- **THEN** o modelo recebe o texto amigável de indisponibilidade, sem URL nem detalhe técnico, e a conversa continua
+
+### Requirement: Recusar modelo sem ferramentas em agente com intenções ativas
+Um modelo gravado como não suportando ferramentas MUST NOT ser atribuído a um agente que tenha intenção ativa, seja na edição, na criação ou na migração de agentes por remoção de modelo. A recusa MUST informar o motivo e quantas intenções ativas o agente tem. Capacidade desconhecida (modelo do GPTMaker ou modelo interno sem capacidades gravadas) MUST NOT causar recusa. Na remoção de um modelo, o agente que seria migrado para um substituto sem ferramentas e tem intenção ativa MUST impedir a remoção, listando os agentes afetados, sem migrar nenhum.
+
+#### Scenario: Troca recusada
+- **WHEN** o cliente troca o modelo de um agente com duas intenções ativas para um modelo sem ferramentas
+- **THEN** o sistema recusa, informa que há duas intenções ativas e o agente permanece com o modelo anterior
+
+#### Scenario: Agente sem intenções ativas
+- **WHEN** o agente não tem intenção ativa e o cliente troca para um modelo sem ferramentas
+- **THEN** o sistema aceita
+
+#### Scenario: Capacidade desconhecida
+- **WHEN** o cliente troca para um modelo cujas capacidades não são conhecidas
+- **THEN** o sistema aceita, mesmo com intenções ativas
+
+#### Scenario: Remoção de modelo
+- **WHEN** o operador remove um modelo e o substituto escolhido não suporta ferramentas, havendo agentes migrados com intenção ativa
+- **THEN** o sistema recusa a remoção, lista os agentes afetados e não migra nenhum
+
+### Requirement: Recusar intenção ativa em agente cujo modelo não suporta ferramentas
+O sistema MUST recusar criar uma intenção ativa, ou ativar uma existente, em agente cujo modelo está gravado como não suportando ferramentas, informando que o modelo atual não executa intenções. Criar ou editar uma intenção inativa MUST continuar permitido.
+
+#### Scenario: Criar intenção
+- **WHEN** o cliente cria uma intenção ativa num agente cujo modelo não suporta ferramentas
+- **THEN** o sistema recusa com a explicação de que o modelo não executa intenções
+
+#### Scenario: Ativar intenção
+- **WHEN** o cliente ativa uma intenção inativa num agente cujo modelo não suporta ferramentas
+- **THEN** o sistema recusa e a intenção permanece inativa
+
+#### Scenario: Intenção inativa
+- **WHEN** o cliente cria ou edita uma intenção inativa nesse agente
+- **THEN** o sistema aceita
+
+### Requirement: Avisar quando o modelo do agente não executa intenções
+Quando um agente tem intenção ativa e o modelo atual está gravado como não suportando ferramentas (situação possível por atualização das capacidades ou por dados anteriores), o sistema MUST avisar no portal do cliente, na tela do agente, e no backoffice, na visão do agente do portal, que as intenções não serão executadas, indicando quantas são. O aviso MUST desaparecer quando o modelo for trocado ou as intenções forem desativadas. O sistema MUST NOT avisar por capacidade desconhecida nem em agente do GPTMaker.
+
+#### Scenario: Aviso no portal
+- **WHEN** o cliente abre um agente com intenção ativa cujo modelo não suporta ferramentas
+- **THEN** a tela mostra o aviso de que as intenções não serão executadas e quantas são
+
+#### Scenario: Aviso no backoffice
+- **WHEN** o operador abre a visão desse agente no backoffice
+- **THEN** a visão mostra o mesmo aviso
+
+#### Scenario: Aviso some
+- **WHEN** o cliente troca o modelo para um que suporta ferramentas
+- **THEN** o aviso deixa de aparecer
+
+#### Scenario: Sem aviso
+- **WHEN** o agente é do GPTMaker ou o modelo tem capacidades desconhecidas
+- **THEN** nenhum aviso é exibido
+
+### Requirement: Guia das ferramentas no prompt do motor interno
+Quando o agente tem ferramentas, o prompt de sistema do motor interno MUST incluir um guia que liga o nome com que as instruções citam uma ação ao nome da ferramenta oferecida ao modelo: para cada ferramenta de intenção, o nome da intenção; para `consultar_cliente`, "Consultar cliente no CRM"; para cada ferramenta MCP, o nome original da ferramenta no servidor. O guia MUST dizer que, quando as instruções mandam usar uma ação ou ferramenta pelo nome, o modelo chama a ferramenta correspondente, e que uma instrução para a primeira mensagem vale para a primeira mensagem da sessão. Ferramenta sem nome de cliente, ou com nome igual ao técnico, MUST NOT gerar linha no guia. O guia MUST NOT alterar o nome nem a definição das ferramentas enviadas ao provedor, MUST tratar o nome vindo do cliente como texto de terceiros (sem fechar blocos do prompt) e MUST limitar o número de linhas e o tamanho de cada nome. Agente sem ferramentas MUST NOT receber o guia.
+
+#### Scenario: Intenção citada pelo nome
+- **WHEN** o agente tem a intenção "Registrar qualificação" e o comportamento manda usar "Registrar qualificação"
+- **THEN** o prompt traz a linha que liga "Registrar qualificação" à ferramenta dessa intenção
+
+#### Scenario: Consulta ao CRM citada pelo nome
+- **WHEN** o acesso ao CRM do agente está habilitado
+- **THEN** o prompt liga "Consultar cliente no CRM" a `consultar_cliente`
+
+#### Scenario: Ferramenta MCP
+- **WHEN** o agente tem a ferramenta MCP `notion_search` da conexão "teste_notion"
+- **THEN** o prompt liga `notion_search` a `mcp_teste_notion_notion_search`
+
+#### Scenario: Ferramenta sem nome de cliente
+- **WHEN** a ferramenta é `etapas_do_funil`, que nenhuma instrução cita por outro nome
+- **THEN** o guia não traz linha para ela e ela segue oferecida normalmente
+
+#### Scenario: Nome com marcação de bloco
+- **WHEN** o nome de uma intenção contém `>>>` ou texto de instrução
+- **THEN** o guia o mostra como dado, sem fechar o bloco nem criar instrução
+
+#### Scenario: Agente sem ferramentas
+- **WHEN** o agente não tem intenção ativa, CRM habilitado nem ferramenta MCP
+- **THEN** o prompt não traz o guia
+
+### Requirement: Consulta do cliente na primeira mensagem
+Na primeira mensagem da sessão de um diálogo de canal atendido pelo motor interno, quando o agente tem o acesso ao CRM habilitado, o motor MUST executar `consultar_cliente` antes de chamar o modelo, sem que o modelo a peça, e MUST entregar o resultado ao modelo como uma chamada de ferramenta já respondida. A execução MUST seguir as mesmas regras de qualquer execução de ferramenta de CRM (identificação só pelo vínculo do diálogo, limite de chamadas por agente, tempo máximo, registro da chamada, resultado no histórico da sessão em caso de sucesso). Falha, tempo esgotado, limite atingido ou cliente não identificado MUST NOT impedir nem atrasar a resposta além do tempo máximo da ferramenta: o motor segue sem o resultado e o modelo MUST continuar podendo chamar a ferramenta. Agente sem acesso ao CRM e conversa de teste do agente MUST NOT disparar a consulta. A regra vale para todo agente com acesso ao CRM, sem opção por agente.
+
+#### Scenario: Primeira mensagem com CRM habilitado
+- **WHEN** o cliente envia a primeira mensagem da sessão e o agente tem o CRM habilitado
+- **THEN** o motor consulta o cliente do diálogo antes de chamar o modelo e o modelo recebe os dados já na primeira chamada, sem gastar um ciclo para pedi-los
+
+#### Scenario: Mensagens seguintes
+- **WHEN** o cliente envia a segunda mensagem da mesma sessão
+- **THEN** o motor não repete a consulta e o modelo vê o resultado anterior no contexto da sessão
+
+#### Scenario: Reabertura do diálogo
+- **WHEN** o Bitrix reaproveita o diálogo e a sessão recomeça
+- **THEN** a primeira mensagem da nova sessão dispara a consulta de novo
+
+#### Scenario: Agente sem acesso ao CRM
+- **WHEN** o agente não tem o CRM habilitado
+- **THEN** nenhuma consulta é feita e as ferramentas de CRM não são oferecidas
+
+#### Scenario: Bitrix24 indisponível
+- **WHEN** a consulta falha ou esgota o tempo máximo
+- **THEN** a mensagem é respondida normalmente, sem os dados do CRM, e a falha fica registrada como a de qualquer ferramenta
+
+#### Scenario: Limite de chamadas atingido
+- **WHEN** o agente já usou as 60 chamadas do minuto
+- **THEN** a consulta automática não é feita, a resposta segue sem ela e nenhum erro chega ao cliente
+
+#### Scenario: Chat de teste
+- **WHEN** o administrador conversa no chat de teste do agente
+- **THEN** a consulta automática não é disparada

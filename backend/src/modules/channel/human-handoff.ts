@@ -1,9 +1,10 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
 import { agent, dialogState, tenant } from '../../shared/database/schema/index';
 import { BitrixClient, BitrixError } from '../bitrix';
 import { GptMakerClient, GptMakerError } from '../gptmaker';
+import { type HandoffNoteRequest, HandoffNotes } from './handoff-notes';
 import { HumanAttendance } from './human-attendance';
 import { dialogKey } from './inbound-message';
 
@@ -45,6 +46,7 @@ export class HumanHandoff {
     private readonly bitrix: BitrixClient,
     private readonly gptmaker: GptMakerClient,
     @Inject(DB) private readonly db: Database,
+    @Optional() private readonly notes?: HandoffNotes,
   ) {}
 
   async start(input: {
@@ -57,6 +59,8 @@ export class HumanHandoff {
     lineId?: number;
     /** Chat recebido pela intenção; o dono dele é o agente do diálogo (design D17). */
     gptmakerChatId?: string;
+    /** Nota de resumo para a equipe, publicada antes da transferência. */
+    note?: HandoffNoteRequest;
   }): Promise<HandoffOutcome> {
     // Depois de uma troca de agente no GPTMaker, a intenção é do destino, mas o chat e o diálogo
     // continuam do agente de origem: é ele que fica no estado do diálogo.
@@ -83,6 +87,16 @@ export class HumanHandoff {
       gptmakerChatId,
       active: true,
     });
+
+    // Antes de transferir: ao passar a conversa, o Bitrix24 tira o bot do chat.
+    if (input.note) {
+      await this.notes?.deliver({
+        ...input.note,
+        tenantId: input.tenantId,
+        agentId,
+        dialogId: input.dialogId,
+      });
+    }
 
     const chatId = chatIdOf(input.dialogId);
     if (chatId === null) {

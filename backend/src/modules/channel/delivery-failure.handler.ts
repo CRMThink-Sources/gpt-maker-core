@@ -6,6 +6,7 @@ import { messageLog, tenant } from '../../shared/database/schema/index';
 import { REDIS } from '../../shared/redis/redis.module';
 import { BitrixClient } from '../bitrix';
 import { EngineFailureRepository } from '../engine';
+import { HandoffNotes, noteFor } from './handoff-notes';
 import { HumanAttendance } from './human-attendance';
 import type { InboundMessage } from './inbound-message';
 import { messageIdOf } from './inbound-retry';
@@ -30,6 +31,7 @@ export class DeliveryFailureHandler {
     private readonly human: HumanAttendance,
     /** Marca no registro de falha do motor interno que o diálogo foi transferido (spec engine-call-trace). */
     @Optional() private readonly engineFailures?: EngineFailureRepository,
+    @Optional() private readonly notes?: HandoffNotes,
   ) {}
 
   async handle(
@@ -65,6 +67,12 @@ export class DeliveryFailureHandler {
         .from(tenant)
         .where(eq(tenant.id, message.tenantId));
       if (!row) throw new Error('tenant não encontrado');
+      await this.notes?.deliver({
+        ...noteFor(message, 'FAILURE'),
+        tenantId: message.tenantId,
+        agentId: message.agentId,
+        dialogId: message.dialogId,
+      });
       await this.bitrix.call(Number(row.installationId), 'imopenlines.bot.session.operator', {
         CHAT_ID: message.chatId,
       });

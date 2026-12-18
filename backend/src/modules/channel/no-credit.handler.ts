@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { type Locale, toLocale } from '@gptmaker/contracts';
@@ -6,6 +6,7 @@ import { DB, type Database } from '../../shared/database/database.module';
 import { messageLog, tenant } from '../../shared/database/schema/index';
 import { REDIS } from '../../shared/redis/redis.module';
 import { BitrixClient, BitrixError } from '../bitrix';
+import { HandoffNotes, noteFor } from './handoff-notes';
 import type { InboundMessage } from './inbound-message';
 
 /** Aviso no diálogo quando o tenant está sem créditos (mensagem de sistema do bot), por idioma do tenant. */
@@ -48,6 +49,7 @@ export class NoCreditHandler {
     private readonly bitrix: BitrixClient,
     @Inject(DB) private readonly db: Database,
     @Inject(REDIS) private readonly redis: Redis,
+    @Optional() private readonly notes?: HandoffNotes,
   ) {}
 
   async handle(
@@ -82,6 +84,12 @@ export class NoCreditHandler {
       });
       await this.redis.set(key, 'notified', 'EX', NOTICE_WINDOW_SECONDS);
     }
+    await this.notes?.deliver({
+      ...noteFor(message, 'NO_CREDIT'),
+      tenantId: message.tenantId,
+      agentId: message.agentId,
+      dialogId: message.dialogId,
+    });
     await this.transfer(message, installationId);
     await this.redis.set(key, 'transferred', 'EX', NOTICE_WINDOW_SECONDS);
     this.logger.warn(

@@ -109,11 +109,19 @@ O servidor MCP MUST oferecer a ferramenta `etapas_do_funil`, que devolve os funi
 - **THEN** a ferramenta responde que os funis e as etapas não estão liberados, sem listar nenhum funil
 
 ### Requirement: Somente leitura e respostas semânticas
-As ferramentas MUST NOT criar, alterar ou remover dados no Bitrix24. Toda resposta MUST seguir a camada semântica: só campos expostos, valores traduzidos, descrição de significado junto de cada campo quando existir, e nenhum código técnico.
+As ferramentas MUST NOT criar, alterar ou remover dados no Bitrix24, com uma única exceção: a ferramenta `agendar_compromisso` (spec `agent-calendar-scheduling`) MAY criar eventos no Calendário do Bitrix24, e somente isso. Nenhuma ferramenta MUST alterar ou remover dados existentes, e nenhuma MUST criar registros do CRM (contatos, leads, empresas, negócios ou atividades) por conta própria. Toda resposta MUST seguir a camada semântica: só campos expostos, valores traduzidos, descrição de significado junto de cada campo quando existir, e nenhum código técnico.
 
 #### Scenario: Descrição acompanha o campo
 - **WHEN** um campo exposto tem descrição de significado
 - **THEN** a resposta da ferramenta traz o rótulo, o valor e a descrição desse campo
+
+#### Scenario: Única escrita permitida
+- **WHEN** o agente usa `agendar_compromisso` com um horário livre
+- **THEN** o sistema cria somente o evento de calendário vinculado ao cliente e nenhum outro dado do Bitrix24 é criado, alterado ou removido
+
+#### Scenario: Ferramenta de consulta não escreve
+- **WHEN** o agente usa `negocios_do_cliente`, `etapas_do_funil`, `horarios_livres`, `agendamentos_do_cliente` ou a intenção "Consultar cliente no CRM"
+- **THEN** nenhuma chamada de escrita é feita ao Bitrix24
 
 ### Requirement: Limites e falhas
 O sistema MUST limitar a taxa de chamadas por agente (padrão 60 por minuto, somando intenção e MCP) e responder em até 10 segundos. Falha ou lentidão do Bitrix24 MUST resultar numa resposta indicando indisponibilidade temporária, sem expor detalhes internos. Excesso de taxa MUST ser respondido como limite atingido.
@@ -132,3 +140,38 @@ Cada chamada de ferramenta MUST ser registrada com tenant, agente, ferramenta, d
 #### Scenario: Chamada registrada
 - **WHEN** o agente usa a intenção de identificação do cliente
 - **THEN** o registro contém a ferramenta, o resultado e a duração, mas não os dados devolvidos
+
+### Requirement: Orientações das respostas editáveis no backoffice
+As respostas de sucesso da identificação do cliente e da ferramenta `negocios_do_cliente` MUST trazer uma orientação ao agente. Essa orientação é composta pelo texto próprio da resposta seguido do texto de escopo dos dados. A resposta de cliente não identificado MUST trazer a mensagem de cliente não identificado.
+
+Os quatro textos são: cliente identificado, negócios do cliente, escopo dos dados e cliente não identificado. Cada um MUST ser global, o mesmo para todos os tenants, e MUST ter um texto padrão definido pelo produto.
+
+Pelo backoffice, um operador ADMIN MUST poder editar cada texto (de 1 a 1000 caracteres, sem espaços nas pontas) e restaurar o padrão. Um operador SUPPORT MUST poder consultar os textos sem editar. Texto nunca editado, ou restaurado, MUST usar o padrão.
+
+Uma edição MUST valer para as chamadas feitas a partir de 1 minuto depois de salva, sem deploy nem reconfiguração no GPTMaker. Toda edição e toda restauração MUST ser registrada na auditoria do backoffice, com operador, texto anterior e texto novo.
+
+Se as edições não puderem ser lidas, a ferramenta MUST responder com o texto padrão, sem falhar a chamada.
+
+#### Scenario: Texto editado chega ao agente
+- **WHEN** um ADMIN muda o texto de negócios do cliente para "Responda só com estes negócios." e salva
+- **THEN** a partir de 1 minuto, a orientação de `negocios_do_cliente` passa a ser esse texto seguido do texto de escopo dos dados
+
+#### Scenario: Texto nunca editado
+- **WHEN** ninguém editou o texto de cliente não identificado
+- **THEN** a resposta de cliente não identificado traz a mensagem padrão do produto
+
+#### Scenario: Restaurar padrão
+- **WHEN** um ADMIN restaura o padrão do texto de escopo dos dados
+- **THEN** as orientações voltam a usar o escopo padrão, e a auditoria registra a restauração com o texto que foi descartado
+
+#### Scenario: Operador sem permissão de edição
+- **WHEN** um operador SUPPORT tenta salvar um texto
+- **THEN** o sistema recusa a alteração e o texto em uso não muda
+
+#### Scenario: Texto inválido
+- **WHEN** um ADMIN tenta salvar um texto vazio ou com mais de 1000 caracteres
+- **THEN** o sistema recusa com a explicação do limite e o texto em uso não muda
+
+#### Scenario: Falha ao ler as edições
+- **WHEN** o banco ou o cache não respondem ao montar a resposta da ferramenta
+- **THEN** a resposta usa os textos padrão e a chamada não falha por causa disso

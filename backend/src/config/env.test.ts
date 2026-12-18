@@ -168,6 +168,8 @@ describe('loadEnv', () => {
     it('vem desligado, sem chave, com retenção de 90 dias e limites padrão', () => {
       const env = loadEnv(base);
       expect(env.INTERNAL_ENGINE_ENABLED).toBe(false);
+      expect(env.HANDOFF_NOTE_ENABLED).toBe(false);
+      expect(env.HANDOFF_NOTE_MODEL).toBe('anthropic/claude-haiku-5.5');
       expect(env.OPENROUTER_API_KEY).toBeUndefined();
       expect(env.ENGINE_HISTORY_RETENTION_DAYS).toBe(90);
       expect(env.ENGINE_TOOL_CALL_RETENTION_DAYS).toBe(30);

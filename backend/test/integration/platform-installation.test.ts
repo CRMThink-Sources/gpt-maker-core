@@ -182,6 +182,8 @@ describe('instalação, eventos e sessão via crmthink-platform', () => {
       STORAGE_ENDPOINT: 'http://127.0.0.1:1',
       STORAGE_ACCESS_KEY: 'test',
       STORAGE_SECRET_KEY: 'test',
+      // A junção das mensagens tem teste próprio (`channel-batching`); aqui a publicação é direta.
+      CHANNEL_DEBOUNCE_MS: '0',
     });
     initMetrics(env.APP_ROLE);
     configureFieldCipher(env.DATA_ENCRYPTION_KEY);

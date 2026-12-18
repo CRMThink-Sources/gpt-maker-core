@@ -4,6 +4,7 @@ import { DB, type Database } from '../../shared/database/database.module';
 import { messageLog } from '../../shared/database/schema/index';
 import { REDIS } from '../../shared/redis/redis.module';
 import { BitrixClient } from '../bitrix';
+import { noteFor } from './handoff-notes';
 import { HumanHandoff } from './human-handoff';
 import type { InboundMessage } from './inbound-message';
 
@@ -116,6 +117,7 @@ export class OutOfHoursHandler {
       tenantId: message.tenantId,
       agentId: message.agentId,
       dialogId: message.dialogId,
+      note: noteFor(message, 'OUT_OF_HOURS'),
     });
     await this.redis.del(key);
     this.logger.log({ messageId: message.messageId }, 'fora do horário; diálogo transferido');

@@ -10,6 +10,7 @@ import { CallPayloadRepository } from './call-payload.repository';
 import { EngineFailureRepository } from './engine-failure.repository';
 import { EngineLimits } from './engine-limits';
 import { GptMakerEngine } from './gptmaker.engine';
+import { HandoffSummarizer } from './handoff-summary';
 import { InternalEngine } from './internal.engine';
 import { MediaProcessor } from './media/media-processor';
 import { ResponseTraceRepository } from './response-trace.repository';
@@ -29,8 +30,10 @@ import { ResponseTraceRepository } from './response-trace.repository';
     EngineFailureRepository,
     CallPayloadRepository,
     EngineLimits,
+    HandoffSummarizer,
   ],
   exports: [
+    HandoffSummarizer,
     ConversationEngines,
     ConversationHistoryService,
     ResponseTraceRepository,

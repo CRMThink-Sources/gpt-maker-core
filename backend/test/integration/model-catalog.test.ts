@@ -118,6 +118,7 @@ describe('catálogo de modelos', () => {
     await wiremock.reset();
     await db.delete(planAllowedModel);
     await db.delete(planEntitlement);
+    await db.delete(agentIntention);
     await db.delete(agent);
     await db.delete(aiModelCostHistory);
     await db.delete(aiModel);

@@ -1134,6 +1134,46 @@ describe('publicação da função do agente', () => {
       expect(fake.calls).toEqual([]);
     });
 
+    it('agente que trocou para modelo interno e mantém o espelho publica e republica as intenções só localmente', async () => {
+      const view = await functions.create(owner, {
+        name: 'Ana',
+        functionCode: 'SDR',
+        answers: sdrAnswers(),
+      });
+      // Troca de modelo mantém o `gptmakerAgentId` (espelho parado): critério é o modelo, não o id.
+      await db.update(agent).set({ modelId: internalModelId }).where(eq(agent.id, view.id));
+      fake.calls = [];
+
+      expect(await publisher.run(view.id)).toBe('DONE');
+
+      const created = await intentionRows(view.id);
+      expect(created.length).toBeGreaterThan(0);
+      expect(created.every((row) => row.gptmakerIntentionId === null)).toBe(true);
+      expect(fake.count('intention.create')).toBe(0);
+
+      // Republicar com intenção sem id remoto não pode cair em INTENTION_NOT_SYNCED.
+      const config = await configOf(view.id);
+      await db
+        .update(agentFunctionConfig)
+        .set({
+          publicationStatus: 'PENDING',
+          publicationTarget: {
+            versionId: config.versionId!,
+            answers: config.answers,
+            mode: config.mode,
+            additionalInstructions: null,
+            takenOverBehavior: null,
+          },
+        })
+        .where(eq(agentFunctionConfig.agentId, view.id));
+      expect(await publisher.run(view.id)).toBe('DONE');
+      expect(await configOf(view.id)).toMatchObject({
+        publicationStatus: 'IDLE',
+        publicationError: null,
+      });
+      expect(fake.count('intention.update')).toBe(0);
+    });
+
     it('republicar sem mudança não aplica nem duplica nada', async () => {
       const view = await internalAgent();
       expect(await publisher.run(view.id)).toBe('DONE');
