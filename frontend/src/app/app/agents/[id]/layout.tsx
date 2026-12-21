@@ -95,6 +95,11 @@ export default function AgentLayout({ params, children }: LayoutProps<'/app/agen
       label: t('layout.tabs.triggers'),
       active: pathname.startsWith(`${base}/triggers`),
     },
+    {
+      href: `${base}/resultados`,
+      label: t('layout.tabs.results'),
+      active: pathname.startsWith(`${base}/resultados`),
+    },
     // Conversas só existem no motor interno; no GPTMaker ficam no próprio GPTMaker.
     ...(agent!.engine === 'internal'
       ? [
