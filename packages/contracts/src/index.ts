@@ -3,6 +3,7 @@ export * from './admin-broadcasts';
 export * from './admin-notification-rules';
 export * from './agent-channel';
 export * from './agent-chats';
+export * from './agent-gaps';
 export * from './agent-conversations';
 export * from './agent-hallucination';
 export * from './agent-response-analysis';

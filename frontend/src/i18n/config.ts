@@ -14,6 +14,7 @@ import ptBR_crm from './messages/pt-BR/crm.json';
 import ptBR_calendar from './messages/pt-BR/calendar.json';
 import ptBR_testChat from './messages/pt-BR/testChat.json';
 import ptBR_chats from './messages/pt-BR/chats.json';
+import ptBR_gaps from './messages/pt-BR/gaps.json';
 import ptBR_assist from './messages/pt-BR/assist.json';
 import ptBR_hallucination from './messages/pt-BR/hallucination.json';
 import ptBR_plan from './messages/pt-BR/plan.json';
@@ -39,6 +40,7 @@ import en_crm from './messages/en/crm.json';
 import en_calendar from './messages/en/calendar.json';
 import en_testChat from './messages/en/testChat.json';
 import en_chats from './messages/en/chats.json';
+import en_gaps from './messages/en/gaps.json';
 import en_assist from './messages/en/assist.json';
 import en_hallucination from './messages/en/hallucination.json';
 import en_plan from './messages/en/plan.json';
@@ -64,6 +66,7 @@ import es_crm from './messages/es/crm.json';
 import es_calendar from './messages/es/calendar.json';
 import es_testChat from './messages/es/testChat.json';
 import es_chats from './messages/es/chats.json';
+import es_gaps from './messages/es/gaps.json';
 import es_assist from './messages/es/assist.json';
 import es_hallucination from './messages/es/hallucination.json';
 import es_plan from './messages/es/plan.json';
@@ -92,6 +95,7 @@ const ptBR = {
   calendar: ptBR_calendar,
   testChat: ptBR_testChat,
   chats: ptBR_chats,
+  gaps: ptBR_gaps,
   assist: ptBR_assist,
   hallucination: ptBR_hallucination,
   plan: ptBR_plan,
@@ -120,6 +124,7 @@ const en = {
   calendar: en_calendar,
   testChat: en_testChat,
   chats: en_chats,
+  gaps: en_gaps,
   assist: en_assist,
   hallucination: en_hallucination,
   plan: en_plan,
@@ -148,6 +153,7 @@ const es = {
   calendar: es_calendar,
   testChat: es_testChat,
   chats: es_chats,
+  gaps: es_gaps,
   assist: es_assist,
   hallucination: es_hallucination,
   plan: es_plan,

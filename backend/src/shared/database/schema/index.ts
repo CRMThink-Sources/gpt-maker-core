@@ -10,6 +10,7 @@ export * from './billing';
 export * from './crm';
 export * from './engine';
 export * from './knowledge';
+export * from './knowledge-gaps';
 export * from './models';
 export * from './notifications';
 export * from './payments';

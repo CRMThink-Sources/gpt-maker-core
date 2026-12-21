@@ -22,6 +22,11 @@ export interface EngineInput {
   /** Chave idempotente da mensagem (a mesma do evento de uso). */
   messageId: string;
   source: 'channel' | 'test';
+  /**
+   * Preenchido pelo próprio motor interno antes de chamar as ferramentas: o modelo do agente está
+   * gravado como sem suporte a ferramentas (`registrar_lacuna` não deve ser oferecida).
+   */
+  modelLacksTools?: boolean;
 }
 
 /** Uso medido pelo motor interno; o GPTMaker não informa tokens. */

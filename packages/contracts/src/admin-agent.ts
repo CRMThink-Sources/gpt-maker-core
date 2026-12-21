@@ -160,7 +160,7 @@ export interface AdminAgentUsage {
 }
 
 /** Origens e resultados das ferramentas do motor interno (spec engine-tool-call-log). */
-export const TOOL_CALL_KINDS = ['bitrix', 'api', 'crm', 'mcp', 'unknown'] as const;
+export const TOOL_CALL_KINDS = ['bitrix', 'api', 'crm', 'mcp', 'internal', 'unknown'] as const;
 export type AdminToolCallKind = (typeof TOOL_CALL_KINDS)[number];
 export const TOOL_CALL_OUTCOMES = [
   'ok',

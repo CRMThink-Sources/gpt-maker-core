@@ -90,6 +90,7 @@ export const TOOL_KIND_LABELS: Record<AdminToolCallKind, string> = {
   api: 'API do cliente',
   crm: 'CRM',
   mcp: 'Servidor MCP',
+  internal: 'Ferramenta interna',
   unknown: 'Desconhecida',
 };
 

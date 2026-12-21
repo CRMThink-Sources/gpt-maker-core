@@ -1,0 +1,54 @@
+{
+  "page": {
+    "title": "Brechas de conocimiento",
+    "description": "Preguntas que el agente no supo responder con su base de entrenamiento. Cree un entrenamiento para llenar la brecha.",
+    "retention": "Las brechas se guardan por {days} días; las más antiguas se eliminan.",
+    "loadFailed": "No se pudieron cargar las brechas.",
+    "emptyTitle": "Ninguna brecha por aquí",
+    "emptyDescription": "Cuando el agente no sepa responder una pregunta, aparecerá aquí para que lo entrene.",
+    "emptySearch": "Ninguna brecha coincide con estos filtros.",
+    "searchPlaceholder": "Buscar en la pregunta…",
+    "searchLabel": "Buscar brechas",
+    "stateLabel": "Estado",
+    "loadMore": "Cargar más",
+    "loading": "Cargando…",
+    "searchCapped": "La búsqueda solo revisó las {count} brechas más recientes. Afine el texto para encontrar las más antiguas.",
+    "pending": "{count, plural, one {# pendiente} other {# pendientes}}"
+  },
+  "recording": {
+    "MODEL_WITHOUT_TOOLS": "El modelo de este agente no usa herramientas, por lo que las preguntas sin respuesta no se están registrando. Cambie el modelo para empezar a registrar.",
+    "DISABLED": "El registro de brechas aún no está activo en este entorno, por lo que las nuevas preguntas no aparecen aquí."
+  },
+  "states": {
+    "PENDENTE": "Pendiente",
+    "RESOLVIDA": "Resuelta",
+    "IGNORADA": "Ignorada",
+    "TODAS": "Todas"
+  },
+  "reasons": {
+    "SEM_CONTEUDO": "Sin contenido en la base",
+    "BUSCA_FRACA": "Búsqueda débil"
+  },
+  "item": {
+    "lastSeen": "Última vez el {date}",
+    "viewChat": "Ver conversación",
+    "ignore": "Ignorar",
+    "reopen": "Reabrir",
+    "createTraining": "Crear entrenamiento",
+    "viewTraining": "Ver entrenamiento",
+    "resolvedOn": "Resuelta el {date}"
+  },
+  "create": {
+    "context": "Pregunta sin respuesta",
+    "resolveFailed": "El entrenamiento se creó, pero no se pudo marcar la brecha como resuelta.",
+    "retry": "Intentar de nuevo",
+    "retrying": "Intentando…"
+  },
+  "errors": {
+    "GAP_NOT_FOUND": "Brecha no encontrada. Puede haber sido eliminada por la retención.",
+    "GAP_ALREADY_RESOLVED": "Esta brecha ya se resolvió con otro entrenamiento.",
+    "TRAINING_NOT_FOUND": "Entrenamiento no encontrado.",
+    "AGENT_NOT_FOUND": "Agente no encontrado."
+  },
+  "actionFailed": "No se pudo completar la acción."
+}
