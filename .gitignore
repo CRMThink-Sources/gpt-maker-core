@@ -10,3 +10,5 @@ coverage/
 .DS_Store
 *.log
 next-day.md
+# Notas locais de trabalho com agentes
+.superpowers/
