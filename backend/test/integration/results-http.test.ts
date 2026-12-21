@@ -139,10 +139,7 @@ describe('portal: resultados do agente (rota HTTP e banco)', () => {
     direction: 'IN' | 'OUT',
     createdAt: Date,
     status:
-      | 'RESPONDED'
-      | 'SKIPPED_HUMAN'
-      | 'SKIPPED_INACTIVE'
-      | 'SKIPPED_OUT_OF_HOURS' = 'RESPONDED',
+      'RESPONDED' | 'SKIPPED_HUMAN' | 'SKIPPED_INACTIVE' | 'SKIPPED_OUT_OF_HOURS' = 'RESPONDED',
   ) =>
     db.insert(messageLog).values({
       tenantId: portal.tenantId,
