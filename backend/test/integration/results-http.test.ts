@@ -138,7 +138,11 @@ describe('portal: resultados do agente (rota HTTP e banco)', () => {
     dialogId: string,
     direction: 'IN' | 'OUT',
     createdAt: Date,
-    status: 'RESPONDED' | 'SKIPPED_HUMAN' = 'RESPONDED',
+    status:
+      | 'RESPONDED'
+      | 'SKIPPED_HUMAN'
+      | 'SKIPPED_INACTIVE'
+      | 'SKIPPED_OUT_OF_HOURS' = 'RESPONDED',
   ) =>
     db.insert(messageLog).values({
       tenantId: portal.tenantId,
@@ -180,7 +184,7 @@ describe('portal: resultados do agente (rota HTTP e banco)', () => {
     await message(portal, 'chat2', 'OUT', recent);
     await handoff(portal, 'chat2', 'INTENTION', recent);
     await handoff(portal, 'chat2', 'LIMIT', recent);
-    // chat3: com humano ativo (não respondido), conta como conversa.
+    // chat3: só com humano ativo (agente não atendeu): não conta como conversa, mas está no mapa.
     await message(portal, 'chat3', 'IN', recent, 'SKIPPED_HUMAN');
     // chat4: só transferência (fora do horário), sem mensagem registrada.
     await handoff(portal, 'chat4', 'OUT_OF_HOURS', recent);
@@ -191,9 +195,9 @@ describe('portal: resultados do agente (rota HTTP e banco)', () => {
     const view = body as AgentResultsView;
 
     expect(view.days).toBe(30);
-    expect(view.conversations).toBe(5);
+    expect(view.conversations).toBe(4);
     expect(view.handedOff).toBe(3);
-    expect(view.withoutHandoff).toBe(2);
+    expect(view.withoutHandoff).toBe(1);
     expect(view.repliedMessages).toBe(3);
     expect(view.handoffsByReason).toEqual([
       { reason: 'INTENTION', count: 2 },
@@ -210,6 +214,36 @@ describe('portal: resultados do agente (rota HTTP e banco)', () => {
     expect(total(view.heatmap)).toBe(5);
     // Nada de texto de conversa nem id de diálogo na resposta.
     expect(JSON.stringify(body)).not.toContain('chat');
+  });
+
+  it('diálogo que o agente não atendeu (só SKIPPED_*) não é conversa, mas suas mensagens vão ao mapa', async () => {
+    const portal = await newPortal();
+    const recent = daysAgo(2);
+    await message(portal, 'atendido', 'IN', recent);
+    await message(portal, 'inativo', 'IN', recent, 'SKIPPED_INACTIVE');
+    await message(portal, 'humano', 'IN', recent, 'SKIPPED_HUMAN');
+    await message(portal, 'humano', 'IN', recent, 'SKIPPED_HUMAN');
+    await message(portal, 'fora', 'IN', recent, 'SKIPPED_OUT_OF_HOURS');
+
+    const view = (await get(portal, '?days=30').expect(200)).body as AgentResultsView;
+    expect(view.conversations).toBe(1);
+    expect(view.handedOff).toBe(0);
+    expect(view.withoutHandoff).toBe(1);
+    expect(total(view.heatmap)).toBe(5);
+  });
+
+  it('diálogo fora do horário que foi transferido conta como conversa', async () => {
+    const portal = await newPortal();
+    const recent = daysAgo(2);
+    await message(portal, 'fora', 'IN', recent, 'SKIPPED_OUT_OF_HOURS');
+    await handoff(portal, 'fora', 'OUT_OF_HOURS', recent);
+    await message(portal, 'fora2', 'IN', recent, 'SKIPPED_OUT_OF_HOURS');
+
+    const view = (await get(portal, '?days=30').expect(200)).body as AgentResultsView;
+    expect(view.conversations).toBe(1);
+    expect(view.handedOff).toBe(1);
+    expect(view.withoutHandoff).toBe(0);
+    expect(total(view.heatmap)).toBe(2);
   });
 
   it('respeita a janela: evento de 40 dias fica fora de 30 e entra em 90', async () => {

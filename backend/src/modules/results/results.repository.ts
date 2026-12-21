@@ -41,8 +41,8 @@ export class ResultsRepository {
   }
 
   /**
-   * Conversas = diálogos com mensagem de entrada (qualquer status) ou com transferência na
-   * janela; transferidas = diálogos com transferência; respondidas = linhas `OUT` `RESPONDED`
+   * Conversas = diálogos com mensagem de entrada atendida (status fora de `SKIPPED_INACTIVE`,
+   * `SKIPPED_HUMAN` e `SKIPPED_OUT_OF_HOURS`) ou com transferência na janela; transferidas = diálogos com transferência; respondidas = linhas `OUT` `RESPONDED`
    * (o canal grava uma por resposta entregue).
    */
   async totals(tenantId: string, agentId: string, since: Date): Promise<ResultsTotals> {
@@ -52,6 +52,7 @@ export class ResultsRepository {
         select distinct dialog_id from message_log
         where tenant_id = ${tenantId} and agent_id = ${agentId}
           and direction = 'IN' and created_at >= ${from}::timestamptz
+          and status not in ('SKIPPED_INACTIVE', 'SKIPPED_HUMAN', 'SKIPPED_OUT_OF_HOURS')
       ),
       handed as (
         select distinct dialog_id from handoff_event
