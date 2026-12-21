@@ -1,7 +1,10 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
+import { ENV } from '../../config/config.module';
+import type { Env } from '../../config/env';
 import { agent, agentIntention, tenant } from '../../shared/database/schema/index';
+import { GAP_TOOL_NAME } from '../engine';
 import type { EngineInput, EngineToolbox, ToolOffer, ToolRunResult } from '../engine';
 import { McpRuntimeService } from '../agent-mcp';
 import { isTestDialog } from '../agent-test';
@@ -15,6 +18,7 @@ import {
   parseCrmArguments,
   type CrmToolName,
 } from './crm-tools';
+import { GAP_REGISTERED, GAP_TOOL_DEFINITION, parseGapArguments } from './gap-tool';
 import { recordToolCall, type ToolKind, type ToolOutcome } from './tool-metrics';
 import { ToolCallRepository } from './tool-call.repository';
 import {
@@ -43,6 +47,8 @@ interface Done {
   outcome: ToolOutcome;
   /** Retorno estruturado das ações no Bitrix24, só para o rastro (nunca vai ao modelo). */
   detail?: string;
+  /** Pergunta a registrar como lacuna (`registrar_lacuna`); o motor a grava depois da resposta. */
+  gap?: { question: string };
 }
 
 /** Tipos de intenção que o motor já sabe executar (design D5 e D8 de `motor-intencoes-crm`). */
@@ -89,6 +95,8 @@ export class EngineToolboxService implements EngineToolbox {
     private readonly timeouts: ToolTimeouts = TOOL_TIMEOUTS_MS,
     /** Ferramentas MCP do cliente (spec engine-mcp-connections); sem ele não há ferramentas MCP. */
     @Optional() private readonly mcp?: McpRuntimeService,
+    /** Chaves do ambiente; sem ele a ferramenta de lacuna fica desligada. */
+    @Optional() @Inject(ENV) private readonly env?: Env,
   ) {}
 
   async definitions(input: EngineInput): Promise<ChatTool[]> {
@@ -110,7 +118,20 @@ export class EngineToolboxService implements EngineToolbox {
     );
     const own = lookup.status === 'disabled' ? tools : [...crm, ...tools];
     const mcp = await this.mcpOffers(input, rows);
-    return [...own, ...mcp];
+    return [...own, ...mcp, ...this.gapOffer(input)];
+  }
+
+  /**
+   * `registrar_lacuna` (spec agent-unanswered-questions): com a chave ligada e salvo modelo gravado
+   * como sem suporte a ferramentas, que recusaria a requisição inteira. Sem rótulo: o guia do
+   * prompt só lista ferramentas que o cliente cita nas instruções.
+   */
+  private gapOffer(input: EngineInput): ToolOffer[] {
+    return this.gapEnabled() && !input.modelLacksTools ? [{ tool: GAP_TOOL_DEFINITION }] : [];
+  }
+
+  private gapEnabled(): boolean {
+    return this.env?.ENGINE_GAP_TOOL_ENABLED === true;
   }
 
   /**
@@ -151,6 +172,7 @@ export class EngineToolboxService implements EngineToolbox {
   ): string[] {
     return [
       ...CRM_TOOL_DEFINITIONS.map((tool) => tool.function.name),
+      GAP_TOOL_NAME,
       ...rows.map((row) => intentionToolName(row.intention)),
     ];
   }
@@ -194,6 +216,7 @@ export class EngineToolboxService implements EngineToolbox {
     return {
       content: done.text,
       reusable: done.kind === 'crm' && done.outcome === 'ok',
+      ...(done.gap && { gap: done.gap }),
       trace: {
         kind: done.kind,
         name: done.kind === 'unknown' ? null : call.function.name,
@@ -238,6 +261,10 @@ export class EngineToolboxService implements EngineToolbox {
     input: EngineInput,
     resolved: { kind: ToolKind | null },
   ): Promise<Done> {
+    if (call.function.name === GAP_TOOL_NAME && this.gapEnabled()) {
+      resolved.kind = 'internal';
+      return this.runGap(call, input);
+    }
     if (isCrmToolName(call.function.name)) {
       return this.withTimeout('crm', () => this.runCrm(call, input));
     }
@@ -280,6 +307,24 @@ export class EngineToolboxService implements EngineToolbox {
   }
 
   /**
+   * Registro de lacuna: só valida a pergunta. No chat de teste responde como concluída sem deixar a
+   * pergunta para gravar (spec agent-unanswered-questions, "Só conversa real do motor interno").
+   */
+  private runGap(call: ChatToolCall, input: EngineInput): Done {
+    const args = parseGapArguments(call.function.arguments);
+    if (!args.ok) return { text: args.message, kind: 'internal', outcome: 'invalid' };
+    if (input.source !== 'channel') {
+      return { text: GAP_REGISTERED, kind: 'internal', outcome: 'simulated' };
+    }
+    return {
+      text: GAP_REGISTERED,
+      kind: 'internal',
+      outcome: 'ok',
+      gap: { question: args.question },
+    };
+  }
+
+  /**
    * Ferramenta MCP do cliente (spec engine-mcp-connections). O agente e o tenant vêm da conversa; o
    * nome só escolhe entre as ferramentas ativas das conexões desse agente. Roda de verdade também
    * no chat de teste (decisão do produto); o resultado não é reaproveitado nas mensagens seguintes.
@@ -313,7 +358,7 @@ export class EngineToolboxService implements EngineToolbox {
    * repeti-la se o modelo chamar de novo) e uma falha tardia dela é descartada em silêncio.
    */
   private async withTimeout(
-    kind: Exclude<ToolKind, 'unknown'>,
+    kind: Exclude<ToolKind, 'unknown' | 'internal'>,
     fn: () => Promise<Done>,
   ): Promise<Done> {
     const ms = this.timeouts[kind] ?? TOOL_TIMEOUTS_MS[kind];

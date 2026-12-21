@@ -5,6 +5,7 @@ import type { Env } from '../../config/env';
 import { DB, type Database } from '../../shared/database/database.module';
 import { agent, aiModel } from '../../shared/database/schema/index';
 import {
+  lacksTools,
   OpenRouterChatClient,
   OpenRouterChatError,
   type ChatMessage,
@@ -27,15 +28,19 @@ import { EngineLimits } from './engine-limits';
 import { EngineError } from './engine.errors';
 import { MediaProcessor, type ProcessedMedia } from './media/media-processor';
 import type { ConversationEngine, EngineInput, EngineReply } from './engine.types';
-import type { TraceRoundView } from '@gptmaker/contracts';
+import type { GapReason, TraceRoundView } from '@gptmaker/contracts';
 import { EMPTY_AFTER_TOOL_NUDGE, EMPTY_AFTER_TOOL_REPLY, emptyReplyStep } from './empty-reply';
 import { CallPayloadRepository } from './call-payload.repository';
 import { EngineFailureRepository } from './engine-failure.repository';
 import { failureReasonOf, failureTools, newSink, type CallSink } from './model-rounds';
 import {
+  ENGINE_GAP_RECORDER,
   ENGINE_TOOLBOX,
+  GAP_MAX_PER_RESPONSE,
+  GAP_TOOL_NAME,
   noTools,
   type EngineToolbox,
+  type GapRecorder,
   type ToolOffer,
   type ToolRunResult,
   type ToolTrace,
@@ -86,6 +91,8 @@ export class InternalEngine implements ConversationEngine {
     @Optional() private readonly failures?: EngineFailureRepository,
     @Optional() private readonly payloads?: CallPayloadRepository,
     @Optional() private readonly media?: MediaProcessor,
+    /** Grava as lacunas que o modelo registrou (spec agent-unanswered-questions). */
+    @Optional() @Inject(ENGINE_GAP_RECORDER) private readonly gaps?: GapRecorder,
   ) {}
 
   async reply(input: EngineInput, now = new Date()): Promise<EngineReply | null> {
@@ -156,10 +163,16 @@ export class InternalEngine implements ConversationEngine {
           })
       : null;
     // Com `offers` vêm também os nomes que o cliente usa nas instruções (guia do prompt).
+    // Modelo gravado como sem suporte a ferramentas não recebe `registrar_lacuna` (spec agent-engine-tools).
+    const toolInput: EngineInput = model.lacksTools ? { ...input, modelLacksTools: true } : input;
     const offered: ToolOffer[] = this.toolbox.offers
-      ? await this.toolbox.offers(input)
-      : (await this.toolbox.definitions(input)).map((tool) => ({ tool }));
+      ? await this.toolbox.offers(toolInput)
+      : (await this.toolbox.definitions(toolInput)).map((tool) => ({ tool }));
     const tools = offered.map((offer) => offer.tool);
+    // A ferramenta de lacuna não liga o guia de ferramentas nem a regra de resultado no prompt:
+    // só as ferramentas do cliente (intenções, CRM, MCP) contam como "tem ferramentas".
+    const ownTools = tools.filter((tool) => tool.function.name !== GAP_TOOL_NAME);
+    const gapTool = ownTools.length !== tools.length;
     // A consulta do cliente roda junto com a busca de conhecimento: não soma latência.
     const [found, preLookup] = await Promise.all([
       this.knowledge.search({
@@ -167,13 +180,13 @@ export class InternalEngine implements ConversationEngine {
         agentId: input.agentId,
         text: buildKnowledgeQuery(text.slice(0, MAX_QUERY_CHARS), lastAgent),
       }),
-      this.lookupClientFirst(input, tools, since),
+      this.lookupClientFirst(input, ownTools, since),
     ]);
     const toolLabels = offered.map((offer) => ({
       name: offer.tool.function.name,
       ...(offer.label ? { label: offer.label } : {}),
     }));
-    const known = tools.length
+    const known = ownTools.length
       ? await this.history.loadToolResults(input.tenantId, input.agentId, input.contextId, since)
       : [];
     const marked = markSnippets(found.snippets, found.sources ?? []);
@@ -181,10 +194,11 @@ export class InternalEngine implements ConversationEngine {
       promptAgent,
       now,
       marked.snippets,
-      tools.length > 0,
+      ownTools.length > 0,
       known,
       toolLabels,
       marked.images.size > 0,
+      gapTool,
     );
     const userText = text || IMAGE_MARKER;
 
@@ -283,6 +297,15 @@ export class InternalEngine implements ConversationEngine {
         );
       }
       this.rememberContact(input);
+      if (assistant) {
+        this.rememberGaps(
+          input,
+          assistant.id,
+          completion.gaps,
+          found.lookup ?? null,
+          found.sources,
+        );
+      }
     }
     return {
       message,
@@ -383,6 +406,42 @@ export class InternalEngine implements ConversationEngine {
   }
 
   /**
+   * Lacunas que o modelo registrou nesta resposta (spec agent-unanswered-questions, design D3):
+   * gravadas depois de a resposta ser salva, sem esperar e sem derrubar a resposta. O motivo vem da
+   * busca na base, nunca do modelo. Falha vira só log técnico, sem a pergunta, e não se repete.
+   */
+  private rememberGaps(
+    input: EngineInput,
+    assistantMessageId: string,
+    questions: readonly string[],
+    lookup: KnowledgeLookup | null,
+    sources: readonly KnowledgeSource[] | undefined,
+  ): void {
+    const gaps = this.gaps;
+    const prefix = `${input.tenantId}:`;
+    if (!gaps || questions.length === 0 || !input.contextId.startsWith(prefix)) return;
+    const withMatches = lookup ? lookup.empty === null : (sources?.length ?? 0) > 0;
+    const reason: GapReason = withMatches ? 'BUSCA_FRACA' : 'SEM_CONTEUDO';
+    Promise.resolve()
+      .then(() =>
+        gaps.record({
+          tenantId: input.tenantId,
+          agentId: input.agentId,
+          dialogId: input.contextId.slice(prefix.length),
+          messageId: assistantMessageId,
+          questions: [...new Set(questions)].slice(0, GAP_MAX_PER_RESPONSE),
+          reason,
+        }),
+      )
+      .catch((error: unknown) => {
+        this.logger.warn(
+          { agentId: input.agentId, err: error instanceof Error ? error.name : 'UNKNOWN' },
+          'lacuna da resposta não gravada',
+        );
+      });
+  }
+
+  /**
    * Nome do contato do diálogo (spec agent-chats, design D9): o mais recente vence e um nome
    * ausente nunca apaga o já conhecido. Mesmo padrão do rastro: sem esperar, falha só em log.
    */
@@ -457,9 +516,12 @@ export class InternalEngine implements ConversationEngine {
     ChatCompletion & {
       toolResults: { name: string; content: string }[];
       toolTraces: ToolTrace[];
+      /** Perguntas que o modelo registrou com `registrar_lacuna` nesta resposta. */
+      gaps: string[];
     }
   > {
     const toolResults: { name: string; content: string }[] = [];
+    const gaps: string[] = [];
     // Acumula no `sink` do chamador: se a mensagem falhar, o que já rodou vai ao registro da falha.
     const toolTraces = sink.tools;
     let withImage = user.imageUrl !== undefined;
@@ -533,6 +595,17 @@ export class InternalEngine implements ConversationEngine {
           error instanceof OpenRouterChatError &&
           error.kind === 'VALIDATION'
         ) {
+          // Só a ferramenta de lacuna: o modelo que recusa `tools` segue sem ela, como antes de
+          // existir (o registro é um extra, não pode tirar o agente do ar).
+          if (tools.every((tool) => tool.function.name === GAP_TOOL_NAME)) {
+            this.logger.warn(
+              { messageId: input.messageId, agentId: input.agentId },
+              'modelo recusou a ferramenta de lacuna; seguindo sem ferramentas',
+            );
+            tools = undefined;
+            round--;
+            continue;
+          }
           // Já sem imagem e ainda recusado: o catálogo não diz quais modelos aceitam `tools`.
           // Só vale no primeiro ciclo (depois dele o modelo já aceitou as ferramentas). Erro
           // permanente: a conversa segue a um atendente, sem débito (design D8).
@@ -614,10 +687,11 @@ export class InternalEngine implements ConversationEngine {
               usage: total,
               toolResults,
               toolTraces,
+              gaps,
             };
           }
         }
-        return { ...result, usage: total, toolResults, toolTraces };
+        return { ...result, usage: total, toolResults, toolTraces, gaps };
       }
 
       messages.push({ role: 'assistant', content: result.content, tool_calls: result.toolCalls });
@@ -625,6 +699,7 @@ export class InternalEngine implements ConversationEngine {
         const ran = await this.toolbox.run(call, input);
         if (ran.reusable) toolResults.push({ name: call.function.name, content: ran.content });
         if (ran.trace) toolTraces.push(ran.trace);
+        if (ran.gap) gaps.push(ran.gap.question);
         messages.push({ role: 'tool', tool_call_id: call.id, content: ran.content });
       }
       roundStep = 'tool_followup';
@@ -660,7 +735,11 @@ export class InternalEngine implements ConversationEngine {
     }
     return {
       row: found.agent,
-      model: { openrouterModelId: model.openrouterModelId, contextLength: model.contextLength },
+      model: {
+        openrouterModelId: model.openrouterModelId,
+        contextLength: model.contextLength,
+        lacksTools: lacksTools(model),
+      },
     };
   }
 }

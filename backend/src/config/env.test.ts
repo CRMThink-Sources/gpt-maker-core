@@ -169,6 +169,10 @@ describe('loadEnv', () => {
       const env = loadEnv(base);
       expect(env.INTERNAL_ENGINE_ENABLED).toBe(false);
       expect(env.HANDOFF_NOTE_ENABLED).toBe(false);
+      expect(env.ENGINE_GAP_TOOL_ENABLED).toBe(false);
+      expect(loadEnv({ ...base, ENGINE_GAP_TOOL_ENABLED: 'true' }).ENGINE_GAP_TOOL_ENABLED).toBe(
+        true,
+      );
       expect(env.HANDOFF_NOTE_MODEL).toBe('anthropic/claude-haiku-5.5');
       expect(env.OPENROUTER_API_KEY).toBeUndefined();
       expect(env.ENGINE_HISTORY_RETENTION_DAYS).toBe(90);
