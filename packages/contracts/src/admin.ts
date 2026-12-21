@@ -82,15 +82,6 @@ export const updateOperatorSchema = z.object({
 
 // ---- Planos e direitos (15.2)
 
-export interface AdminPlanModel {
-  id: string;
-  code: string;
-  displayName: string;
-  creditsPerResponse: number;
-  isDefault: boolean;
-  active: boolean;
-}
-
 /**
  * Plano do SPA 1138 (via crmthink-platform) com os direitos do app. `rights` nulo: sem direitos,
  * o plano não aparece para venda. `onPlatform` falso: direitos de um plano que a plataforma não
@@ -112,7 +103,6 @@ export interface AdminPlanView {
     /** Nulo = sem limite. */
     maxTrainings: number | null;
     maxDocumentStorageMb: number | null;
-    allowedModelIds: string[];
     updatedBy: string | null;
     updatedAt: string;
   } | null;
@@ -122,7 +112,6 @@ export interface AdminPlanView {
 
 export interface AdminPlansView {
   plans: AdminPlanView[];
-  models: AdminPlanModel[];
 }
 
 const optionalLimit = z.number().int().positive().max(1_000_000).nullable();
@@ -135,7 +124,6 @@ export const updatePlanRightsSchema = z
     creditsPerPackage: z.number().int().positive().max(10_000_000).nullable(),
     maxTrainings: optionalLimit,
     maxDocumentStorageMb: optionalLimit,
-    allowedModelIds: z.array(z.uuid()).max(100),
   })
   .superRefine((value, ctx) => {
     if (value.type === 'subscription' && value.creditsPerCycle === null) {
@@ -249,7 +237,6 @@ export interface AdminModelView {
   /** Agentes não removidos usando o modelo. */
   agentsUsing: number;
   /** Planos que liberam o modelo. */
-  plansAllowing: number;
   provider: AiModelProvider;
   /** Só para modelo interno (`provider = openrouter`). */
   openrouterModelId: string | null;

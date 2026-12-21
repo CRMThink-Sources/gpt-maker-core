@@ -22,7 +22,6 @@ describe('MESSAGES por idioma', () => {
     const texts = LOCALES.map((locale) => [
       MESSAGES.creditZero(locale),
       MESSAGES.test(locale),
-      MESSAGES.modelDowngraded(locale, { agents: ['A'], model: 'M' }),
       MESSAGES.paymentFailed(locale, { graceUntil: null, invoiceUrl: 'https://x.test/i' }),
     ]);
     texts[0]!.forEach((_, i) => {
@@ -55,13 +54,6 @@ describe('BB-code e concordância', () => {
       '12/10/2026',
     );
     expect(MESSAGES.paymentFailed('en', { graceUntil, invoiceUrl: null })).toContain('10/12/26');
-  });
-
-  it('modelDowngraded concorda com o número de agentes', () => {
-    expect(MESSAGES.modelDowngraded('en', { agents: ['A'], model: 'M' })).toContain('It is');
-    expect(MESSAGES.modelDowngraded('en', { agents: ['A', 'B'], model: 'M' })).toContain(
-      'They are',
-    );
   });
 });
 

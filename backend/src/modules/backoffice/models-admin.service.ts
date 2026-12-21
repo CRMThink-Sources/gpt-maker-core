@@ -15,12 +15,7 @@ import type {
 } from '@gptmaker/contracts';
 import { eq, ne, sql } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
-import {
-  agent,
-  aiModelTenantAccess,
-  backofficeUser,
-  planAllowedModel,
-} from '../../shared/database/schema/index';
+import { agent, aiModelTenantAccess, backofficeUser } from '../../shared/database/schema/index';
 import {
   type AiModel,
   InternalModelService,
@@ -83,16 +78,12 @@ export class ModelsAdminService {
 
   async list(): Promise<AdminModelView[]> {
     const models = await this.catalog.list();
-    const [using, allowing, tenantAccess, drifts, capabilityDrifts, insights] = await Promise.all([
+    const [using, tenantAccess, drifts, capabilityDrifts, insights] = await Promise.all([
       this.db
         .select({ modelId: agent.modelId, total: sql<number>`count(*)::int` })
         .from(agent)
         .where(ne(agent.status, 'DELETED'))
         .groupBy(agent.modelId),
-      this.db
-        .select({ modelId: planAllowedModel.modelId, total: sql<number>`count(*)::int` })
-        .from(planAllowedModel)
-        .groupBy(planAllowedModel.modelId),
       this.db
         .select({ modelId: aiModelTenantAccess.modelId, total: sql<number>`count(*)::int` })
         .from(aiModelTenantAccess)
@@ -111,7 +102,6 @@ export class ModelsAdminService {
         active: model.active,
         isDefault: model.isDefault,
         agentsUsing: using.find((u) => u.modelId === model.id)?.total ?? 0,
-        plansAllowing: allowing.find((a) => a.modelId === model.id)?.total ?? 0,
         provider: model.provider,
         openrouterModelId: model.openrouterModelId,
         restrictToTenants: model.restrictToTenants,

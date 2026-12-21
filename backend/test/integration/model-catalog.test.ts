@@ -15,15 +15,7 @@ import { WireMock } from '../support/wiremock';
 import { testPool } from '../support/postgres';
 import { POSTGRES_IMAGE } from '../support/postgres-image';
 
-const {
-  agent,
-  agentIntention,
-  aiModel,
-  aiModelCostHistory,
-  planAllowedModel,
-  planEntitlement,
-  tenant,
-} = schema;
+const { agent, agentIntention, aiModel, aiModelCostHistory, tenant } = schema;
 const ACTOR = 'operator:test';
 
 describe('catálogo de modelos', () => {
@@ -80,13 +72,6 @@ describe('catálogo de modelos', () => {
     return row!;
   }
 
-  async function newPlan(planSpaId = `plan-${randomUUID()}`) {
-    await db
-      .insert(planEntitlement)
-      .values({ planSpaId, planType: 'subscription', creditsPerCycle: 1000 });
-    return planSpaId;
-  }
-
   beforeAll(async () => {
     [postgres, wiremock] = await Promise.all([
       new PostgreSqlContainer(POSTGRES_IMAGE).start(),
@@ -116,8 +101,6 @@ describe('catálogo de modelos', () => {
 
   beforeEach(async () => {
     await wiremock.reset();
-    await db.delete(planAllowedModel);
-    await db.delete(planEntitlement);
     await db.delete(agentIntention);
     await db.delete(agent);
     await db.delete(aiModelCostHistory);
@@ -223,8 +206,6 @@ describe('catálogo de modelos', () => {
     it('migra agentes para o substituto (settings no GPTMaker) e faz soft delete', async () => {
       const old = await model('GPT_5');
       const replacement = await model('GPT_5_MINI');
-      const plan = await newPlan();
-      await catalog.setPlanAllowedModels(plan, { modelIds: [old.id, replacement.id] }, ACTOR);
       const active = await newAgent(old.id);
       // Fora de sincronia: só migra localmente (sem stub, uma chamada ao GPTMaker falharia).
       await newAgent(old.id, 'OUT_OF_SYNC');
@@ -250,7 +231,7 @@ describe('catálogo de modelos', () => {
       const [removed] = await db.select().from(aiModel).where(eq(aiModel.id, old.id));
       expect(removed).toMatchObject({ active: false });
       expect(removed!.deletedAt).toBeInstanceOf(Date);
-      expect(await catalog.listAllowedForPlan(plan)).toEqual([
+      expect(await catalog.listAvailable(randomUUID())).toEqual([
         expect.objectContaining({ id: replacement.id }),
       ]);
     });
@@ -343,48 +324,40 @@ describe('catálogo de modelos', () => {
     });
   });
 
-  describe('modelos por plano', () => {
-    it('oferece só modelos ativos permitidos, com custo, do mais barato ao mais caro', async () => {
-      const cheap = await model('GPT_5_MINI', { cost: 1 });
-      const pricey = await model('GPT_5', { cost: 4 });
-      const other = await model('CLAUDE_4_5_HAIKU', { cost: 3 });
-      const plan = await newPlan();
-      await catalog.setPlanAllowedModels(
-        plan,
-        { modelIds: [pricey.id, cheap.id, cheap.id] },
-        ACTOR,
-      );
+  describe('disponibilidade de modelos (sem plano)', () => {
+    it('oferece só modelos ativos, com custo, do mais barato ao mais caro', async () => {
+      await model('GPT_5', { cost: 4 });
+      await model('GPT_5_MINI', { cost: 1 });
+      const inactive = await model('CLAUDE_4_5_HAIKU', { cost: 3, active: false });
+      const tenantId = randomUUID();
 
       expect(
-        (await catalog.listAllowedForPlan(plan)).map((m) => [m.code, m.creditsPerResponse]),
+        (await catalog.listAvailable(tenantId)).map((m) => [m.code, m.creditsPerResponse]),
       ).toEqual([
         ['GPT_5_MINI', 1],
         ['GPT_5', 4],
       ]);
-      expect(await catalog.isAllowedForPlan(plan, other.id)).toBe(false);
-
-      await catalog.deactivate(pricey.id);
-      expect((await catalog.listAllowedForPlan(plan)).map((m) => m.code)).toEqual(['GPT_5_MINI']);
-      expect(await catalog.isAllowedForPlan(plan, pricey.id)).toBe(false);
-      const [entitlement] = await db
-        .select()
-        .from(planEntitlement)
-        .where(eq(planEntitlement.planSpaId, plan));
-      expect(entitlement!.updatedBy).toBe(ACTOR);
+      expect(await catalog.isAvailableToTenant(tenantId, inactive.id)).toBe(false);
     });
 
-    it('recusa plano inexistente e modelo inativo', async () => {
-      const inactive = await model('GPT_5', { active: false });
-      await expect(
-        errorOf(catalog.setPlanAllowedModels('nao-existe', { modelIds: [] }, ACTOR)),
-      ).resolves.toMatchObject({ code: 'PLAN_NOT_FOUND' });
-      const plan = await newPlan();
-      await expect(
-        errorOf(catalog.setPlanAllowedModels(plan, { modelIds: [inactive.id] }, ACTOR)),
-      ).resolves.toMatchObject({
-        code: 'MODEL_NOT_AVAILABLE',
-        details: { modelIds: [inactive.id] },
-      });
+    it('o mesmo resultado para qualquer tenant, sem consultar plano', async () => {
+      const row = await model('GPT_5');
+      expect(await catalog.isAvailableToTenant(randomUUID(), row.id)).toBe(true);
+      expect(await catalog.isAvailableToTenant(randomUUID(), row.id)).toBe(true);
+    });
+
+    it('modelo desativado ou removido deixa de ser oferecido', async () => {
+      const keep = await model('GPT_5_MINI', { cost: 1 });
+      const pricey = await model('GPT_5', { cost: 4 });
+      const tenantId = randomUUID();
+
+      await catalog.deactivate(pricey.id);
+      expect((await catalog.listAvailable(tenantId)).map((m) => m.code)).toEqual(['GPT_5_MINI']);
+      expect(await catalog.isAvailableToTenant(tenantId, pricey.id)).toBe(false);
+
+      await catalog.remove(pricey.id);
+      expect(await catalog.isAvailableToTenant(tenantId, pricey.id)).toBe(false);
+      expect(await catalog.isAvailableToTenant(tenantId, keep.id)).toBe(true);
     });
   });
 
