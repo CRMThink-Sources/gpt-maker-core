@@ -131,6 +131,20 @@ describe('aba Resultados', () => {
     expect(screen.getAllByRole('columnheader')).toHaveLength(25);
   });
 
+  it('mapa de calor: a dica da célula fala em mensagens, não em conversas', async () => {
+    api.mockResolvedValue(view());
+    render(<AgentResultsPage />);
+    await screen.findByText('128');
+
+    const rows = screen.getAllByRole('row').slice(1);
+    const titles = within(rows[1]!)
+      .getAllByRole('cell')
+      .map((c) => c.getAttribute('title') ?? c.querySelector('[title]')?.getAttribute('title'));
+    expect(titles[0]).toMatch(/1 mensagem$/);
+    expect(titles[1]).toMatch(/2 mensagens$/);
+    expect(titles.join(' ')).not.toMatch(/conversa/);
+  });
+
   it('ao trocar o período some o número antigo e mostra carregamento', async () => {
     api.mockResolvedValueOnce(view());
     render(<AgentResultsPage />);

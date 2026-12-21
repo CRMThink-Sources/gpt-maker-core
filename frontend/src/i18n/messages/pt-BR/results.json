@@ -28,7 +28,7 @@
   "heatmap": {
     "title": "Horários de maior movimento",
     "timezone": "Dias e horas no fuso {timezone}.",
-    "cell": "{day}, {hour}h: {count, plural, one {# conversa} other {# conversas}}",
+    "cell": "{day}, {hour}h: {count, plural, one {# mensagem} other {# mensagens}}",
     "dayColumn": "Dia",
     "days": { "0": "Dom", "1": "Seg", "2": "Ter", "3": "Qua", "4": "Qui", "5": "Sex", "6": "Sáb" }
   }
