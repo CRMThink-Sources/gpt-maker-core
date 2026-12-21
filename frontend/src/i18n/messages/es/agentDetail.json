@@ -32,7 +32,8 @@
       "trainings": "Entrenamientos",
       "intentions": "Intenciones",
       "triggers": "Disparadores",
-      "chats": "Conversaciones"
+      "chats": "Conversaciones",
+      "gaps": "Brechas"
     },
     "test": "Probar",
     "description": "{type} · creado el {date}",

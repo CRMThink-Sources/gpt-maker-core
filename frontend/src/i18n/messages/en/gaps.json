@@ -1,0 +1,54 @@
+{
+  "page": {
+    "title": "Knowledge gaps",
+    "description": "Questions the agent could not answer from its training base. Create a training to fill the gap.",
+    "retention": "Gaps are kept for {days} days; older ones are deleted.",
+    "loadFailed": "Could not load the gaps.",
+    "emptyTitle": "No gaps here",
+    "emptyDescription": "When the agent cannot answer a question, it shows up here so you can train it.",
+    "emptySearch": "No gaps match these filters.",
+    "searchPlaceholder": "Search the question…",
+    "searchLabel": "Search gaps",
+    "stateLabel": "State",
+    "loadMore": "Load more",
+    "loading": "Loading…",
+    "searchCapped": "The search only looked at the {count} most recent gaps. Refine the text to find older ones.",
+    "pending": "{count, plural, one {# pending} other {# pending}}"
+  },
+  "recording": {
+    "MODEL_WITHOUT_TOOLS": "This agent's model does not use tools, so unanswered questions are not being recorded. Switch the model to start recording.",
+    "DISABLED": "Gap recording is not active in this environment yet, so new questions do not appear here."
+  },
+  "states": {
+    "PENDENTE": "Pending",
+    "RESOLVIDA": "Resolved",
+    "IGNORADA": "Ignored",
+    "TODAS": "All"
+  },
+  "reasons": {
+    "SEM_CONTEUDO": "No content in the base",
+    "BUSCA_FRACA": "Weak search"
+  },
+  "item": {
+    "lastSeen": "Last seen on {date}",
+    "viewChat": "View chat",
+    "ignore": "Ignore",
+    "reopen": "Reopen",
+    "createTraining": "Create training",
+    "viewTraining": "View training",
+    "resolvedOn": "Resolved on {date}"
+  },
+  "create": {
+    "context": "Unanswered question",
+    "resolveFailed": "The training was created, but the gap could not be marked as resolved.",
+    "retry": "Try again",
+    "retrying": "Trying…"
+  },
+  "errors": {
+    "GAP_NOT_FOUND": "Gap not found. It may have been deleted by retention.",
+    "GAP_ALREADY_RESOLVED": "This gap was already resolved with another training.",
+    "TRAINING_NOT_FOUND": "Training not found.",
+    "AGENT_NOT_FOUND": "Agent not found."
+  },
+  "actionFailed": "Could not complete the action."
+}

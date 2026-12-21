@@ -1,0 +1,54 @@
+{
+  "page": {
+    "title": "Lacunas de conhecimento",
+    "description": "Perguntas que o atendente não soube responder com a base de treinamento. Crie um treinamento para preencher a lacuna.",
+    "retention": "As lacunas ficam guardadas por {days} dias; as mais antigas são apagadas.",
+    "loadFailed": "Não foi possível carregar as lacunas.",
+    "emptyTitle": "Nenhuma lacuna por aqui",
+    "emptyDescription": "Quando o atendente não souber responder uma pergunta, ela aparece aqui para você treiná-lo.",
+    "emptySearch": "Nenhuma lacuna encontrada com esses filtros.",
+    "searchPlaceholder": "Buscar na pergunta…",
+    "searchLabel": "Buscar lacunas",
+    "stateLabel": "Estado",
+    "loadMore": "Carregar mais",
+    "loading": "Carregando…",
+    "searchCapped": "A busca olhou só as {count} lacunas mais recentes. Refine o texto para achar as mais antigas.",
+    "pending": "{count, plural, one {# pendente} other {# pendentes}}"
+  },
+  "recording": {
+    "MODEL_WITHOUT_TOOLS": "O modelo deste atendente não usa ferramentas, então as perguntas sem resposta não estão sendo registradas. Troque o modelo para começar a registrar.",
+    "DISABLED": "O registro de lacunas ainda não está ativo neste ambiente, então novas perguntas não aparecem aqui."
+  },
+  "states": {
+    "PENDENTE": "Pendente",
+    "RESOLVIDA": "Resolvida",
+    "IGNORADA": "Ignorada",
+    "TODAS": "Todas"
+  },
+  "reasons": {
+    "SEM_CONTEUDO": "Sem conteúdo na base",
+    "BUSCA_FRACA": "Busca fraca"
+  },
+  "item": {
+    "lastSeen": "Última vez em {date}",
+    "viewChat": "Ver conversa",
+    "ignore": "Ignorar",
+    "reopen": "Reabrir",
+    "createTraining": "Criar treinamento",
+    "viewTraining": "Ver treinamento",
+    "resolvedOn": "Resolvida em {date}"
+  },
+  "create": {
+    "context": "Pergunta sem resposta",
+    "resolveFailed": "O treinamento foi criado, mas não foi possível marcar a lacuna como resolvida.",
+    "retry": "Tentar de novo",
+    "retrying": "Tentando…"
+  },
+  "errors": {
+    "GAP_NOT_FOUND": "Lacuna não encontrada. Ela pode ter sido apagada pela retenção.",
+    "GAP_ALREADY_RESOLVED": "Esta lacuna já foi resolvida com outro treinamento.",
+    "TRAINING_NOT_FOUND": "Treinamento não encontrado.",
+    "AGENT_NOT_FOUND": "Agente não encontrado."
+  },
+  "actionFailed": "Não foi possível concluir a ação."
+}

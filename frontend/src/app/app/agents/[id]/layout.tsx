@@ -7,6 +7,7 @@ import { use, useEffect, useMemo, useState } from 'react';
 import { ChatIcon } from '@/components/icons';
 import { Alert, Avatar, Badge, buttonClass, Loading, PageHeader } from '@/components/ui';
 import { useErrorMessage, useFormat, useT } from '@/i18n';
+import { GAPS_CHANGED_EVENT, gapsClient } from '@/lib/agent-gaps';
 import { agentStatus, agentTypeLabel, errorMessage } from '@/lib/agents';
 import { useAppSession } from '../../session-provider';
 import { AgentContext } from './agent-context';
@@ -25,6 +26,7 @@ export default function AgentLayout({ params, children }: LayoutProps<'/app/agen
   const [agent, setAgent] = useState<AgentView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
+  const [pendingGaps, setPendingGaps] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -39,6 +41,24 @@ export default function AgentLayout({ params, children }: LayoutProps<'/app/agen
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- o idioma não refaz a leitura
   }, [api, id]);
+
+  // Contador da aba Lacunas: recontado a cada troca de aba, pois ignorar/resolver muda o número.
+  const isInternal = agent?.engine === 'internal';
+  useEffect(() => {
+    if (!isInternal) return;
+    let cancelled = false;
+    const recount = () =>
+      gapsClient(api, id)
+        .list({ state: 'PENDENTE', limit: 1 })
+        .then((view) => !cancelled && setPendingGaps(view.pendingCount))
+        .catch(() => undefined);
+    void recount();
+    window.addEventListener(GAPS_CHANGED_EVENT, recount);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(GAPS_CHANGED_EVENT, recount);
+    };
+  }, [api, id, isInternal, pathname]);
 
   const context = useMemo(() => (agent ? { agent, setAgent } : null), [agent]);
 
@@ -82,6 +102,12 @@ export default function AgentLayout({ params, children }: LayoutProps<'/app/agen
             href: `${base}/chats`,
             label: t('layout.tabs.chats'),
             active: pathname.startsWith(`${base}/chats`),
+          },
+          {
+            href: `${base}/lacunas`,
+            label: t('layout.tabs.gaps'),
+            active: pathname.startsWith(`${base}/lacunas`),
+            count: pendingGaps,
           },
         ]
       : []),
@@ -135,6 +161,11 @@ export default function AgentLayout({ params, children }: LayoutProps<'/app/agen
             }`}
           >
             {tab.label}
+            {'count' in tab && (tab.count ?? 0) > 0 && (
+              <span className="ml-2 rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">
+                {tab.count}
+              </span>
+            )}
           </Link>
         ))}
       </nav>
