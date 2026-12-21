@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -137,6 +138,24 @@ export class ModelsAdminController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<AiModel> {
     return this.models.setDefault(id, actor.id);
+  }
+
+  /** Marca o modelo com que agente novo nasce (spec ai-model-catalog); independe do padrão. */
+  @Post(':id/initial')
+  @AdminAuth('ADMIN')
+  @HttpCode(HttpStatus.OK)
+  setInitialForNewAgents(
+    @CurrentOperator() actor: Operator,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<AiModel> {
+    return this.models.setInitialForNewAgents(id, actor.id);
+  }
+
+  @Delete('initial')
+  @AdminAuth('ADMIN')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  clearInitialForNewAgents(@CurrentOperator() actor: Operator): Promise<void> {
+    return this.models.clearInitialForNewAgents(actor.id);
   }
 
   @Post(':id/activate')

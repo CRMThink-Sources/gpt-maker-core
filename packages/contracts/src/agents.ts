@@ -173,6 +173,8 @@ export interface AvailableModel {
   description: string | null;
   creditsPerResponse: number;
   isDefault: boolean;
+  /** Modelo com que agente novo nasce para este tenant (`false` se ele não pode usá-lo). */
+  isInitial: boolean;
   /** Motor que responde com este modelo; a tela avisa na troca entre motores. */
   engine: EngineKind;
 }

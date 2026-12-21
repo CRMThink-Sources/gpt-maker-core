@@ -183,6 +183,55 @@ export class ModelCatalogService {
     });
   }
 
+  /**
+   * Marca o modelo com que agente novo nasce (spec ai-model-catalog, "Modelo inicial de agente
+   * novo"); com `null`, só tira a marca. Independe do padrão: o padrão segue sendo o fallback e só
+   * pode ser do GPTMaker; este pode ser interno. Não mexe em agentes existentes.
+   */
+  async setInitialForNewAgents(id: string | null): Promise<AiModel | null> {
+    return this.db.transaction(async (tx) => {
+      if (id === null) {
+        await tx
+          .update(aiModel)
+          .set({ isDefaultForNewAgents: false })
+          .where(eq(aiModel.isDefaultForNewAgents, true));
+        return null;
+      }
+      const [current] = await tx
+        .select()
+        .from(aiModel)
+        .where(and(eq(aiModel.id, id), isNull(aiModel.deletedAt)))
+        .for('update');
+      if (!current) throw notFound();
+      if (!current.active) throw inactiveInitial();
+      // Agente criado das funções publicadas tem intenções; sem ferramentas elas não rodariam.
+      if (lacksTools(current)) throw initialLacksTools();
+      await tx
+        .update(aiModel)
+        .set({ isDefaultForNewAgents: false })
+        .where(and(eq(aiModel.isDefaultForNewAgents, true), ne(aiModel.id, id)));
+      const [row] = await tx
+        .update(aiModel)
+        .set({ isDefaultForNewAgents: true })
+        .where(eq(aiModel.id, id))
+        .returning();
+      return row!;
+    });
+  }
+
+  /**
+   * Modelo inicial se o tenant pode usá-lo agora (ativo, atribuível e liberado ao portal); senão
+   * `undefined` e quem chama cai no padrão do catálogo, sem erro.
+   */
+  async resolveInitialFor(tenantId: string): Promise<AiModel | undefined> {
+    const [row] = await this.db
+      .select()
+      .from(aiModel)
+      .where(and(eq(aiModel.isDefaultForNewAgents, true), isNull(aiModel.deletedAt)));
+    if (!row) return undefined;
+    return (await this.isAvailableToTenant(tenantId, row.id)) ? row : undefined;
+  }
+
   async activate(id: string): Promise<AiModel> {
     await this.get(id);
     const [row] = await this.db
@@ -197,6 +246,7 @@ export class ModelCatalogService {
   async deactivate(id: string): Promise<AiModel> {
     const current = await this.get(id);
     if (current.isDefault) throw isDefault();
+    if (current.isDefaultForNewAgents) throw isInitial();
     const [row] = await this.db
       .update(aiModel)
       .set({ active: false })
@@ -215,6 +265,7 @@ export class ModelCatalogService {
     const { replacementModelId } = removeModelSchema.parse(raw);
     const current = await this.get(id);
     if (current.isDefault) throw isDefault();
+    if (current.isDefaultForNewAgents) throw isInitial();
 
     const affected = await this.agentsUsing(id);
     if (affected.length > 0 && !replacementModelId) {
@@ -434,6 +485,27 @@ const isDefault = () =>
     'MODEL_IS_DEFAULT',
     'O modelo padrão não pode ser inativado nem removido; defina outro padrão antes',
     HttpStatus.CONFLICT,
+  );
+
+const isInitial = () =>
+  new DomainError(
+    'MODEL_IS_INITIAL',
+    'O modelo inicial de agentes novos não pode ser inativado nem removido; troque ou remova a marca antes',
+    HttpStatus.CONFLICT,
+  );
+
+const inactiveInitial = () =>
+  new DomainError(
+    'MODEL_INACTIVE',
+    'O modelo inicial de agentes novos precisa estar ativo',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+  );
+
+const initialLacksTools = () =>
+  new DomainError(
+    MODEL_LACKS_TOOLS,
+    'O modelo não executa ferramentas e não pode ser o inicial: os agentes novos têm intenções',
+    HttpStatus.UNPROCESSABLE_ENTITY,
   );
 
 const internalNotDefault = () =>

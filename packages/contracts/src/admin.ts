@@ -234,9 +234,10 @@ export interface AdminModelView {
   creditsPerResponse: number;
   active: boolean;
   isDefault: boolean;
+  /** Modelo com que agente novo nasce; separado do padrão (fallback) e pode ser interno. */
+  isDefaultForNewAgents: boolean;
   /** Agentes não removidos usando o modelo. */
   agentsUsing: number;
-  /** Planos que liberam o modelo. */
   provider: AiModelProvider;
   /** Só para modelo interno (`provider = openrouter`). */
   openrouterModelId: string | null;
