@@ -47,4 +47,4 @@
 - [x] 7.1 Atualizar `CLAUDE.md` (módulo `knowledge-gaps`, ferramenta `registrar_lacuna`, chave `ENGINE_GAP_TOOL_ENABLED`) e `docs/` onde descreve o motor interno, sem repetir o que o código já diz
 - [x] 7.2 Rodar o CI local: `npm run build -w @gptmaker/contracts`, `format:check`, `lint`, `typecheck`, `depcruise`, `npm test`, `npm run test:integration -w backend`, `npm run build`; conferir que `git status backend/drizzle` só tem a migration esperada
 - [x] 7.3 Auditorias: `guardiao-migracoes`, `auditor-multitenant` (controller, repository e recorder) e `revisor-codigo`; corrigir o que apontarem
-- [ ] 7.4 Roteiro no staging com `ENGINE_GAP_TOOL_ENABLED=true`: conversar com um agente interno sem a informação, confirmar a lacuna na aba e o treinamento resolvendo-a, anotar a taxa de chamadas e falsos positivos antes de ligar na produção
+- [x] 7.4 Roteiro no staging com `ENGINE_GAP_TOOL_ENABLED=true`: conversar com um agente interno sem a informação, confirmar a lacuna na aba e o treinamento resolvendo-a, anotar a taxa de chamadas e falsos positivos antes de ligar na produção
