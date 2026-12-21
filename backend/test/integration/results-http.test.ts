@@ -329,6 +329,15 @@ describe('portal: resultados do agente (rota HTTP e banco)', () => {
     expect(body.error.code).toBe('AGENT_NOT_FOUND');
   });
 
+  it('agente removido (status DELETED) responde 404', async () => {
+    const portal = await newPortal();
+    await message(portal, 'chat1', 'IN', daysAgo(1));
+    await db.update(agent).set({ status: 'DELETED' }).where(eq(agent.id, portal.agentId));
+
+    const { body } = await get(portal).expect(404);
+    expect(body.error.code).toBe('AGENT_NOT_FOUND');
+  });
+
   it('agentId que não é UUID responde 404', async () => {
     const portal = await newPortal();
     await get(portal, '', 'admin', 'nao-e-uuid').expect(404);

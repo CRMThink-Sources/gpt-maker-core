@@ -62,6 +62,7 @@ export class ResultsService {
       handedOff: totals.handedOff,
       withoutHandoff: Math.max(0, totals.conversations - totals.handedOff),
       repliedMessages: totals.repliedMessages,
+      // Só defesa: o `group by` nunca devolve contagem zero, mas a spec exige motivos com > 0.
       handoffsByReason: handoffsByReason.filter((entry) => entry.count > 0),
       heatmap: heatmapFrom(cells),
       timezone,

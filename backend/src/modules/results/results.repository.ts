@@ -25,12 +25,17 @@ export interface HeatmapCell {
 export class ResultsRepository {
   constructor(@Inject(DB) private readonly db: Database) {}
 
-  /** Fuso cru do horário de atendimento, ou `undefined` se o agente não é do tenant. */
+  /**
+   * Fuso cru do horário de atendimento, ou `undefined` se o agente não é do tenant ou foi
+   * removido (as demais rotas do agente também respondem 404 para `DELETED`).
+   */
   async agentTimezone(tenantId: string, agentId: string): Promise<string | null | undefined> {
     const [row] = await this.db
       .select({ timezone: sql<string | null>`${agent.businessHours}->>'timezone'` })
       .from(agent)
-      .where(and(eq(agent.id, agentId), eq(agent.tenantId, tenantId)))
+      .where(
+        and(eq(agent.id, agentId), eq(agent.tenantId, tenantId), sql`${agent.status} <> 'DELETED'`),
+      )
       .limit(1);
     return row ? row.timezone : undefined;
   }
@@ -41,16 +46,17 @@ export class ResultsRepository {
    * (o canal grava uma por resposta entregue).
    */
   async totals(tenantId: string, agentId: string, since: Date): Promise<ResultsTotals> {
+    const from = since.toISOString();
     const result = await this.db.execute(sql`
       with inbound as (
         select distinct dialog_id from message_log
         where tenant_id = ${tenantId} and agent_id = ${agentId}
-          and direction = 'IN' and created_at >= ${since.toISOString()}::timestamptz
+          and direction = 'IN' and created_at >= ${from}::timestamptz
       ),
       handed as (
         select distinct dialog_id from handoff_event
         where tenant_id = ${tenantId} and agent_id = ${agentId}
-          and created_at >= ${since.toISOString()}::timestamptz
+          and created_at >= ${from}::timestamptz
       )
       select
         (select count(*) from (select dialog_id from inbound union select dialog_id from handed) d)::int
@@ -58,7 +64,7 @@ export class ResultsRepository {
         (select count(*) from handed)::int as handed_off,
         (select count(*) from message_log
           where tenant_id = ${tenantId} and agent_id = ${agentId}
-            and direction = 'OUT' and status = 'RESPONDED' and created_at >= ${since.toISOString()}::timestamptz)::int
+            and direction = 'OUT' and status = 'RESPONDED' and created_at >= ${from}::timestamptz)::int
           as replied_messages
     `);
     const row = result.rows[0] as
