@@ -72,7 +72,10 @@ export class HumanHandoff {
     const agentId = origin ?? input.agentId;
     const owner = await this.owner(input.tenantId, agentId);
     if (!owner) {
-      this.logger.warn(input, 'transferência para humano de agente desconhecido; ignorada');
+      this.logger.warn(
+        { tenantId: input.tenantId, agentId: input.agentId, dialogId: input.dialogId },
+        'transferência para humano de agente desconhecido; ignorada',
+      );
       return 'skipped';
     }
     // Só o chat de um agente reconhecido: formato inesperado volta ao chat calculado.
