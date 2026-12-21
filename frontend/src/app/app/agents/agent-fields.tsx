@@ -38,7 +38,13 @@ export function initialValues(
   return {
     name: agent?.name ?? '',
     avatarUrl: agent?.avatarUrl ?? '',
-    modelId: agent?.model.id ?? models.find((model) => model.isDefault)?.id ?? models[0]?.id ?? '',
+    // Agente novo: o modelo inicial (spec ai-model-catalog), depois o padrão do catálogo.
+    modelId:
+      agent?.model.id ??
+      models.find((model) => model.isInitial)?.id ??
+      models.find((model) => model.isDefault)?.id ??
+      models[0]?.id ??
+      '',
     settings: { ...agent?.settings },
     businessHours: agent?.businessHours ?? null,
     outOfHoursMessage: agent?.outOfHoursMessage ?? '',
