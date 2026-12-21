@@ -91,3 +91,9 @@ mapa de calor, seletor de período acima.
   (componentes próprios em Tailwind, sem biblioteca nova, salvo se o projeto já tiver uma).
 - Se o `message_log` não tiver retenção, os 90 dias estão cobertos; se tiver, confirmar o prazo.
 - Fluxo do projeto: formalizar como change OpenSpec (`/opsx:propose`) antes de implementar.
+
+## Ajustes pós-revisão
+
+- **Conversas** = diálogos com mensagem de entrada atendida (status fora de `SKIPPED_INACTIVE`, `SKIPPED_HUMAN`, `SKIPPED_OUT_OF_HOURS`) ∪ diálogos com transferência no período. O **mapa de calor** conta todas as mensagens de entrada e a dica da célula fala em mensagens.
+- O `record` do evento é aguardado, mas nunca lança; a unicidade é `(tenant_id, dialog_id, ref)`; recusa definitiva do Bitrix24 conta como transferência concluída.
+- `message_log` não tem retenção: os 90 dias estão cobertos (retenção futura deve manter ≥ 90 dias).

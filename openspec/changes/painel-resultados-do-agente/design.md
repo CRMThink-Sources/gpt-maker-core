@@ -25,13 +25,13 @@ Ver `proposal.md` (Por quê). Estado de hoje que molda a solução:
 
 **D1. Calcular na hora a partir de `handoff_event` (opção A).** Menos peças: o período é só um filtro. Custo: a consulta pesa mais com o volume. Alternativas: B (totais por dia por job: abertura rápida e histórico além da retenção, mas job, reprocessamento e dia corrente defasado; evolução natural da A) e C (só dados existentes: não dá "quantas transferiu" nem motivo; inviável).
 
-**D2. Tabela `handoff_event`** com `id`, `tenant_id`, `agent_id`, `dialog_id`, `reason`, `ref`, `created_at`; índice `(tenant_id, agent_id, created_at)` e unicidade por `ref` para a idempotência. Sem texto de conversa nem dado pessoal. Migration nova por `db:generate`.
+**D2. Tabela `handoff_event`** com `id`, `tenant_id`, `agent_id`, `dialog_id`, `reason`, `ref`, `created_at`; índice `(tenant_id, agent_id, created_at)` e índice único `(tenant_id, dialog_id, ref)` para a idempotência. Sem texto de conversa nem dado pessoal. Migration nova por `db:generate`.
 
 **D3. Motivos = `HandoffReason` existente**, com rótulos em português na tela (`INTENTION` = o agente pediu a transferência). Não se criam motivos próprios.
 
-**D4. `HandoffEvents` no `channel`**, chamado por `HumanHandoff.start` (que passa a exigir `reason`) e também por `NoCreditHandler` e `DeliveryFailureHandler`. Idempotente por `ref` (id da nota de transferência; `msg:<messageId>` nos dois handlers, o mesmo usado em `noteFor`), com `onConflictDoNothing`. Só grava transferência concluída: `start` que devolve `skipped` e `transfer-failed` não geram evento. A gravação não é esperada e erro do banco vira log. Um diálogo transferido duas vezes gera dois eventos.
+**D4. `HandoffEvents` no `channel`**, chamado por `HumanHandoff.start` (que passa a exigir `reason`) e também por `NoCreditHandler` e `DeliveryFailureHandler`. Idempotente por `(tenant, diálogo, ref)` (`ref` = id da nota de transferência, `note.id`; `msg:<messageId>` em `NoCreditHandler` e `DeliveryFailureHandler`, o mesmo usado em `noteFor`), com `onConflictDoNothing`. Só grava transferência concluída: `start` que devolve `skipped` (agente desconhecido) e falha transitória (lançada) não geram evento, e `transfer-failed` dos handlers também não. Recusa definitiva do Bitrix24 (por exemplo, diálogo que já está com operador), tolerada por `HumanHandoff` e pelos handlers, conta como transferência concluída e grava o evento. `start` também grava `started` quando o diálogo não tem chat da Linha Aberta. O `record` é aguardado, mas nunca lança: erro do banco vira só log. Um diálogo transferido duas vezes gera dois eventos.
 
-**D5. Consulta no módulo novo `results`** (`index.ts` como API pública), rota `GET app/agents/:agentId/resultados?days=`, `AppAuth('manage')`, sempre por `tenantId` da sessão; agente de outro tenant, `agentId` inválido ou inexistente responde 404; `days` fora de 7/30/90 responde 400. Fontes: conversas = diálogos distintos com mensagem de entrada no período; transferidas = diálogos distintos com `handoff_event` no período; sem transferência = conversas − transferidas, nunca negativo; mensagens respondidas = `message_log` `RESPONDED`; motivos = todos os eventos do período; mapa de calor = mensagens de entrada por dia da semana (0 = domingo) × hora. Agregação em SQL, sem carregar linhas. A resposta traz também `timezone` e `trackingSince` (data do primeiro evento do agente, ou `null`).
+**D5. Consulta no módulo novo `results`** (`index.ts` como API pública), rota `GET app/agents/:agentId/resultados?days=`, `AppAuth('manage')`, sempre por `tenantId` da sessão; agente de outro tenant, `agentId` inválido ou inexistente responde 404; `days` fora de 7/30/90 responde 400; sem `days`, vale 30; agente removido (`DELETED`) responde 404. Fontes: conversas = diálogos distintos com mensagem de entrada atendida no período (status fora de `SKIPPED_INACTIVE`, `SKIPPED_HUMAN` e `SKIPPED_OUT_OF_HOURS`) mais os diálogos com `handoff_event` no período (a união mantém, por exemplo, o fora do horário que foi transferido); transferidas = diálogos distintos com `handoff_event` no período; sem transferência = conversas − transferidas, nunca negativo; mensagens respondidas = `message_log` `RESPONDED`; motivos = todos os eventos do período; mapa de calor = todas as mensagens de entrada, de qualquer status (movimento dos clientes), por dia da semana (0 = domingo) × hora. Agregação em SQL, sem carregar linhas. A resposta traz também `timezone` e `trackingSince` (data do primeiro evento do agente, ou `null`).
 
 **D6. Fuso:** o do horário de atendimento do agente; sem ele, `America/Sao_Paulo`.
 
@@ -42,7 +42,7 @@ Ver `proposal.md` (Por quê). Estado de hoje que molda a solução:
 - Consulta na hora pesa com volume: índice composto e agregação em SQL; se ficar lenta, evoluir para a opção B.
 - Evento só existe desde o deploy: aviso com `trackingSince`.
 - Conversa que começou antes do período conta nele se teve mensagem de entrada no período (decisão registrada).
-- Gravação sem espera pode perder um evento em falha do banco: aceito para não afetar a transferência; sem alerta nesta etapa além do log.
+- Falha do banco na gravação perde o evento: aceito para não afetar a transferência (o `record` não lança); sem alerta nesta etapa além do log.
 
 ## Migration Plan
 
@@ -50,4 +50,4 @@ Migration aditiva (tabela nova, sem alterar existentes), aplicada no start da AP
 
 ## Open Questions
 
-- Se `message_log` tiver retenção menor que 90 dias, o período de 90 não estará coberto: confirmar o prazo ao implementar.
+- Resolvida: `message_log` não tem job de retenção, então os 90 dias estão cobertos por inteiro. Qualquer retenção futura de `message_log` MUST manter pelo menos 90 dias, ou o painel subconta.
