@@ -4,6 +4,7 @@ import {
   type CreateTrainingInput,
   TRAINING_TEXT_MAX,
   type TrainingInterval,
+  type TrainingView,
 } from '@gptmaker/contracts';
 import { useState, type ComponentType, type FormEvent, type SVGProps } from 'react';
 import { GlobeIcon, TextIcon, VideoIcon } from '@/components/icons';
@@ -38,6 +39,7 @@ export function AddTrainingModal({
   agentId,
   mediaAllowed,
   availableTags = [],
+  context,
   onClose,
   onCreated,
 }: {
@@ -45,14 +47,19 @@ export function AddTrainingModal({
   mediaAllowed: boolean;
   /** Tags já usadas no agente, para sugerir. */
   availableTags?: string[];
+  /** Vindo de uma lacuna (spec agent-unanswered-questions): só texto, com a pergunta em destaque. */
+  context?: { question: string };
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (training: TrainingView) => void;
 }) {
   const { api } = useAppSession();
   const t = useT('trainings');
   const tc = useT('common');
+  const tg = useT('gaps');
   const translateError = useErrorMessage('trainings');
-  const kinds = KINDS.filter((option) => option.kind === 'TEXT' || mediaAllowed);
+  const kinds = KINDS.filter(
+    (option) => option.kind === 'TEXT' || (mediaAllowed && context === undefined),
+  );
   const [kind, setKind] = useState<Kind>('TEXT');
   const [url, setUrl] = useState('');
   const [text, setText] = useState('');
@@ -86,8 +93,11 @@ export function AddTrainingModal({
                 ...settings,
               }
             : { type: 'VIDEO', url, ...settings };
-      await api(`/app/agents/${agentId}/trainings`, { method: 'POST', body: JSON.stringify(body) });
-      onCreated();
+      const created = await api<TrainingView>(`/app/agents/${agentId}/trainings`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+      onCreated(created);
     } catch (e) {
       setError(errorMessage(e, t('add.error'), translateError));
       setSaving(false);
@@ -124,40 +134,48 @@ export function AddTrainingModal({
         </div>
       }
     >
-      <div
-        className={`grid gap-2 ${kinds.length > 1 ? 'grid-cols-3' : 'grid-cols-1'}`}
-        role="radiogroup"
-        aria-label={t('add.typeLabel')}
-      >
-        {kinds.map((option) => {
-          const Icon = option.icon;
-          const selected = option.kind === kind;
-          return (
-            <button
-              key={option.kind}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              disabled={saving}
-              onClick={() => {
-                setKind(option.kind);
-                setError(null);
-              }}
-              className={`flex flex-col items-start rounded-lg border p-3 text-left text-sm transition-colors ${
-                selected
-                  ? 'border-brand-500 bg-brand-50/50 ring-1 ring-brand-500'
-                  : 'border-zinc-200 hover:border-zinc-300'
-              }`}
-            >
-              <Icon className={`size-5 ${selected ? 'text-brand-600' : 'text-zinc-400'}`} />
-              <span className="mt-2 font-medium text-zinc-900">
-                {t(`add.kinds.${option.kind}.label`)}
-              </span>
-              <span className="text-xs text-zinc-500">{t(`add.kinds.${option.kind}.hint`)}</span>
-            </button>
-          );
-        })}
-      </div>
+      {context && (
+        <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-3">
+          <p className="text-xs font-medium text-amber-800">{tg('create.context')}</p>
+          <p className="mt-1 text-sm text-zinc-900">{context.question}</p>
+        </div>
+      )}
+      {context === undefined && (
+        <div
+          className={`grid gap-2 ${kinds.length > 1 ? 'grid-cols-3' : 'grid-cols-1'}`}
+          role="radiogroup"
+          aria-label={t('add.typeLabel')}
+        >
+          {kinds.map((option) => {
+            const Icon = option.icon;
+            const selected = option.kind === kind;
+            return (
+              <button
+                key={option.kind}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={saving}
+                onClick={() => {
+                  setKind(option.kind);
+                  setError(null);
+                }}
+                className={`flex flex-col items-start rounded-lg border p-3 text-left text-sm transition-colors ${
+                  selected
+                    ? 'border-brand-500 bg-brand-50/50 ring-1 ring-brand-500'
+                    : 'border-zinc-200 hover:border-zinc-300'
+                }`}
+              >
+                <Icon className={`size-5 ${selected ? 'text-brand-600' : 'text-zinc-400'}`} />
+                <span className="mt-2 font-medium text-zinc-900">
+                  {t(`add.kinds.${option.kind}.label`)}
+                </span>
+                <span className="text-xs text-zinc-500">{t(`add.kinds.${option.kind}.hint`)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {error && (
         <Alert tone="error" className="mt-5">

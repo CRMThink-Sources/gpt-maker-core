@@ -206,3 +206,9 @@ export const ShieldIcon = (p: P) => (
 export const ClockIcon = (p: P) => (
   <Icon {...p} d="M12 6v6l4 2m5-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
 );
+export const QuestionIcon = (p: P) => (
+  <Icon
+    {...p}
+    d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4m.1 3h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
+  />
+);

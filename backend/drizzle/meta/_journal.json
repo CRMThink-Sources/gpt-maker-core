@@ -337,6 +337,13 @@
       "when": 1797449474192,
       "tag": "0047_huge_felicia_hardy",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797857405967,
+      "tag": "0048_safe_frog_thor",
+      "breakpoints": true
     }
   ]
 }

@@ -11,9 +11,13 @@ export type {
   EngineUsage,
 } from './engine.types';
 export {
+  ENGINE_GAP_RECORDER,
   ENGINE_TOOLBOX,
+  GAP_TOOL_NAME,
   noTools,
   type EngineToolbox,
+  type GapRecord,
+  type GapRecorder,
   type ToolOffer,
   type ToolRunResult,
   type ToolTrace,

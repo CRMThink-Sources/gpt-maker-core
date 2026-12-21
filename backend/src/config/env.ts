@@ -290,6 +290,9 @@ export const envSchema = z
     ),
     // Nota de resumo para o atendente na transferência (spec agent-handoff-note).
     HANDOFF_NOTE_ENABLED: booleanFromString.default(false),
+    // Ferramenta `registrar_lacuna` do motor interno (spec agent-unanswered-questions): desligada,
+    // o modelo não a recebe e o prompt fica como era.
+    ENGINE_GAP_TOOL_ENABLED: booleanFromString.default(false),
     /** Modelo do OpenRouter do resumo; cadastrado no catálogo para o custo ser registrado. */
     HANDOFF_NOTE_MODEL: z.string().trim().min(1).default('anthropic/claude-haiku-5.5'),
     // Análise de uma resposta do agente por IA (spec agent-response-analysis).

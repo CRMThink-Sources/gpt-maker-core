@@ -1,4 +1,5 @@
 import type { AgentSettings } from '@gptmaker/contracts';
+import { GAP_TOOL_NAME } from './internal-extensions';
 
 /** Dados do agente que entram no prompt de sistema (spec internal-engine, design D7). */
 export interface PromptAgent {
@@ -73,6 +74,12 @@ export function settingRules(settings: AgentSettings): string[] {
 export const DEFAULT_LACK_KNOWLEDGE =
   'diga com educação que não tem essa informação e que pode encaminhar o cliente a um atendente; nunca invente.';
 
+/**
+ * Vai junto da instrução de falta de conhecimento quando a ferramenta `registrar_lacuna` é oferecida
+ * (spec agent-engine-tools). Diz quando registrar e quando não; o cliente nunca é avisado.
+ */
+export const GAP_RULE = `Quando você for seguir a instrução acima por falta de informação, chame antes a ferramenta ${GAP_TOOL_NAME} com a pergunta do cliente reescrita para ser entendida sozinha, e só depois responda. Não chame a ferramenta para saudação, agradecimento, mensagem sem pergunta, pedido que uma ferramenta atende ou pergunta já respondida nesta conversa. O registro é interno: nunca o mencione ao cliente.`;
+
 const MATERIAL_CLOSE = /<\/?\s*material[^>]*>/gi;
 
 /** Vai junto do material quando algum item tem imagem (`snippet-images`). */
@@ -89,6 +96,7 @@ export function knowledgeSection(
   snippets: string[],
   settings: AgentSettings,
   hasImages = false,
+  hasGapTool = false,
 ): string {
   const lack = settings.onLackKnowLedge?.trim() || DEFAULT_LACK_KNOWLEDGE;
   const parts: string[] = [];
@@ -106,6 +114,7 @@ export function knowledgeSection(
   parts.push(
     `Quando a informação que o cliente pede não estiver no material de consulta nem nas instruções acima, ${lack.charAt(0).toLowerCase()}${lack.slice(1)}`,
   );
+  if (hasGapTool) parts.push(GAP_RULE);
   return parts.join('\n\n');
 }
 
@@ -170,6 +179,7 @@ export function buildSystemPrompt(
   toolResults: { name: string; content: string }[] = [],
   toolLabels: { name: string; label?: string }[] = [],
   hasImages = false,
+  hasGapTool = false,
 ): string {
   const parts: string[] = [];
   const company = agent.jobName?.trim();
@@ -182,7 +192,7 @@ export function buildSystemPrompt(
   if (agent.behavior?.trim()) parts.push(`Instruções de comportamento:\n${agent.behavior.trim()}`);
   const rules = settingRules(agent.settings);
   if (rules.length) parts.push(`Regras:\n${rules.map((rule) => `- ${rule}`).join('\n')}`);
-  parts.push(knowledgeSection(snippets, agent.settings, hasImages));
+  parts.push(knowledgeSection(snippets, agent.settings, hasImages, hasGapTool));
   if (hasTools) {
     parts.push(TOOL_RESULT_RULE);
     parts.push(toolGuideSection(toolLabels));

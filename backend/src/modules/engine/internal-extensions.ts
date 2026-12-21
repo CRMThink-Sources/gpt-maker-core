@@ -1,4 +1,4 @@
-import type { AdminToolCallKind, AdminToolCallOutcome } from '@gptmaker/contracts';
+import type { AdminToolCallKind, AdminToolCallOutcome, GapReason } from '@gptmaker/contracts';
 import type { ChatTool, ChatToolCall } from '../models';
 import type { EngineInput } from './engine.types';
 
@@ -16,6 +16,12 @@ export const ENGINE_TOOLBOX = Symbol('ENGINE_TOOLBOX');
 export interface ToolRunResult {
   content: string;
   reusable: boolean;
+  /**
+   * Pergunta que o modelo declarou não saber responder (ferramenta `registrar_lacuna`, spec
+   * agent-unanswered-questions). A ferramenta só valida: o motor grava depois de salvar a resposta,
+   * quando já conhece a mensagem do agente e o resultado da busca (design D3).
+   */
+  gap?: { question: string };
   /** O que a janela do rastro mostra desta chamada (spec agent-response-trace); ausente em ferramentas sem rastro. */
   trace?: ToolTrace;
 }
@@ -63,3 +69,29 @@ export const noTools: EngineToolbox = {
     throw new Error(`ferramenta inesperada: ${call.function.name}`);
   },
 };
+
+/** Nome da ferramenta com que o modelo registra uma pergunta que não soube responder. */
+export const GAP_TOOL_NAME = 'registrar_lacuna';
+
+/** Perguntas gravadas por resposta: o resto é confirmado ao modelo mas descartado (injeção de prompt). */
+export const GAP_MAX_PER_RESPONSE = 3;
+
+/** Lacunas de uma resposta, prontas para gravar (spec agent-unanswered-questions). */
+export interface GapRecord {
+  tenantId: string;
+  agentId: string;
+  dialogId: string;
+  /** Mensagem do agente em que o modelo registrou a lacuna. */
+  messageId: string;
+  questions: string[];
+  reason: GapReason;
+}
+
+/**
+ * Porta de gravação das lacunas, implementada por `knowledge-gaps` (design D3): o `engine` não
+ * importa esse módulo, que depende de `training` e `agents`, para não criar ciclo.
+ */
+export interface GapRecorder {
+  record(entry: GapRecord): Promise<void>;
+}
+export const ENGINE_GAP_RECORDER = Symbol('ENGINE_GAP_RECORDER');

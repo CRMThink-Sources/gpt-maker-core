@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { GAP_TOOL_NAME } from './internal-extensions';
 import {
   applyReplySettings,
   buildSystemPrompt,
   DEFAULT_LACK_KNOWLEDGE,
   formatNow,
+  GAP_RULE,
   TOOL_RESULT_RULE,
   knowledgeSection,
   settingRules,
@@ -309,5 +311,31 @@ describe('guia e a consulta do cliente na primeira mensagem', () => {
 
   it('sem consultar_cliente, o aviso não aparece', () => {
     expect(toolGuideSection([{ name: 'registrar_pedido' }])).not.toContain('já consulta o cliente');
+  });
+});
+
+describe('knowledgeSection: orientação da ferramenta de lacuna', () => {
+  it('sem a ferramenta, o texto fica como era e não cita o registro', () => {
+    const section = knowledgeSection(['Frete grátis.'], {});
+    expect(section).not.toContain(GAP_TOOL_NAME);
+    expect(section).toBe(knowledgeSection(['Frete grátis.'], {}, false, false));
+  });
+
+  it('com a ferramenta, a orientação vem depois da instrução de falta de conhecimento', () => {
+    const section = knowledgeSection(
+      [],
+      { onLackKnowLedge: 'Diga que vai chamar um atendente.' },
+      false,
+      true,
+    );
+    expect(section).toContain('diga que vai chamar um atendente.');
+    expect(section.indexOf(GAP_RULE)).toBeGreaterThan(section.indexOf('atendente'));
+  });
+
+  it('diz quando chamar, quando não chamar e que o cliente não é avisado', () => {
+    expect(GAP_RULE).toContain(GAP_TOOL_NAME);
+    expect(GAP_RULE).toMatch(/saudação/);
+    expect(GAP_RULE).toMatch(/agradecimento/);
+    expect(GAP_RULE).toMatch(/nunca o mencione ao cliente/);
   });
 });

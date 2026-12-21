@@ -23,6 +23,7 @@ import { HelpSkillModule } from './help-skill';
 import { EngineToolsModule } from './engine-tools';
 import { ChatsModule } from './chats';
 import { ResponseAnalysisModule } from './response-analysis';
+import { KnowledgeGapsModule } from './knowledge-gaps';
 
 /** Módulos de domínio, carregados pelos dois papéis. */
 export const DOMAIN_MODULES = [
@@ -51,4 +52,5 @@ export const DOMAIN_MODULES = [
   EngineToolsModule,
   ChatsModule,
   ResponseAnalysisModule,
+  KnowledgeGapsModule,
 ];
