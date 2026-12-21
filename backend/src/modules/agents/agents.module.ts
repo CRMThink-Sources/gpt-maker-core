@@ -7,7 +7,6 @@ import { TenancyModule } from '../tenancy';
 import { AgentAccessPolicy } from './agent-access.policy';
 import { AgentEvents } from './agent-events';
 import { AgentLifecycleListener } from './agent-lifecycle.listener';
-import { AgentPlanModels } from './agent-plan-models';
 import { AgentRepository } from './agent.repository';
 import { AgentService } from './agent.service';
 import { AgentWebhooksSync } from './agent-webhooks.sync';
@@ -20,7 +19,6 @@ import { AgentsController, AppModelsController } from './agents.controller';
     AgentAccessPolicy,
     AgentEvents,
     AgentLifecycleListener,
-    AgentPlanModels,
     AgentRepository,
     AgentService,
     AgentWebhooksSync,

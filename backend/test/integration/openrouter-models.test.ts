@@ -20,16 +20,7 @@ import { catalogModel, FakeOpenRouterCatalog } from '../support/openrouter';
 import { testPool } from '../support/postgres';
 import { POSTGRES_IMAGE } from '../support/postgres-image';
 
-const {
-  agent,
-  aiModel,
-  aiModelCostHistory,
-  aiModelTenantAccess,
-  auditLog,
-  planAllowedModel,
-  planEntitlement,
-  tenant,
-} = schema;
+const { agent, aiModel, aiModelCostHistory, aiModelTenantAccess, auditLog, tenant } = schema;
 
 const MINI = 'openai/gpt-4.1-mini';
 const BIG = 'anthropic/claude-opus';
@@ -88,7 +79,6 @@ describe('modelos internos (OpenRouter)', () => {
     // Estado limpo a cada teste, preservando operador e o modelo do GPTMaker de apoio.
     await db.delete(aiModelTenantAccess);
     await db.delete(agent);
-    await db.delete(planAllowedModel);
     await db.delete(aiModelCostHistory);
     await db.delete(aiModel).where(eq(aiModel.provider, 'openrouter'));
     const [existing] = await db.select().from(aiModel).where(eq(aiModel.code, 'GPT_BASE'));
@@ -455,19 +445,9 @@ describe('modelos internos (OpenRouter)', () => {
 
     // A regra de acesso é a mesma para qualquer modelo; testada num modelo do GPTMaker porque, com a
     // guarda ligada, modelo interno nunca chega a ser acessível (veja "guarda" abaixo).
-    describe('regra de acesso (plano E lista de portais)', () => {
-      async function planFor(modelId: string, allow: boolean) {
-        const planSpaId = `plan-${randomUUID()}`;
-        await db
-          .insert(planEntitlement)
-          .values({ planSpaId, planType: 'subscription', creditsPerCycle: 1000 });
-        if (allow) await db.insert(planAllowedModel).values({ planSpaId, modelId });
-        return planSpaId;
-      }
-
+    describe('regra de acesso (só a lista de portais; o plano não conta)', () => {
       it('com restrição, só o portal da lista acessa; os demais não', async () => {
         const [listed, other] = [await newTenant(), await newTenant()];
-        const plan = await planFor(gptmakerModelId, true);
         await db
           .update(aiModel)
           .set({ restrictToTenants: true })
@@ -476,18 +456,16 @@ describe('modelos internos (OpenRouter)', () => {
           .insert(aiModelTenantAccess)
           .values({ modelId: gptmakerModelId, tenantId: listed.id, createdBy: actor });
 
-        expect(await catalog.isAllowedForTenant(plan, listed.id, gptmakerModelId)).toBe(true);
-        expect(await catalog.isAllowedForTenant(plan, other.id, gptmakerModelId)).toBe(false);
-        expect((await catalog.listAllowedForPlan(plan, listed.id)).map((m) => m.id)).toEqual([
+        expect(await catalog.isAvailableToTenant(listed.id, gptmakerModelId)).toBe(true);
+        expect(await catalog.isAvailableToTenant(other.id, gptmakerModelId)).toBe(false);
+        expect((await catalog.listAvailable(listed.id)).map((m) => m.id)).toEqual([
           gptmakerModelId,
         ]);
-        expect(await catalog.listAllowedForPlan(plan, other.id)).toEqual([]);
-        expect(await catalog.listAllowedForPlan(plan)).toEqual([]);
+        expect(await catalog.listAvailable(other.id)).toEqual([]);
       });
 
-      it('portal na lista com plano que não permite o modelo não acessa', async () => {
+      it('portal na lista acessa mesmo sem plano nenhum', async () => {
         const listed = await newTenant();
-        const plan = await planFor(gptmakerModelId, false);
         await db
           .update(aiModel)
           .set({ restrictToTenants: true })
@@ -496,35 +474,28 @@ describe('modelos internos (OpenRouter)', () => {
           .insert(aiModelTenantAccess)
           .values({ modelId: gptmakerModelId, tenantId: listed.id, createdBy: actor });
 
-        expect(await catalog.isAllowedForTenant(plan, listed.id, gptmakerModelId)).toBe(false);
+        expect(await catalog.isAvailableToTenant(listed.id, gptmakerModelId)).toBe(true);
       });
 
-      it('sem restrição o acesso segue só o plano, mesmo com a lista preenchida', async () => {
+      it('sem restrição, todo portal acessa, mesmo com a lista preenchida', async () => {
         const [listed, other] = [await newTenant(), await newTenant()];
-        const plan = await planFor(gptmakerModelId, true);
         await db
           .insert(aiModelTenantAccess)
           .values({ modelId: gptmakerModelId, tenantId: listed.id, createdBy: actor });
 
-        expect(await catalog.isAllowedForTenant(plan, listed.id, gptmakerModelId)).toBe(true);
-        expect(await catalog.isAllowedForTenant(plan, other.id, gptmakerModelId)).toBe(true);
+        expect(await catalog.isAvailableToTenant(listed.id, gptmakerModelId)).toBe(true);
+        expect(await catalog.isAvailableToTenant(other.id, gptmakerModelId)).toBe(true);
       });
     });
   });
 
   describe('guarda até o motor existir', () => {
-    it('modelo interno liberado no plano não aparece nas listagens nem é permitido ao tenant', async () => {
+    it('modelo interno não aparece nas listagens nem é disponível ao tenant', async () => {
       const model = await register();
       const t = await newTenant();
-      const planSpaId = `plan-${randomUUID()}`;
-      await db
-        .insert(planEntitlement)
-        .values({ planSpaId, planType: 'subscription', creditsPerCycle: 1000 });
-      await db.insert(planAllowedModel).values({ planSpaId, modelId: model.id });
 
-      expect(await catalog.listAllowedForPlan(planSpaId, t.id)).toEqual([]);
-      expect(await catalog.isAllowedForPlan(planSpaId, model.id)).toBe(false);
-      expect(await catalog.isAllowedForTenant(planSpaId, t.id, model.id)).toBe(false);
+      expect((await catalog.listAvailable(t.id)).map((m) => m.id)).not.toContain(model.id);
+      expect(await catalog.isAvailableToTenant(t.id, model.id)).toBe(false);
     });
 
     it('modelo interno não pode ser o padrão', async () => {

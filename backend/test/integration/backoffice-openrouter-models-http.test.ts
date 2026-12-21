@@ -394,4 +394,81 @@ describe('backoffice: modelos internos (rotas HTTP)', () => {
       expect(entry).toMatchObject({ after: { usdBrl: 6.1, marginPct: 150 } });
     });
   });
+
+  describe('modelo inicial de agente novo', () => {
+    it('só ADMIN marca e desmarca; a lista e a auditoria refletem; o padrão não muda', async () => {
+      const model = (await createInternal().expect(201)).body;
+
+      await http()
+        .post(`/admin/models/${model.id}/initial`)
+        .set(H)
+        .set('Cookie', support.cookie)
+        .expect(403);
+      const res = await http()
+        .post(`/admin/models/${model.id}/initial`)
+        .set(H)
+        .set('Cookie', admin.cookie)
+        .expect(200);
+      expect(res.body).toMatchObject({ id: model.id, isDefaultForNewAgents: true });
+
+      const list = await http().get('/admin/models').set('Cookie', admin.cookie).expect(200);
+      expect(list.body[0]).toMatchObject({ isDefaultForNewAgents: true, isDefault: false });
+      const [set] = await db
+        .select()
+        .from(schema.auditLog)
+        .where(eq(schema.auditLog.action, 'model.initial_set'));
+      expect(set).toMatchObject({ actorId: admin.id, entityId: model.id });
+
+      await http().delete('/admin/models/initial').set(H).set('Cookie', support.cookie).expect(403);
+      await http().delete('/admin/models/initial').set(H).set('Cookie', admin.cookie).expect(204);
+
+      const after = await http().get('/admin/models').set('Cookie', admin.cookie).expect(200);
+      expect(after.body[0]).toMatchObject({ isDefaultForNewAgents: false });
+      const [cleared] = await db
+        .select()
+        .from(schema.auditLog)
+        .where(eq(schema.auditLog.action, 'model.initial_cleared'));
+      expect(cleared).toMatchObject({ actorId: admin.id, entityId: model.id });
+    });
+
+    it('o marcado não pode ser desativado nem removido (409) e desmarcar sem marca não audita', async () => {
+      const model = (await createInternal().expect(201)).body;
+      await http()
+        .post(`/admin/models/${model.id}/initial`)
+        .set(H)
+        .set('Cookie', admin.cookie)
+        .expect(200);
+
+      const deactivate = await http()
+        .post(`/admin/models/${model.id}/deactivate`)
+        .set(H)
+        .set('Cookie', admin.cookie)
+        .expect(409);
+      expect(deactivate.body.error.code).toBe('MODEL_IS_INITIAL');
+      const remove = await http()
+        .post(`/admin/models/${model.id}/remove`)
+        .set(H)
+        .set('Cookie', admin.cookie)
+        .send({})
+        .expect(409);
+      expect(remove.body.error.code).toBe('MODEL_IS_INITIAL');
+
+      await http().delete('/admin/models/initial').set(H).set('Cookie', admin.cookie).expect(204);
+      await http().delete('/admin/models/initial').set(H).set('Cookie', admin.cookie).expect(204);
+      const cleared = await db
+        .select()
+        .from(schema.auditLog)
+        .where(eq(schema.auditLog.action, 'model.initial_cleared'));
+      expect(cleared).toHaveLength(1);
+    });
+
+    it('modelo inexistente recusa com 404 e id que não é uuid com 400', async () => {
+      await http()
+        .post(`/admin/models/${'00000000-0000-4000-8000-000000000000'}/initial`)
+        .set(H)
+        .set('Cookie', admin.cookie)
+        .expect(404);
+      await http().post('/admin/models/abc/initial').set(H).set('Cookie', admin.cookie).expect(400);
+    });
+  });
 });

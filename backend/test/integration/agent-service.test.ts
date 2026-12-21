@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle, NodePgDatabase } from 'drizzle-orm/node-postgres';
 import Redis from 'ioredis';
 import type { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Env } from '../../src/config/env';
 import { AgentAccessPolicy } from '../../src/modules/agents/agent-access.policy';
 import { type AgentChange, AgentEvents } from '../../src/modules/agents/agent-events';
@@ -34,9 +34,8 @@ const {
   agentFunctionConfig,
   agentFunctionTemplate,
   aiModel,
+  aiModelTenantAccess,
   paymentsOutbox,
-  planAllowedModel,
-  planEntitlement,
   subscriptionState,
   tenant,
 } = schema;
@@ -123,8 +122,8 @@ describe('serviço de agentes', () => {
 
   const attempts = () => db.select().from(agentCreationAttempt);
 
-  /** Modelo interno (OpenRouter) liberado no plano do tenant: mesmo assim não pode ir a agente. */
-  async function internalModelOnPlan(tenantId: string, supportsTools: boolean | null = null) {
+  /** Modelo interno (OpenRouter), disponível a qualquer tenant (sem restrição por portal). */
+  async function internalModel(supportsTools: boolean | null = null) {
     const openrouterModelId = `openai/interno-${randomBytes(3).toString('hex')}`;
     const [row] = await db
       .insert(aiModel)
@@ -140,24 +139,7 @@ describe('serviço de agentes', () => {
         supportsTools,
       })
       .returning();
-    await allowOnPlan(tenantId, row!.id);
     return row!;
-  }
-
-  async function allowOnPlan(tenantId: string, modelId: string) {
-    const planSpaId = `plan-${randomUUID()}`;
-    await db
-      .insert(planEntitlement)
-      .values({ planSpaId, planType: 'subscription', creditsPerCycle: 1000 });
-    await db.insert(planAllowedModel).values({ planSpaId, modelId });
-    await db.insert(subscriptionState).values({
-      tenantId,
-      subscriptionId: `sub-${randomUUID()}`,
-      status: 'active',
-      modality: 'stripe',
-      planId: planSpaId,
-      version: 1,
-    });
   }
 
   beforeAll(async () => {
@@ -233,8 +215,6 @@ describe('serviço de agentes', () => {
     await db.delete(agent);
     await db.delete(agentCreationAttempt);
     await db.delete(subscriptionState);
-    await db.delete(planAllowedModel);
-    await db.delete(planEntitlement);
     await db.update(aiModel).set({ active: true });
     owner = await newTenant();
     changes = [];
@@ -298,9 +278,8 @@ describe('serviço de agentes', () => {
     expect(await attempts()).toEqual([]);
   });
 
-  it('usa o modelo escolhido quando o plano do tenant o libera', async () => {
+  it('usa o modelo escolhido, que qualquer tenant pode usar (o plano não conta)', async () => {
     await stubGptMaker();
-    await allowOnPlan(owner.tenantId, premiumModel.id);
 
     const view = await service.create(owner, form({ modelId: premiumModel.id }));
 
@@ -318,21 +297,7 @@ describe('serviço de agentes', () => {
       expect(await db.select().from(agent)).toHaveLength(0);
     };
 
-    it('modelo fora do plano: MODEL_NOT_ALLOWED', async () => {
-      await allowOnPlan(owner.tenantId, defaultModel.id);
-      const error = await errorOf(service.create(owner, form({ modelId: premiumModel.id })));
-      expect(error).toMatchObject({ code: 'MODEL_NOT_ALLOWED' });
-      await expectNoRemoteCall();
-    });
-
-    it('tenant sem plano só pode usar o modelo padrão', async () => {
-      const error = await errorOf(service.create(owner, form({ modelId: premiumModel.id })));
-      expect(error).toMatchObject({ code: 'MODEL_NOT_ALLOWED' });
-      await expectNoRemoteCall();
-    });
-
-    it('modelo inativo, mesmo liberado no plano: MODEL_NOT_ALLOWED', async () => {
-      await allowOnPlan(owner.tenantId, premiumModel.id);
+    it('modelo inativo: MODEL_NOT_ALLOWED', async () => {
       await db.update(aiModel).set({ active: false }).where(eq(aiModel.id, premiumModel.id));
       const error = await errorOf(service.create(owner, form({ modelId: premiumModel.id })));
       expect(error).toMatchObject({ code: 'MODEL_NOT_ALLOWED' });
@@ -346,7 +311,7 @@ describe('serviço de agentes', () => {
     });
 
     it('modelo interno, mesmo liberado no plano: MODEL_NOT_ASSIGNABLE sem criar agente', async () => {
-      const internal = await internalModelOnPlan(owner.tenantId);
+      const internal = await internalModel();
       const error = await errorOf(service.create(owner, form({ modelId: internal.id })));
       expect(error).toMatchObject({ code: 'MODEL_NOT_ASSIGNABLE' });
       await expectNoRemoteCall();
@@ -454,14 +419,7 @@ describe('serviço de agentes', () => {
   });
 
   describe('modelos disponíveis', () => {
-    it('sem plano: só o modelo padrão', async () => {
-      expect((await service.availableModels(owner.tenantId)).map((m) => m.code)).toEqual([
-        'GPT_5_MINI',
-      ]);
-    });
-
-    it('com plano: padrão e liberados, do mais barato ao mais caro, sem os inativos', async () => {
-      await allowOnPlan(owner.tenantId, premiumModel.id);
+    it('padrão e demais ativos, do mais barato ao mais caro, sem os inativos e sem olhar o plano', async () => {
       const models = await service.availableModels(owner.tenantId);
       expect(models).toMatchObject([
         { code: 'GPT_5_MINI', creditsPerResponse: 1, isDefault: true },
@@ -694,9 +652,8 @@ describe('serviço de agentes', () => {
       expect(changes).toEqual([]);
     });
 
-    it('troca de modelo liberado no plano: novo prefferModel e registro local', async () => {
+    it('troca de modelo: novo prefferModel e registro local, sem olhar o plano', async () => {
       await stubEdit();
-      await allowOnPlan(owner.tenantId, premiumModel.id);
 
       const view = await service.update(owner, existing.id, { modelId: premiumModel.id });
 
@@ -707,8 +664,9 @@ describe('serviço de agentes', () => {
       expect((await stored()).modelId).toBe(premiumModel.id);
     });
 
-    it('troca para modelo fora do plano: MODEL_NOT_ALLOWED sem chamar o GPTMaker', async () => {
+    it('troca para modelo inativo: MODEL_NOT_ALLOWED sem chamar o GPTMaker', async () => {
       await stubEdit();
+      await db.update(aiModel).set({ active: false }).where(eq(aiModel.id, premiumModel.id));
       const error = await errorOf(service.update(owner, existing.id, { modelId: premiumModel.id }));
       expect(error).toMatchObject({ code: 'MODEL_NOT_ALLOWED' });
       expect(await remoteCalls()).toEqual({ profile: 0, settings: 0 });
@@ -716,19 +674,19 @@ describe('serviço de agentes', () => {
 
     it('troca para modelo interno: MODEL_NOT_ASSIGNABLE sem chamar o GPTMaker', async () => {
       await stubEdit();
-      const internal = await internalModelOnPlan(owner.tenantId);
+      const internal = await internalModel();
       const error = await errorOf(service.update(owner, existing.id, { modelId: internal.id }));
       expect(error).toMatchObject({ code: 'MODEL_NOT_ASSIGNABLE' });
       expect(await remoteCalls()).toEqual({ profile: 0, settings: 0 });
     });
 
     it('modelo interno não aparece entre os modelos disponíveis do portal', async () => {
-      const internal = await internalModelOnPlan(owner.tenantId);
+      const internal = await internalModel();
       const codes = (await service.availableModels(owner.tenantId)).map((m) => m.code);
       expect(codes).not.toContain(internal.code);
     });
 
-    it('manter o modelo atual não passa pela regra do plano', async () => {
+    it('manter o modelo atual não passa pela regra de disponibilidade', async () => {
       await stubEdit();
       await db.update(agent).set({ modelId: premiumModel.id }).where(eq(agent.id, existing.id));
 
@@ -1129,8 +1087,87 @@ describe('serviço de agentes', () => {
 
     const rowOf = async (id: string) => (await db.select().from(agent).where(eq(agent.id, id)))[0]!;
 
+    describe('modelo inicial de agente novo', () => {
+      // O catálogo persiste entre testes; sem limpar, a marca mudaria o modelo dos demais.
+      afterEach(async () => {
+        configureInternalEngine(true);
+        await db.update(aiModel).set({ isDefaultForNewAgents: false });
+      });
+
+      const markInitial = (id: string) =>
+        db.update(aiModel).set({ isDefaultForNewAgents: true }).where(eq(aiModel.id, id));
+
+      it('sem modelo informado, o agente nasce no modelo inicial interno, sem tocar o GPTMaker', async () => {
+        const internal = await internalModel();
+        await markInitial(internal.id);
+
+        const view = await service.create(owner, form());
+
+        expect(await remoteWrites()).toBe(0);
+        expect(view.engine).toBe('internal');
+        expect(view.model.id).toBe(internal.id);
+      });
+
+      it('a lista de modelos indica o inicial e só ele', async () => {
+        const internal = await internalModel();
+        await markInitial(internal.id);
+
+        const models = await service.availableModels(owner.tenantId);
+
+        expect(models.filter((m) => m.isInitial).map((m) => m.id)).toEqual([internal.id]);
+        expect(models.find((m) => m.isDefault)).toMatchObject({ isInitial: false });
+      });
+
+      it('o modelo escolhido no formulário prevalece sobre o inicial', async () => {
+        const internal = await internalModel();
+        await markInitial(internal.id);
+
+        const view = await service.create(owner, form({ modelId: premiumModel.id }));
+
+        expect(view.engine).toBe('gptmaker');
+        expect(view.model.id).toBe(premiumModel.id);
+      });
+
+      it('portal fora da liberação cai no padrão do catálogo, sem erro', async () => {
+        const internal = await internalModel();
+        await markInitial(internal.id);
+        await db
+          .update(aiModel)
+          .set({ restrictToTenants: true })
+          .where(eq(aiModel.id, internal.id));
+
+        const view = await service.create(owner, form());
+
+        expect(view.engine).toBe('gptmaker');
+        expect(view.model.id).toBe(defaultModel.id);
+        expect((await service.availableModels(owner.tenantId)).some((m) => m.isInitial)).toBe(
+          false,
+        );
+      });
+
+      it('com o motor desligado, o inicial interno não vale e vai o padrão', async () => {
+        const internal = await internalModel();
+        await markInitial(internal.id);
+        configureInternalEngine(false);
+
+        const view = await service.create(owner, form());
+
+        expect(view.engine).toBe('gptmaker');
+        expect(view.model.id).toBe(defaultModel.id);
+      });
+
+      it('modelo inicial do GPTMaker também vale para agente novo', async () => {
+        await markInitial(premiumModel.id);
+
+        const view = await service.create(owner, form());
+
+        expect(view.model.id).toBe(premiumModel.id);
+        expect(view.engine).toBe('gptmaker');
+      });
+    });
+
     it('criação com modelo interno não toca o GPTMaker e grava agente sem id remoto', async () => {
-      const internal = await internalModelOnPlan(owner.tenantId);
+      const internal = await internalModel();
 
       const view = await service.create(owner, form({ modelId: internal.id }));
 
@@ -1149,7 +1186,7 @@ describe('serviço de agentes', () => {
       const gm = await service.create(owner, form());
       expect(gm).toMatchObject({ engine: 'gptmaker', unsupported: [] });
 
-      const internal = await internalModelOnPlan(owner.tenantId);
+      const internal = await internalModel();
       const mine = await service.create(owner, form({ modelId: internal.id }));
       expect((await service.get(owner.tenantId, mine.id)).engine).toBe('internal');
       const other = await newTenant();
@@ -1165,7 +1202,7 @@ describe('serviço de agentes', () => {
       ];
 
       it('salva, mantém quando ausente e remove com null, sem tocar o GPTMaker', async () => {
-        const internal = await internalModelOnPlan(owner.tenantId);
+        const internal = await internalModel();
         const mine = await service.create(owner, form({ modelId: internal.id }));
         expect(mine.inactivityRules).toBeNull();
 
@@ -1183,7 +1220,7 @@ describe('serviço de agentes', () => {
       });
 
       it('degraus inválidos são recusados e a configuração salva não muda', async () => {
-        const internal = await internalModelOnPlan(owner.tenantId);
+        const internal = await internalModel();
         const mine = await service.create(owner, form({ modelId: internal.id }));
         await service.update(owner, mine.id, { inactivityRules: rules });
 
@@ -1208,7 +1245,7 @@ describe('serviço de agentes', () => {
       });
 
       it('agente de outro tenant responde 404', async () => {
-        const internal = await internalModelOnPlan(owner.tenantId);
+        const internal = await internalModel();
         const mine = await service.create(owner, form({ modelId: internal.id }));
         const other = await newTenant();
         const error = await errorOf(service.update(other, mine.id, { inactivityRules: rules }));
@@ -1216,14 +1253,21 @@ describe('serviço de agentes', () => {
       });
     });
 
-    it('modelo interno sem acesso do tenant continua recusado', async () => {
-      const internal = await internalModelOnPlan(await newTenant().then((t) => t.tenantId));
+    it('modelo interno restrito a portais, sem o portal na lista, continua recusado', async () => {
+      const internal = await internalModel();
+      await db.update(aiModel).set({ restrictToTenants: true }).where(eq(aiModel.id, internal.id));
       const error = await errorOf(service.create(owner, form({ modelId: internal.id })));
       expect(error).toMatchObject({ code: 'MODEL_NOT_ALLOWED' });
     });
 
     it('modelo interno aparece nos modelos disponíveis só de quem tem acesso', async () => {
-      const internal = await internalModelOnPlan(owner.tenantId);
+      const internal = await internalModel();
+      await db.update(aiModel).set({ restrictToTenants: true }).where(eq(aiModel.id, internal.id));
+      await db.insert(aiModelTenantAccess).values({
+        modelId: internal.id,
+        tenantId: owner.tenantId,
+        createdBy: 'operator:test',
+      });
       const mine = (await service.availableModels(owner.tenantId)).map((m) => m.code);
       const other = (await service.availableModels((await newTenant()).tenantId)).map(
         (m) => m.code,
@@ -1260,7 +1304,7 @@ describe('serviço de agentes', () => {
         const existing = await gptmakerAgent();
         await addIntention(existing.id, owner.tenantId, true, 'agendar');
         await addIntention(existing.id, owner.tenantId, true, 'cancelar');
-        const noTools = await internalModelOnPlan(owner.tenantId, false);
+        const noTools = await internalModel(false);
 
         const error = await errorOf(service.update(owner, existing.id, { modelId: noTools.id }));
 
@@ -1275,7 +1319,7 @@ describe('serviço de agentes', () => {
       it('só intenção inativa: a troca é aceita', async () => {
         const existing = await gptmakerAgent();
         await addIntention(existing.id, owner.tenantId, false, 'agendar');
-        const noTools = await internalModelOnPlan(owner.tenantId, false);
+        const noTools = await internalModel(false);
 
         const view = await service.update(owner, existing.id, {
           modelId: noTools.id,
@@ -1288,7 +1332,7 @@ describe('serviço de agentes', () => {
       it('capacidade desconhecida (null) nunca recusa', async () => {
         const existing = await gptmakerAgent();
         await addIntention(existing.id, owner.tenantId, true, 'agendar');
-        const unknown = await internalModelOnPlan(owner.tenantId, null);
+        const unknown = await internalModel(null);
 
         const view = await service.update(owner, existing.id, {
           modelId: unknown.id,
@@ -1299,7 +1343,7 @@ describe('serviço de agentes', () => {
       });
 
       it('agente que já está num modelo sem ferramentas mostra o aviso com a quantidade', async () => {
-        const noTools = await internalModelOnPlan(owner.tenantId, false);
+        const noTools = await internalModel(false);
         const mine = await repository.insert(owner.tenantId, {
           gptmakerAgentId: null,
           name: 'Interno',
@@ -1343,7 +1387,7 @@ describe('serviço de agentes', () => {
       });
 
       it('GPTMaker → interno: troca o modelo, mantém o agente no GPTMaker sem apagar', async () => {
-        const internal = await internalModelOnPlan(owner.tenantId);
+        const internal = await internalModel();
         const view = await service.update(owner, existing.id, {
           modelId: internal.id,
         });
@@ -1354,7 +1398,7 @@ describe('serviço de agentes', () => {
       });
 
       it('trocar de motor avisa os ouvintes (engine-changed); manter o motor não avisa', async () => {
-        const internal = await internalModelOnPlan(owner.tenantId);
+        const internal = await internalModel();
         await service.update(owner, existing.id, { name: 'Outro nome' });
         expect(changes.filter((c) => c.kind === 'engine-changed')).toEqual([]);
 
@@ -1369,7 +1413,7 @@ describe('serviço de agentes', () => {
       });
 
       it('interno → GPTMaker reaproveita o espelho dormente e ressincroniza perfil e settings', async () => {
-        const internal = await internalModelOnPlan(owner.tenantId);
+        const internal = await internalModel();
         await service.update(owner, existing.id, {
           modelId: internal.id,
         });
@@ -1388,7 +1432,7 @@ describe('serviço de agentes', () => {
 
       it('interno → GPTMaker sem espelho cria o agente lá e grava o id', async () => {
         await db.delete(agent).where(eq(agent.id, existing.id));
-        const internal = await internalModelOnPlan(owner.tenantId);
+        const internal = await internalModel();
         const created = await service.create(owner, form({ modelId: internal.id }));
         const view = await service.update(owner, created.id, {
           modelId: defaultModel.id,
@@ -1400,7 +1444,7 @@ describe('serviço de agentes', () => {
 
       it('falha ao criar o espelho mantém o modelo interno anterior e não deixa agente órfão', async () => {
         await db.delete(agent).where(eq(agent.id, existing.id));
-        const internal = await internalModelOnPlan(owner.tenantId);
+        const internal = await internalModel();
         const created = await service.create(owner, form({ modelId: internal.id }));
         await wiremock.reset();
         await stubGptMaker({ settings: 500 });
@@ -1420,7 +1464,7 @@ describe('serviço de agentes', () => {
 
     describe('agente sem espelho: ciclo de vida só local', () => {
       it('inativar, reativar e remover não chamam o GPTMaker', async () => {
-        const internal = await internalModelOnPlan(owner.tenantId);
+        const internal = await internalModel();
         const created = await service.create(owner, form({ modelId: internal.id }));
 
         expect((await service.inactivate(owner, created.id)).status).toBe('INACTIVE');
@@ -1460,7 +1504,8 @@ describe('serviço de agentes', () => {
       }
     }
 
-    it('tira o prefixo legado do nome, troca o modelo não permitido, aponta webhooks e grava inativo', async () => {
+    it('tira o prefixo legado do nome, troca o modelo indisponível, aponta webhooks e grava inativo', async () => {
+      await db.update(aiModel).set({ active: false }).where(eq(aiModel.id, premiumModel.id));
       await stubOrphan(
         {
           name: '[outro] Vendedor',
@@ -1478,7 +1523,7 @@ describe('serviço de agentes', () => {
         name: string;
       }>;
       expect(renamed!.name).toBe('Vendedor');
-      // GPT-5 não está no plano (sem plano): vai para o padrão.
+      // GPT-5 está inativo (indisponível): vai para o padrão.
       expect(await wiremock.bodies('PUT', `/v2/agent/${ORPHAN}/settings`)).toEqual([
         { prefferModel: 'GPT_5_MINI' },
       ]);
@@ -1498,8 +1543,7 @@ describe('serviço de agentes', () => {
       );
     });
 
-    it('modelo permitido pelo plano é mantido, sem trocar settings', async () => {
-      await allowOnPlan(owner.tenantId, premiumModel.id);
+    it('modelo disponível ao tenant é mantido, sem trocar settings', async () => {
       await stubOrphan(
         { name: 'Suporte', status: 'ACTIVE', type: 'SUPPORT', communicationType: 'NORMAL' },
         'GPT_5',
@@ -1507,6 +1551,31 @@ describe('serviço de agentes', () => {
       const view = await service.adopt(owner, ORPHAN);
       expect(view).toMatchObject({ status: 'ACTIVE', model: { id: premiumModel.id } });
       expect(await wiremock.count('PUT', `/v2/agent/${ORPHAN}/settings`)).toBe(0);
+    });
+
+    it('modelo desconhecido cai no padrão do catálogo, nunca no inicial interno', async () => {
+      const internal = await internalModel();
+      await db
+        .update(aiModel)
+        .set({ isDefaultForNewAgents: true })
+        .where(eq(aiModel.id, internal.id));
+      configureInternalEngine(true);
+      try {
+        await stubOrphan(
+          { name: 'Suporte', status: 'ACTIVE', type: 'SUPPORT', communicationType: 'NORMAL' },
+          'MODELO_QUE_NAO_EXISTE',
+        );
+        const view = await service.adopt(owner, ORPHAN);
+
+        // Agente que existe no GPTMaker não pode receber modelo interno.
+        expect(view.model.id).toBe(defaultModel.id);
+        expect(await wiremock.bodies('PUT', `/v2/agent/${ORPHAN}/settings`)).toEqual([
+          { prefferModel: 'GPT_5_MINI' },
+        ]);
+      } finally {
+        configureInternalEngine(false);
+        await db.update(aiModel).set({ isDefaultForNewAgents: false });
+      }
     });
 
     it('já vinculado ou removido no app: recusado sem tocar no GPTMaker', async () => {

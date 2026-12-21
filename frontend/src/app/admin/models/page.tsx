@@ -299,11 +299,6 @@ function RemoveModel({
         ) : (
           <p className="text-sm text-zinc-600">Nenhum agente usa este modelo.</p>
         )}
-        {model.plansAllowing > 0 && (
-          <p className="text-sm text-zinc-600">
-            Ele também sai da lista de {model.plansAllowing} plano(s).
-          </p>
-        )}
         {error && <Alert tone="error">{error}</Alert>}
       </div>
     </Modal>
@@ -348,12 +343,17 @@ export default function AdminModelsPage() {
     };
   }, [load]);
 
+  /** `path` com `id`: `POST /admin/models/:id/<path>`; sem `id` (só a marca inicial), `DELETE`. */
   async function run(id: string, path: string) {
     setBusyId(id);
     setError(null);
     setNotice(null);
     try {
-      await api(`/admin/models/${id}/${path}`, { method: 'POST' });
+      if (path === 'clear-initial') {
+        await api('/admin/models/initial', { method: 'DELETE' });
+      } else {
+        await api(`/admin/models/${id}/${path}`, { method: 'POST' });
+      }
       setModels(await load());
     } catch (e) {
       setError(message(e, 'Não foi possível concluir.'));
@@ -369,7 +369,7 @@ export default function AdminModelsPage() {
     <>
       <PageHeader
         title="Modelos de IA"
-        description="Custo em créditos por resposta, uso e média real cobrada pelo GPTMaker (últimos 30 dias)."
+        description="Custo em créditos por resposta, uso e média real cobrada pelo GPTMaker (últimos 30 dias). O padrão (fallback) é sempre do GPTMaker; o inicial para agentes novos é o modelo com que um agente nasce, e pode ser interno."
         actions={
           <>
             <button
@@ -446,6 +446,9 @@ export default function AdminModelsPage() {
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <code className="text-xs text-zinc-400">{m.code}</code>
                       {m.isDefault && <Badge tone="brand">Padrão</Badge>}
+                      {m.isDefaultForNewAgents && (
+                        <Badge tone="amber">Inicial p/ agentes novos</Badge>
+                      )}
                       {m.provider === 'openrouter' && <Badge tone="brand">Interno</Badge>}
                       {!m.active && <Badge tone="zinc">Inativo</Badge>}
                     </div>
@@ -522,9 +525,7 @@ export default function AdminModelsPage() {
                       </>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-xs text-zinc-600">
-                    {m.agentsUsing} agente(s) · {m.plansAllowing} plano(s)
-                  </td>
+                  <td className="px-4 py-3 text-xs text-zinc-600">{m.agentsUsing} agente(s)</td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap justify-end gap-1">
                       {busyId === m.id && <Spinner className="size-4" />}
@@ -578,7 +579,29 @@ export default function AdminModelsPage() {
                               Tornar padrão
                             </button>
                           )}
-                          {!m.isDefault && (
+                          {m.isDefaultForNewAgents ? (
+                            <button
+                              type="button"
+                              disabled={busyId === m.id}
+                              onClick={() => void run(m.id, 'clear-initial')}
+                              className={buttonClass('ghost', 'sm')}
+                            >
+                              Remover marca inicial
+                            </button>
+                          ) : (
+                            m.active &&
+                            m.capabilities?.supportsTools !== false && (
+                              <button
+                                type="button"
+                                disabled={busyId === m.id}
+                                onClick={() => void run(m.id, 'initial')}
+                                className={buttonClass('ghost', 'sm')}
+                              >
+                                Inicial para agentes novos
+                              </button>
+                            )
+                          )}
+                          {!m.isDefault && !m.isDefaultForNewAgents && (
                             <button
                               type="button"
                               disabled={busyId === m.id}
@@ -588,7 +611,7 @@ export default function AdminModelsPage() {
                               {m.active ? 'Inativar' : 'Ativar'}
                             </button>
                           )}
-                          {!m.isDefault && (
+                          {!m.isDefault && !m.isDefaultForNewAgents && (
                             <button
                               type="button"
                               onClick={() => setDialog({ kind: 'remove', model: m })}

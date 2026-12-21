@@ -6,6 +6,7 @@ import { messageLog, tenant } from '../../shared/database/schema/index';
 import { REDIS } from '../../shared/redis/redis.module';
 import { BitrixClient } from '../bitrix';
 import { EngineFailureRepository } from '../engine';
+import { HandoffEvents } from './handoff-events';
 import { HandoffNotes, noteFor } from './handoff-notes';
 import { HumanAttendance } from './human-attendance';
 import type { InboundMessage } from './inbound-message';
@@ -32,6 +33,7 @@ export class DeliveryFailureHandler {
     /** Marca no registro de falha do motor interno que o diálogo foi transferido (spec engine-call-trace). */
     @Optional() private readonly engineFailures?: EngineFailureRepository,
     @Optional() private readonly notes?: HandoffNotes,
+    @Optional() private readonly events?: HandoffEvents,
   ) {}
 
   async handle(
@@ -67,14 +69,22 @@ export class DeliveryFailureHandler {
         .from(tenant)
         .where(eq(tenant.id, message.tenantId));
       if (!row) throw new Error('tenant não encontrado');
+      const note = noteFor(message, 'FAILURE');
       await this.notes?.deliver({
-        ...noteFor(message, 'FAILURE'),
+        ...note,
         tenantId: message.tenantId,
         agentId: message.agentId,
         dialogId: message.dialogId,
       });
       await this.bitrix.call(Number(row.installationId), 'imopenlines.bot.session.operator', {
         CHAT_ID: message.chatId,
+      });
+      await this.events?.record({
+        tenantId: message.tenantId,
+        agentId: message.agentId,
+        dialogId: message.dialogId,
+        reason: note.reason,
+        ref: note.id,
       });
       // Com o diálogo no operador, as próximas mensagens não voltam ao motor (que falharia de
       // novo e transferiria outra vez); o agente só volta quando o Bitrix o põe em sessão nova.

@@ -18,6 +18,7 @@ const model = (id: string, name: string, engine: EngineKind): AvailableModel => 
   description: null,
   creditsPerResponse: 1,
   isDefault: false,
+  isInitial: false,
   engine,
 });
 const models = [

@@ -21,17 +21,8 @@ import { FakeOpenRouterCatalog } from '../support/openrouter';
 import { testPool } from '../support/postgres';
 import { POSTGRES_IMAGE } from '../support/postgres-image';
 
-const {
-  reconciliationAdjustment,
-  agent,
-  aiModel,
-  auditLog,
-  creditLedger,
-  planAllowedModel,
-  planEntitlement,
-  tenant,
-  usageDailyReal,
-} = schema;
+const { reconciliationAdjustment, agent, aiModel, auditLog, creditLedger, tenant, usageDailyReal } =
+  schema;
 const TZ = 'America/Sao_Paulo';
 
 // Catálogo de modelos no backoffice e média real por modelo (tarefas 15.3 e 14.3).
@@ -83,10 +74,6 @@ describe('backoffice: modelos de IA', () => {
       .values({ installationId: code, memberId: code, domain: `${code}.b24.com`, tenantCode: code })
       .returning();
     tenantId = t!.id;
-    await db
-      .insert(planEntitlement)
-      .values({ planSpaId: '13', planType: 'subscription', creditsPerCycle: 10 });
-    await db.insert(planAllowedModel).values({ planSpaId: '13', modelId: sol });
   });
 
   afterAll(async () => {
@@ -142,12 +129,11 @@ describe('backoffice: modelos de IA', () => {
     expect(list[0]).toMatchObject({
       isDefault: true,
       agentsUsing: 1,
-      plansAllowing: 0,
       insight: { average: 2, real: 42, responses: 21, suggestion: 2, stale: true },
     });
+    expect(list[1]).not.toHaveProperty('plansAllowing');
     expect(list[1]).toMatchObject({
       agentsUsing: 0,
-      plansAllowing: 1,
       insight: { average: null, suggestion: null, stale: false },
     });
   });

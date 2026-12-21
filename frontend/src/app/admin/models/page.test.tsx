@@ -28,8 +28,8 @@ const model = (over: Partial<AdminModelView> = {}): AdminModelView => ({
   creditsPerResponse: 1,
   active: true,
   isDefault: false,
+  isDefaultForNewAgents: false,
   agentsUsing: 0,
-  plansAllowing: 0,
   provider: 'gptmaker',
   openrouterModelId: null,
   restrictToTenants: false,
@@ -105,6 +105,10 @@ function route(path: string, init?: RequestInit) {
   }
   if (path.startsWith('/admin/tenants?')) return Promise.resolve(foundTenants);
   if (path === '/admin/models/interno-1/refresh-price') return Promise.resolve({ id: 'interno-1' });
+  if (path === '/admin/models/initial' && method === 'DELETE') return Promise.resolve(undefined);
+  if (/^\/admin\/models\/[^/]+\/initial$/.test(path) && method === 'POST') {
+    return Promise.resolve({ id: path.split('/')[3] });
+  }
   return Promise.reject(new Error(`rota inesperada ${method} ${path}`));
 }
 
@@ -130,6 +134,83 @@ describe('Modelos de IA no backoffice: modelos internos', () => {
     api.mockImplementation(route);
   });
   afterEach(cleanup);
+
+  describe('modelo inicial de agente novo', () => {
+    it('oferece "Inicial para agentes novos" a modelo ativo, interno ou do GPTMaker', async () => {
+      await renderPage();
+
+      for (const name of ['GPT-5 Mini', 'Mini interno']) {
+        expect(
+          within(rowOf(name)).getByRole('button', { name: 'Inicial para agentes novos' }),
+        ).toBeTruthy();
+      }
+    });
+
+    it('não oferece a marca a modelo inativo nem a modelo sem suporte a ferramentas', async () => {
+      models = [
+        model({ active: false }),
+        internalModel({
+          capabilities: {
+            supportsTools: false,
+            reasoning: false,
+            structuredOutputs: false,
+            parameters: [],
+            inputModalities: ['text'],
+            outputModalities: ['text'],
+          },
+        }),
+      ];
+      await renderPage();
+
+      expect(
+        within(rowOf('GPT-5 Mini')).queryByRole('button', { name: 'Inicial para agentes novos' }),
+      ).toBeNull();
+      expect(
+        within(rowOf('Mini interno')).queryByRole('button', { name: 'Inicial para agentes novos' }),
+      ).toBeNull();
+    });
+
+    it('marcar chama o endpoint do modelo e recarrega a lista', async () => {
+      await renderPage();
+      fireEvent.click(
+        within(rowOf('Mini interno')).getByRole('button', { name: 'Inicial para agentes novos' }),
+      );
+
+      await waitFor(() =>
+        expect(sent).toContainEqual(
+          expect.objectContaining({ method: 'POST', path: '/admin/models/interno-1/initial' }),
+        ),
+      );
+    });
+
+    it('o marcado mostra o selo, não pode ser inativado nem removido e a marca se remove', async () => {
+      models = [model(), internalModel({ isDefaultForNewAgents: true })];
+      await renderPage();
+
+      const row = rowOf('Mini interno');
+      expect(within(row).getByText('Inicial p/ agentes novos')).toBeTruthy();
+      expect(within(row).queryByRole('button', { name: 'Inativar' })).toBeNull();
+      expect(within(row).queryByRole('button', { name: 'Remover' })).toBeNull();
+      expect(within(row).queryByRole('button', { name: 'Inicial para agentes novos' })).toBeNull();
+
+      fireEvent.click(within(row).getByRole('button', { name: 'Remover marca inicial' }));
+      await waitFor(() =>
+        expect(sent).toContainEqual(
+          expect.objectContaining({ method: 'DELETE', path: '/admin/models/initial' }),
+        ),
+      );
+    });
+
+    it('SUPPORT consulta o selo, mas não vê as ações', async () => {
+      role = 'SUPPORT';
+      models = [model(), internalModel({ isDefaultForNewAgents: true })];
+      await renderPage();
+
+      const row = rowOf('Mini interno');
+      expect(within(row).getByText('Inicial p/ agentes novos')).toBeTruthy();
+      expect(within(row).queryByRole('button', { name: 'Remover marca inicial' })).toBeNull();
+    });
+  });
 
   describe('listagem', () => {
     it('distingue o modelo interno do GPTMaker com selo, preço gravado e situação de portais', async () => {

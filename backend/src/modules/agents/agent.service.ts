@@ -19,11 +19,7 @@ import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { currentContext } from '../../shared/context/request-context';
 import { DB, type Database } from '../../shared/database/database.module';
-import {
-  agentCreationAttempt,
-  agentIntention,
-  subscriptionState,
-} from '../../shared/database/schema/index';
+import { agentCreationAttempt, agentIntention } from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
 import { DistributedLock } from '../../shared/redis/distributed-lock';
 import { REDIS } from '../../shared/redis/redis.module';
@@ -118,16 +114,23 @@ export class AgentService {
 
   /**
    * Modelos que o tenant pode escolher, do mais barato ao mais caro: o padrão do catálogo e os
-   * liberados no plano (mesma regra da criação e da troca de modelo).
+   * disponíveis ao tenant, sem olhar o plano (mesma regra da criação e da troca de modelo).
    */
   async availableModels(tenantId: string): Promise<AvailableModel[]> {
-    const [models, planId] = await Promise.all([this.models.list(), this.planOf(tenantId)]);
-    const allowed = planId ? await this.models.listAllowedForPlan(planId, tenantId) : [];
+    const [models, allowed, initial] = await Promise.all([
+      this.models.list(),
+      this.models.listAvailable(tenantId),
+      this.models.resolveInitialFor(tenantId),
+    ]);
     const engineById = new Map(models.map((model) => [model.id, engineOf(model)]));
     const byId = new Map<string, AvailableModel>(
       allowed.map((model) => [
         model.id,
-        { ...model, engine: engineById.get(model.id) ?? ('gptmaker' as const) },
+        {
+          ...model,
+          isInitial: model.id === initial?.id,
+          engine: engineById.get(model.id) ?? ('gptmaker' as const),
+        },
       ]),
     );
     const fallback = models.find((model) => model.isDefault && model.active);
@@ -139,6 +142,7 @@ export class AgentService {
         description: fallback.description,
         creditsPerResponse: fallback.creditsPerResponse,
         isDefault: true,
+        isInitial: fallback.id === initial?.id,
         engine: engineOf(fallback),
       });
     }
@@ -214,8 +218,10 @@ export class AgentService {
         );
         const catalog = await this.models.list();
         const current = catalog.find((m) => m.code === settings.prefferModel);
-        const model = await this.resolveModel(owner.tenantId, current?.id).catch(() =>
-          this.resolveModel(owner.tenantId, undefined),
+        // Agente que já existe no GPTMaker nunca recebe modelo interno: a queda é o padrão do
+        // catálogo, não o modelo inicial de agente novo.
+        const model = await this.resolveModel(owner.tenantId, current?.id, false).catch(() =>
+          this.resolveModel(owner.tenantId, undefined, false),
         );
         const profile: Profile = {
           name: fromGptMakerName(remote.name ?? '').trim() || 'Agente',
@@ -334,7 +340,7 @@ export class AgentService {
 
       const modelChanged = input.modelId !== undefined && input.modelId !== current.modelId;
       const currentModel = (await this.modelsById()).get(current.modelId)!;
-      // Troca de modelo passa pela regra do plano; manter o atual não (plano pode ter mudado).
+      // Troca de modelo passa pela regra de disponibilidade; manter o atual não (pode ter mudado).
       const model = modelChanged
         ? await this.resolveModel(owner.tenantId, input.modelId)
         : currentModel;
@@ -732,14 +738,21 @@ export class AgentService {
   }
 
   /**
-   * Sem `modelId`, o padrão do catálogo (sempre ativo). Com `modelId`, o modelo precisa estar
-   * ativo e ser o padrão ou estar liberado no plano do tenant; tenant sem plano só tem o padrão.
+   * Sem `modelId`, o modelo inicial de agente novo, se o tenant pode usá-lo, e senão o padrão do
+   * catálogo, sempre ativo (spec ai-model-catalog, "Modelo inicial de agente novo"); `useInitial`
+   * falso pula o inicial. Com `modelId`, o modelo precisa estar ativo e ser o padrão ou estar
+   * disponível ao tenant (atribuível e, se interno, liberado ao portal); o plano não influencia.
    */
-  private async resolveModel(tenantId: string, modelId: string | undefined): Promise<AiModel> {
+  private async resolveModel(
+    tenantId: string,
+    modelId: string | undefined,
+    useInitial = true,
+  ): Promise<AiModel> {
     const models = await this.models.list();
     const model = modelId
       ? models.find((row) => row.id === modelId)
-      : models.find((row) => row.isDefault);
+      : ((useInitial ? await this.models.resolveInitialFor(tenantId) : undefined) ??
+        models.find((row) => row.isDefault));
     if (!modelId && !model) {
       throw new DomainError(
         'NO_DEFAULT_MODEL',
@@ -752,20 +765,8 @@ export class AgentService {
     assertAssignable(model);
     if (model.isDefault) return model;
 
-    const planId = await this.planOf(tenantId);
-    if (!planId || !(await this.models.isAllowedForTenant(planId, tenantId, model.id))) {
-      throw modelNotAllowed();
-    }
+    if (!(await this.models.isAvailableToTenant(tenantId, model.id))) throw modelNotAllowed();
     return model;
-  }
-
-  /** Plano da projeção local da assinatura (alimentada pelos eventos da plataforma). */
-  private async planOf(tenantId: string): Promise<string | null> {
-    const [row] = await this.db
-      .select({ planId: subscriptionState.planId })
-      .from(subscriptionState)
-      .where(eq(subscriptionState.tenantId, tenantId));
-    return row?.planId ?? null;
   }
 
   /**

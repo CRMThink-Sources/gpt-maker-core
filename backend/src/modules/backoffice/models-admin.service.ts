@@ -15,12 +15,7 @@ import type {
 } from '@gptmaker/contracts';
 import { eq, ne, sql } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
-import {
-  agent,
-  aiModelTenantAccess,
-  backofficeUser,
-  planAllowedModel,
-} from '../../shared/database/schema/index';
+import { agent, aiModelTenantAccess, backofficeUser } from '../../shared/database/schema/index';
 import {
   type AiModel,
   InternalModelService,
@@ -35,6 +30,7 @@ const snapshot = (model: AiModel) => ({
   creditsPerResponse: model.creditsPerResponse,
   active: model.active,
   isDefault: model.isDefault,
+  isDefaultForNewAgents: model.isDefaultForNewAgents,
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -83,16 +79,12 @@ export class ModelsAdminService {
 
   async list(): Promise<AdminModelView[]> {
     const models = await this.catalog.list();
-    const [using, allowing, tenantAccess, drifts, capabilityDrifts, insights] = await Promise.all([
+    const [using, tenantAccess, drifts, capabilityDrifts, insights] = await Promise.all([
       this.db
         .select({ modelId: agent.modelId, total: sql<number>`count(*)::int` })
         .from(agent)
         .where(ne(agent.status, 'DELETED'))
         .groupBy(agent.modelId),
-      this.db
-        .select({ modelId: planAllowedModel.modelId, total: sql<number>`count(*)::int` })
-        .from(planAllowedModel)
-        .groupBy(planAllowedModel.modelId),
       this.db
         .select({ modelId: aiModelTenantAccess.modelId, total: sql<number>`count(*)::int` })
         .from(aiModelTenantAccess)
@@ -110,8 +102,8 @@ export class ModelsAdminService {
         creditsPerResponse: model.creditsPerResponse,
         active: model.active,
         isDefault: model.isDefault,
+        isDefaultForNewAgents: model.isDefaultForNewAgents,
         agentsUsing: using.find((u) => u.modelId === model.id)?.total ?? 0,
-        plansAllowing: allowing.find((a) => a.modelId === model.id)?.total ?? 0,
         provider: model.provider,
         openrouterModelId: model.openrouterModelId,
         restrictToTenants: model.restrictToTenants,
@@ -260,6 +252,27 @@ export class ModelsAdminService {
     const after = await this.catalog.update(id, input, actor);
     await this.record(actor, 'model.updated', id, snapshot(before), snapshot(after));
     return after;
+  }
+
+  async setInitialForNewAgents(id: string, actor: string): Promise<AiModel> {
+    const previous = (await this.catalog.list()).find((model) => model.isDefaultForNewAgents);
+    const model = (await this.catalog.setInitialForNewAgents(id))!;
+    await this.record(
+      actor,
+      'model.initial_set',
+      id,
+      previous ? { modelId: previous.id } : null,
+      snapshot(model),
+    );
+    return model;
+  }
+
+  /** Sem modelo marcado não há o que limpar, então nada é auditado. */
+  async clearInitialForNewAgents(actor: string): Promise<void> {
+    const previous = (await this.catalog.list()).find((model) => model.isDefaultForNewAgents);
+    if (!previous) return;
+    await this.catalog.setInitialForNewAgents(null);
+    await this.record(actor, 'model.initial_cleared', previous.id, snapshot(previous), null);
   }
 
   async setDefault(id: string, actor: string): Promise<AiModel> {

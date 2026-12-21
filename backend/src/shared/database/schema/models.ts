@@ -31,6 +31,11 @@ export const aiModel = pgTable(
     creditsPerResponse: integer('credits_per_response').notNull(),
     active: boolean('active').notNull().default(true),
     isDefault: boolean('is_default').notNull().default(false),
+    /**
+     * Modelo com que um agente novo nasce (spec ai-model-catalog, "Modelo inicial de agente novo").
+     * Separado do padrão, que é o fallback universal e nunca é interno; este pode ser interno.
+     */
+    isDefaultForNewAgents: boolean('is_default_for_new_agents').notNull().default(false),
     /** Spec openrouter-models: modelo interno (`openrouter`) usa o id do OpenRouter também em `code`. */
     provider: aiModelProvider('provider').notNull().default('gptmaker'),
     openrouterModelId: text('openrouter_model_id'),
@@ -62,6 +67,10 @@ export const aiModel = pgTable(
     uniqueIndex('ai_model_default_uq')
       .on(t.isDefault)
       .where(sql`${t.isDefault} and ${t.deletedAt} is null`),
+    // No máximo um modelo inicial de agente novo.
+    uniqueIndex('ai_model_initial_uq')
+      .on(t.isDefaultForNewAgents)
+      .where(sql`${t.isDefaultForNewAgents} and ${t.deletedAt} is null`),
     check('ai_model_credits_positive', sql`${t.creditsPerResponse} > 0`),
     // Modelo interno exige o id do OpenRouter e a foto de preço completa.
     check(

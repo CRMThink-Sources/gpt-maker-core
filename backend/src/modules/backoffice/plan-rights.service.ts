@@ -5,13 +5,11 @@ import { inArray, sql } from 'drizzle-orm';
 import { DB, type Database } from '../../shared/database/database.module';
 import {
   backofficeUser,
-  planAllowedModel,
   planEntitlement,
   subscriptionState,
 } from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
 import { PlatformApiClient } from '../../shared/platform/platform-api.client';
-import { ModelCatalogService } from '../models';
 import { AuditService } from './audit.service';
 
 type Rights = typeof planEntitlement.$inferSelect;
@@ -19,7 +17,7 @@ type Rights = typeof planEntitlement.$inferSelect;
 /**
  * Direitos dos planos no backoffice (spec admin-backoffice, "Gestão de direitos dos planos";
  * tarefa 15.2). Preço, intervalo e preço Stripe ficam no SPA 1138 (lidos da plataforma); aqui só
- * o que o app concede: créditos, modelos permitidos e limites de treinamento. Créditos valem a
+ * o que o app concede: créditos e limites de treinamento (os modelos não variam por plano). Créditos valem a
  * partir do próximo ciclo de quem já assina (o `GRANT` é calculado na virada).
  */
 @Injectable()
@@ -28,7 +26,6 @@ export class PlanRightsService {
 
   constructor(
     private readonly platform: PlatformApiClient,
-    private readonly models: ModelCatalogService,
     private readonly audit: AuditService,
     @Inject(DB) private readonly db: Database,
   ) {}
@@ -43,15 +40,13 @@ export class PlanRightsService {
       platformError = true;
       this.logger.warn({ err: error }, 'planos da plataforma indisponíveis no backoffice');
     }
-    const [rights, allowed, subscribers, models, operators] = await Promise.all([
+    const [rights, subscribers, operators] = await Promise.all([
       this.db.select().from(planEntitlement),
-      this.db.select().from(planAllowedModel),
       this.db
         .select({ planId: subscriptionState.planId, total: sql<number>`count(*)::int` })
         .from(subscriptionState)
         .where(inArray(subscriptionState.status, ['trialing', 'active', 'past_due']))
         .groupBy(subscriptionState.planId),
-      this.models.list(),
       this.db.select({ id: backofficeUser.id, name: backofficeUser.name }).from(backofficeUser),
     ]);
     // `updated_by` guarda o id do operador (ou `manual`, dos cadastros feitos direto no banco).
@@ -62,7 +57,7 @@ export class PlanRightsService {
       const row = rightsOf.get(String(base.id));
       return {
         ...base,
-        rights: row ? { ...this.rightsView(row, allowed), updatedBy: nameOf(row.updatedBy) } : null,
+        rights: row ? { ...this.rightsView(row), updatedBy: nameOf(row.updatedBy) } : null,
         subscribers: subscribers.find((s) => s.planId === String(base.id))?.total ?? 0,
       };
     };
@@ -94,20 +89,7 @@ export class PlanRightsService {
     }
     plans.sort((a, b) => a.type.localeCompare(b.type) || a.amount - b.amount || a.id - b.id);
 
-    return {
-      plans,
-      models: models
-        .filter((model) => model.deletedAt === null)
-        .map((model) => ({
-          id: model.id,
-          code: model.code,
-          displayName: model.displayName,
-          creditsPerResponse: model.creditsPerResponse,
-          isDefault: model.isDefault,
-          active: model.active,
-        })),
-      platformError,
-    };
+    return { plans, platformError };
   }
 
   async update(
@@ -124,23 +106,6 @@ export class PlanRightsService {
       );
     }
     const subscription = input.type === 'subscription';
-    // Modelos validados antes de gravar qualquer coisa: só ativos e não removidos.
-    if (subscription && input.allowedModelIds.length) {
-      const valid = new Set(
-        (await this.models.list())
-          .filter((model) => model.active && model.deletedAt === null)
-          .map((model) => model.id),
-      );
-      const invalid = input.allowedModelIds.filter((id) => !valid.has(id));
-      if (invalid.length) {
-        throw new DomainError(
-          'MODEL_NOT_AVAILABLE',
-          'Só modelos ativos podem ser permitidos no plano.',
-          HttpStatus.UNPROCESSABLE_ENTITY,
-          { modelIds: invalid },
-        );
-      }
-    }
     const values = {
       planType: input.type,
       active: input.active,
@@ -154,12 +119,6 @@ export class PlanRightsService {
       .insert(planEntitlement)
       .values({ planSpaId: String(planId), ...values })
       .onConflictDoUpdate({ target: planEntitlement.planSpaId, set: values });
-    // Valida os modelos (só ativos) e substitui a lista; pacote não tem modelos.
-    await this.models.setPlanAllowedModels(
-      String(planId),
-      { modelIds: subscription ? input.allowedModelIds : [] },
-      actor,
-    );
 
     const after = (await this.list()).plans.find((plan) => plan.id === planId)!;
     await this.audit.record({
@@ -173,17 +132,13 @@ export class PlanRightsService {
     return after;
   }
 
-  private rightsView(
-    row: Rights,
-    allowed: Array<typeof planAllowedModel.$inferSelect>,
-  ): NonNullable<AdminPlanView['rights']> {
+  private rightsView(row: Rights): NonNullable<AdminPlanView['rights']> {
     return {
       active: row.active,
       creditsPerCycle: row.creditsPerCycle,
       creditsPerPackage: row.creditsPerPackage,
       maxTrainings: row.maxTrainings,
       maxDocumentStorageMb: row.maxDocumentStorageMb,
-      allowedModelIds: allowed.filter((a) => a.planSpaId === row.planSpaId).map((a) => a.modelId),
       updatedBy: row.updatedBy,
       updatedAt: row.updatedAt.toISOString(),
     };

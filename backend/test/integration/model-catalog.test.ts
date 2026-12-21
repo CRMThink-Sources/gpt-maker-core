@@ -3,9 +3,10 @@ import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers
 import { eq } from 'drizzle-orm';
 import { drizzle, NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { GptMakerClient } from '../../src/modules/gptmaker/gptmaker.client';
 import { GptMakerResilience } from '../../src/modules/gptmaker/gptmaker.resilience';
+import { configureInternalEngine } from '../../src/modules/models/internal-model-guard';
 import { ModelCatalogService } from '../../src/modules/models/model-catalog.service';
 import { SEED_DEFAULT_MODEL, SEED_MODELS, seedAiModels } from '../../src/modules/models/model-seed';
 import { configureFieldCipher } from '../../src/shared/crypto/field-cipher';
@@ -15,15 +16,7 @@ import { WireMock } from '../support/wiremock';
 import { testPool } from '../support/postgres';
 import { POSTGRES_IMAGE } from '../support/postgres-image';
 
-const {
-  agent,
-  agentIntention,
-  aiModel,
-  aiModelCostHistory,
-  planAllowedModel,
-  planEntitlement,
-  tenant,
-} = schema;
+const { agent, agentIntention, aiModel, aiModelCostHistory, aiModelTenantAccess, tenant } = schema;
 const ACTOR = 'operator:test';
 
 describe('catálogo de modelos', () => {
@@ -80,13 +73,6 @@ describe('catálogo de modelos', () => {
     return row!;
   }
 
-  async function newPlan(planSpaId = `plan-${randomUUID()}`) {
-    await db
-      .insert(planEntitlement)
-      .values({ planSpaId, planType: 'subscription', creditsPerCycle: 1000 });
-    return planSpaId;
-  }
-
   beforeAll(async () => {
     [postgres, wiremock] = await Promise.all([
       new PostgreSqlContainer(POSTGRES_IMAGE).start(),
@@ -116,11 +102,10 @@ describe('catálogo de modelos', () => {
 
   beforeEach(async () => {
     await wiremock.reset();
-    await db.delete(planAllowedModel);
-    await db.delete(planEntitlement);
     await db.delete(agentIntention);
     await db.delete(agent);
     await db.delete(aiModelCostHistory);
+    await db.delete(aiModelTenantAccess);
     await db.delete(aiModel);
   });
 
@@ -223,8 +208,6 @@ describe('catálogo de modelos', () => {
     it('migra agentes para o substituto (settings no GPTMaker) e faz soft delete', async () => {
       const old = await model('GPT_5');
       const replacement = await model('GPT_5_MINI');
-      const plan = await newPlan();
-      await catalog.setPlanAllowedModels(plan, { modelIds: [old.id, replacement.id] }, ACTOR);
       const active = await newAgent(old.id);
       // Fora de sincronia: só migra localmente (sem stub, uma chamada ao GPTMaker falharia).
       await newAgent(old.id, 'OUT_OF_SYNC');
@@ -250,7 +233,7 @@ describe('catálogo de modelos', () => {
       const [removed] = await db.select().from(aiModel).where(eq(aiModel.id, old.id));
       expect(removed).toMatchObject({ active: false });
       expect(removed!.deletedAt).toBeInstanceOf(Date);
-      expect(await catalog.listAllowedForPlan(plan)).toEqual([
+      expect(await catalog.listAvailable(randomUUID())).toEqual([
         expect.objectContaining({ id: replacement.id }),
       ]);
     });
@@ -343,48 +326,192 @@ describe('catálogo de modelos', () => {
     });
   });
 
-  describe('modelos por plano', () => {
-    it('oferece só modelos ativos permitidos, com custo, do mais barato ao mais caro', async () => {
-      const cheap = await model('GPT_5_MINI', { cost: 1 });
-      const pricey = await model('GPT_5', { cost: 4 });
-      const other = await model('CLAUDE_4_5_HAIKU', { cost: 3 });
-      const plan = await newPlan();
-      await catalog.setPlanAllowedModels(
-        plan,
-        { modelIds: [pricey.id, cheap.id, cheap.id] },
-        ACTOR,
-      );
+  describe('disponibilidade de modelos (sem plano)', () => {
+    it('oferece só modelos ativos, com custo, do mais barato ao mais caro', async () => {
+      await model('GPT_5', { cost: 4 });
+      await model('GPT_5_MINI', { cost: 1 });
+      const inactive = await model('CLAUDE_4_5_HAIKU', { cost: 3, active: false });
+      const tenantId = randomUUID();
 
       expect(
-        (await catalog.listAllowedForPlan(plan)).map((m) => [m.code, m.creditsPerResponse]),
+        (await catalog.listAvailable(tenantId)).map((m) => [m.code, m.creditsPerResponse]),
       ).toEqual([
         ['GPT_5_MINI', 1],
         ['GPT_5', 4],
       ]);
-      expect(await catalog.isAllowedForPlan(plan, other.id)).toBe(false);
-
-      await catalog.deactivate(pricey.id);
-      expect((await catalog.listAllowedForPlan(plan)).map((m) => m.code)).toEqual(['GPT_5_MINI']);
-      expect(await catalog.isAllowedForPlan(plan, pricey.id)).toBe(false);
-      const [entitlement] = await db
-        .select()
-        .from(planEntitlement)
-        .where(eq(planEntitlement.planSpaId, plan));
-      expect(entitlement!.updatedBy).toBe(ACTOR);
+      expect(await catalog.isAvailableToTenant(tenantId, inactive.id)).toBe(false);
     });
 
-    it('recusa plano inexistente e modelo inativo', async () => {
-      const inactive = await model('GPT_5', { active: false });
-      await expect(
-        errorOf(catalog.setPlanAllowedModels('nao-existe', { modelIds: [] }, ACTOR)),
-      ).resolves.toMatchObject({ code: 'PLAN_NOT_FOUND' });
-      const plan = await newPlan();
-      await expect(
-        errorOf(catalog.setPlanAllowedModels(plan, { modelIds: [inactive.id] }, ACTOR)),
-      ).resolves.toMatchObject({
-        code: 'MODEL_NOT_AVAILABLE',
-        details: { modelIds: [inactive.id] },
+    it('o mesmo resultado para qualquer tenant, sem consultar plano', async () => {
+      const row = await model('GPT_5');
+      expect(await catalog.isAvailableToTenant(randomUUID(), row.id)).toBe(true);
+      expect(await catalog.isAvailableToTenant(randomUUID(), row.id)).toBe(true);
+    });
+
+    it('modelo desativado ou removido deixa de ser oferecido', async () => {
+      const keep = await model('GPT_5_MINI', { cost: 1 });
+      const pricey = await model('GPT_5', { cost: 4 });
+      const tenantId = randomUUID();
+
+      await catalog.deactivate(pricey.id);
+      expect((await catalog.listAvailable(tenantId)).map((m) => m.code)).toEqual(['GPT_5_MINI']);
+      expect(await catalog.isAvailableToTenant(tenantId, pricey.id)).toBe(false);
+
+      await catalog.remove(pricey.id);
+      expect(await catalog.isAvailableToTenant(tenantId, pricey.id)).toBe(false);
+      expect(await catalog.isAvailableToTenant(tenantId, keep.id)).toBe(true);
+    });
+  });
+
+  describe('modelo inicial de agente novo', () => {
+    afterEach(() => configureInternalEngine(false));
+
+    /** Modelo interno (OpenRouter): cadastrado direto, sem passar pelo catálogo do OpenRouter. */
+    async function internal(supportsTools: boolean | null = null) {
+      const code = `openai/interno-${randomBytes(3).toString('hex')}`;
+      const [row] = await db
+        .insert(aiModel)
+        .values({
+          code,
+          displayName: code,
+          creditsPerResponse: 2,
+          provider: 'openrouter',
+          openrouterModelId: code,
+          pricePromptUsd: '0.0000004',
+          priceCompletionUsd: '0.0000016',
+          priceSnapshotAt: new Date(),
+          supportsTools,
+        })
+        .returning();
+      return row!;
+    }
+
+    it('marca única: marcar um modelo desmarca o anterior', async () => {
+      const a = await model('GPT_5');
+      const b = await model('GPT_5_MINI');
+      await catalog.setInitialForNewAgents(a.id);
+      await catalog.setInitialForNewAgents(b.id);
+      expect((await catalog.get(a.id)).isDefaultForNewAgents).toBe(false);
+      expect((await catalog.get(b.id)).isDefaultForNewAgents).toBe(true);
+    });
+
+    it('pode ser interno e não altera o padrão', async () => {
+      const base = await model('GPT_5_MINI', { isDefault: true });
+      const interno = await internal();
+      await expect(catalog.setInitialForNewAgents(interno.id)).resolves.toMatchObject({
+        id: interno.id,
+        isDefaultForNewAgents: true,
       });
+      expect((await catalog.get(base.id)).isDefault).toBe(true);
+      expect((await catalog.get(interno.id)).isDefault).toBe(false);
+      // O padrão segue recusando modelo interno.
+      await expect(errorOf(catalog.setDefault(interno.id))).resolves.toMatchObject({
+        code: 'MODEL_INTERNAL_NOT_DEFAULT',
+      });
+    });
+
+    it('setDefault não mexe na marca do modelo inicial', async () => {
+      const a = await model('GPT_5');
+      const b = await model('GPT_5_MINI');
+      await catalog.setInitialForNewAgents(a.id);
+      await catalog.setDefault(b.id);
+      expect((await catalog.get(a.id)).isDefaultForNewAgents).toBe(true);
+    });
+
+    it('recusa modelo inativo, sem ferramentas e inexistente; a marca atual permanece', async () => {
+      const keep = await model('GPT_5');
+      await catalog.setInitialForNewAgents(keep.id);
+      const inactive = await model('GPT_5_MINI', { active: false });
+      const noTools = await internal(false);
+
+      await expect(errorOf(catalog.setInitialForNewAgents(inactive.id))).resolves.toMatchObject({
+        code: 'MODEL_INACTIVE',
+      });
+      await expect(errorOf(catalog.setInitialForNewAgents(noTools.id))).resolves.toMatchObject({
+        code: 'MODEL_LACKS_TOOLS',
+      });
+      await expect(errorOf(catalog.setInitialForNewAgents(randomUUID()))).resolves.toMatchObject({
+        code: 'MODEL_NOT_FOUND',
+      });
+      expect((await catalog.get(keep.id)).isDefaultForNewAgents).toBe(true);
+    });
+
+    it('capacidade desconhecida (null) não impede a marca', async () => {
+      const unknown = await internal(null);
+      await expect(catalog.setInitialForNewAgents(unknown.id)).resolves.toMatchObject({
+        isDefaultForNewAgents: true,
+      });
+    });
+
+    it('recusa desativar e remover o modelo marcado, até a marca sair', async () => {
+      const row = await model('GPT_5');
+      await catalog.setInitialForNewAgents(row.id);
+      await expect(errorOf(catalog.deactivate(row.id))).resolves.toMatchObject({
+        code: 'MODEL_IS_INITIAL',
+      });
+      await expect(errorOf(catalog.remove(row.id))).resolves.toMatchObject({
+        code: 'MODEL_IS_INITIAL',
+      });
+
+      await catalog.setInitialForNewAgents(null);
+      await expect(catalog.deactivate(row.id)).resolves.toMatchObject({ active: false });
+    });
+
+    it('desmarcar não escolhe outro modelo e não toca em agentes', async () => {
+      const row = await model('GPT_5');
+      const a = await newAgent(row.id);
+      await catalog.setInitialForNewAgents(row.id);
+      await expect(catalog.setInitialForNewAgents(null)).resolves.toBeNull();
+      expect((await catalog.get(row.id)).isDefaultForNewAgents).toBe(false);
+      const [current] = await db.select().from(agent).where(eq(agent.id, a.id));
+      expect(current!.modelId).toBe(row.id);
+    });
+
+    it('resolveInitialFor: sem marca, nada', async () => {
+      await model('GPT_5');
+      await expect(catalog.resolveInitialFor(randomUUID())).resolves.toBeUndefined();
+    });
+
+    it('resolveInitialFor: modelo do GPTMaker marcado vale para qualquer tenant', async () => {
+      const row = await model('GPT_5');
+      await catalog.setInitialForNewAgents(row.id);
+      await expect(catalog.resolveInitialFor(randomUUID())).resolves.toMatchObject({
+        id: row.id,
+      });
+    });
+
+    it('resolveInitialFor: interno só com o motor ligado', async () => {
+      const interno = await internal();
+      await catalog.setInitialForNewAgents(interno.id);
+      const tenantId = randomUUID();
+
+      configureInternalEngine(false);
+      await expect(catalog.resolveInitialFor(tenantId)).resolves.toBeUndefined();
+      configureInternalEngine(true);
+      await expect(catalog.resolveInitialFor(tenantId)).resolves.toMatchObject({
+        id: interno.id,
+      });
+    });
+
+    it('resolveInitialFor: interno restrito a portais só vale para a lista', async () => {
+      configureInternalEngine(true);
+      const interno = await internal();
+      await catalog.setInitialForNewAgents(interno.id);
+      await db.update(aiModel).set({ restrictToTenants: true }).where(eq(aiModel.id, interno.id));
+      const { tenantId: listed } = await newAgent(interno.id);
+      await db
+        .insert(aiModelTenantAccess)
+        .values({ modelId: interno.id, tenantId: listed, createdBy: ACTOR });
+
+      await expect(catalog.resolveInitialFor(listed)).resolves.toMatchObject({ id: interno.id });
+      await expect(catalog.resolveInitialFor(randomUUID())).resolves.toBeUndefined();
+    });
+
+    it('resolveInitialFor: modelo inativado por fora deixa de valer', async () => {
+      const row = await model('GPT_5');
+      await catalog.setInitialForNewAgents(row.id);
+      await db.update(aiModel).set({ active: false }).where(eq(aiModel.id, row.id));
+      await expect(catalog.resolveInitialFor(randomUUID())).resolves.toBeUndefined();
     });
   });
 

@@ -33,7 +33,8 @@
       "intentions": "Intenciones",
       "triggers": "Disparadores",
       "chats": "Conversaciones",
-      "gaps": "Brechas"
+      "gaps": "Brechas",
+      "results": "Resultados"
     },
     "test": "Probar",
     "description": "{type} · creado el {date}",

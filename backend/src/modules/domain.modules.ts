@@ -24,6 +24,7 @@ import { EngineToolsModule } from './engine-tools';
 import { ChatsModule } from './chats';
 import { ResponseAnalysisModule } from './response-analysis';
 import { KnowledgeGapsModule } from './knowledge-gaps';
+import { ResultsModule } from './results';
 
 /** Módulos de domínio, carregados pelos dois papéis. */
 export const DOMAIN_MODULES = [
@@ -53,4 +54,5 @@ export const DOMAIN_MODULES = [
   ChatsModule,
   ResponseAnalysisModule,
   KnowledgeGapsModule,
+  ResultsModule,
 ];

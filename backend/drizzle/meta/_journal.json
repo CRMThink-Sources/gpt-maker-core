@@ -344,6 +344,20 @@
       "when": 1797857405967,
       "tag": "0048_safe_frog_thor",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797865412079,
+      "tag": "0049_black_random",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797873519409,
+      "tag": "0050_fast_felicia_hardy",
+      "breakpoints": true
     }
   ]
 }

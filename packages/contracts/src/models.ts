@@ -36,11 +36,6 @@ export const removeModelSchema = z.object({
 });
 export type RemoveModelInput = z.input<typeof removeModelSchema>;
 
-export const planAllowedModelsSchema = z.object({
-  modelIds: z.array(z.uuid()).max(100),
-});
-export type PlanAllowedModelsInput = z.input<typeof planAllowedModelsSchema>;
-
 // ---- Modelos internos via OpenRouter (spec openrouter-models)
 
 export const aiModelProviderSchema = z.enum(['gptmaker', 'openrouter']);
