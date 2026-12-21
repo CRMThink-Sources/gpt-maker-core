@@ -9,6 +9,7 @@ const model = (id: string, engine: AvailableModel['engine']): AvailableModel => 
   description: null,
   creditsPerResponse: 1,
   isDefault: false,
+  isInitial: false,
   engine,
 });
 const models = [model('gpt', 'gptmaker'), model('interno', 'internal')];

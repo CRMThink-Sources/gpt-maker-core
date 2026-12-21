@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle, NodePgDatabase } from 'drizzle-orm/node-postgres';
 import Redis from 'ioredis';
 import type { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Env } from '../../src/config/env';
 import { AgentAccessPolicy } from '../../src/modules/agents/agent-access.policy';
 import { type AgentChange, AgentEvents } from '../../src/modules/agents/agent-events';
@@ -1087,6 +1087,85 @@ describe('serviço de agentes', () => {
 
     const rowOf = async (id: string) => (await db.select().from(agent).where(eq(agent.id, id)))[0]!;
 
+    describe('modelo inicial de agente novo', () => {
+      // O catálogo persiste entre testes; sem limpar, a marca mudaria o modelo dos demais.
+      afterEach(async () => {
+        configureInternalEngine(true);
+        await db.update(aiModel).set({ isDefaultForNewAgents: false });
+      });
+
+      const markInitial = (id: string) =>
+        db.update(aiModel).set({ isDefaultForNewAgents: true }).where(eq(aiModel.id, id));
+
+      it('sem modelo informado, o agente nasce no modelo inicial interno, sem tocar o GPTMaker', async () => {
+        const internal = await internalModel();
+        await markInitial(internal.id);
+
+        const view = await service.create(owner, form());
+
+        expect(await remoteWrites()).toBe(0);
+        expect(view.engine).toBe('internal');
+        expect(view.model.id).toBe(internal.id);
+      });
+
+      it('a lista de modelos indica o inicial e só ele', async () => {
+        const internal = await internalModel();
+        await markInitial(internal.id);
+
+        const models = await service.availableModels(owner.tenantId);
+
+        expect(models.filter((m) => m.isInitial).map((m) => m.id)).toEqual([internal.id]);
+        expect(models.find((m) => m.isDefault)).toMatchObject({ isInitial: false });
+      });
+
+      it('o modelo escolhido no formulário prevalece sobre o inicial', async () => {
+        const internal = await internalModel();
+        await markInitial(internal.id);
+
+        const view = await service.create(owner, form({ modelId: premiumModel.id }));
+
+        expect(view.engine).toBe('gptmaker');
+        expect(view.model.id).toBe(premiumModel.id);
+      });
+
+      it('portal fora da liberação cai no padrão do catálogo, sem erro', async () => {
+        const internal = await internalModel();
+        await markInitial(internal.id);
+        await db
+          .update(aiModel)
+          .set({ restrictToTenants: true })
+          .where(eq(aiModel.id, internal.id));
+
+        const view = await service.create(owner, form());
+
+        expect(view.engine).toBe('gptmaker');
+        expect(view.model.id).toBe(defaultModel.id);
+        expect((await service.availableModels(owner.tenantId)).some((m) => m.isInitial)).toBe(
+          false,
+        );
+      });
+
+      it('com o motor desligado, o inicial interno não vale e vai o padrão', async () => {
+        const internal = await internalModel();
+        await markInitial(internal.id);
+        configureInternalEngine(false);
+
+        const view = await service.create(owner, form());
+
+        expect(view.engine).toBe('gptmaker');
+        expect(view.model.id).toBe(defaultModel.id);
+      });
+
+      it('modelo inicial do GPTMaker também vale para agente novo', async () => {
+        await markInitial(premiumModel.id);
+
+        const view = await service.create(owner, form());
+
+        expect(view.model.id).toBe(premiumModel.id);
+        expect(view.engine).toBe('gptmaker');
+      });
+    });
+
     it('criação com modelo interno não toca o GPTMaker e grava agente sem id remoto', async () => {
       const internal = await internalModel();
 
@@ -1472,6 +1551,31 @@ describe('serviço de agentes', () => {
       const view = await service.adopt(owner, ORPHAN);
       expect(view).toMatchObject({ status: 'ACTIVE', model: { id: premiumModel.id } });
       expect(await wiremock.count('PUT', `/v2/agent/${ORPHAN}/settings`)).toBe(0);
+    });
+
+    it('modelo desconhecido cai no padrão do catálogo, nunca no inicial interno', async () => {
+      const internal = await internalModel();
+      await db
+        .update(aiModel)
+        .set({ isDefaultForNewAgents: true })
+        .where(eq(aiModel.id, internal.id));
+      configureInternalEngine(true);
+      try {
+        await stubOrphan(
+          { name: 'Suporte', status: 'ACTIVE', type: 'SUPPORT', communicationType: 'NORMAL' },
+          'MODELO_QUE_NAO_EXISTE',
+        );
+        const view = await service.adopt(owner, ORPHAN);
+
+        // Agente que existe no GPTMaker não pode receber modelo interno.
+        expect(view.model.id).toBe(defaultModel.id);
+        expect(await wiremock.bodies('PUT', `/v2/agent/${ORPHAN}/settings`)).toEqual([
+          { prefferModel: 'GPT_5_MINI' },
+        ]);
+      } finally {
+        configureInternalEngine(false);
+        await db.update(aiModel).set({ isDefaultForNewAgents: false });
+      }
     });
 
     it('já vinculado ou removido no app: recusado sem tocar no GPTMaker', async () => {

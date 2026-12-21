@@ -1,0 +1,2 @@
+ALTER TABLE "ai_model" ADD COLUMN "is_default_for_new_agents" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "ai_model_initial_uq" ON "ai_model" USING btree ("is_default_for_new_agents") WHERE "ai_model"."is_default_for_new_agents" and "ai_model"."deleted_at" is null;
