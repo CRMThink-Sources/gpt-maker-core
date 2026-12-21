@@ -1,0 +1,35 @@
+{
+  "page": {
+    "loadFailed": "Não foi possível carregar os resultados.",
+    "periodLabel": "Período",
+    "period": { "7": "7 dias", "30": "30 dias", "90": "90 dias" },
+    "emptyTitle": "Ainda sem conversas no período",
+    "emptyDescription": "Quando o atendente conversar com clientes, os resultados aparecem aqui.",
+    "trackingSince": "Motivos contados desde {date}.",
+    "trackingNone": "Os motivos das transferências passam a ser registrados a partir de agora."
+  },
+  "cards": {
+    "conversations": "Conversas",
+    "withoutHandoff": "Sem transferência",
+    "handedOff": "Transferidas",
+    "repliedMessages": "Mensagens respondidas"
+  },
+  "reasons": {
+    "title": "Transferências por motivo",
+    "empty": "Nenhuma transferência no período.",
+    "INTENTION": "Pediu um atendente",
+    "LIMIT": "Limite de mensagens",
+    "INACTIVITY": "Sem resposta do cliente",
+    "OUT_OF_HOURS": "Fora do horário",
+    "CRM_OUTBOUND": "Atendente respondeu pelo CRM",
+    "NO_CREDIT": "Sem créditos",
+    "FAILURE": "Falha na resposta"
+  },
+  "heatmap": {
+    "title": "Horários de maior movimento",
+    "timezone": "Dias e horas no fuso {timezone}.",
+    "cell": "{day}, {hour}h: {count, plural, one {# mensagem} other {# mensagens}}",
+    "dayColumn": "Dia",
+    "days": { "0": "Dom", "1": "Seg", "2": "Ter", "3": "Qua", "4": "Qui", "5": "Sex", "6": "Sáb" }
+  }
+}

@@ -33,7 +33,8 @@
       "intentions": "Intents",
       "triggers": "Triggers",
       "chats": "Chats",
-      "gaps": "Gaps"
+      "gaps": "Gaps",
+      "results": "Results"
     },
     "test": "Test",
     "description": "{type} · created on {date}",

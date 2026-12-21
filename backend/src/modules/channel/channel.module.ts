@@ -16,6 +16,7 @@ import { ChatbotService } from './chatbot.service';
 import { ConversationService } from './conversation.service';
 import { HandoffNotePublisher } from './handoff-note.publisher';
 import { HandoffNoteSender } from './handoff-note.sender';
+import { HandoffEvents } from './handoff-events';
 import { HandoffNotes } from './handoff-notes';
 import { HumanAttendance } from './human-attendance';
 import { DialogSession } from './dialog-session';
@@ -50,6 +51,7 @@ import { TransferConsumer } from './transfer.consumer';
     DeliveryFailureHandler,
     HumanAttendance,
     HumanHandoff,
+    HandoffEvents,
     HandoffNotes,
     HandoffNoteSender,
     HandoffNotePublisher,

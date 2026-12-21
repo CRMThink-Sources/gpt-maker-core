@@ -9,6 +9,7 @@ export * from './backoffice';
 export * from './billing';
 export * from './crm';
 export * from './engine';
+export * from './handoff-events';
 export * from './knowledge';
 export * from './knowledge-gaps';
 export * from './models';

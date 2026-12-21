@@ -1,7 +1,8 @@
+import type { HandoffReasonCode } from '@gptmaker/contracts';
 import type { InboundMessage } from './inbound-message';
 
-export type HandoffReason =
-  'INTENTION' | 'LIMIT' | 'INACTIVITY' | 'OUT_OF_HOURS' | 'CRM_OUTBOUND' | 'NO_CREDIT' | 'FAILURE';
+/** Motivo da transferência: o mesmo código do contrato (painel de resultados). */
+export type HandoffReason = HandoffReasonCode;
 
 export interface HandoffNoteRequest {
   reason: HandoffReason;
