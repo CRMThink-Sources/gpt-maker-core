@@ -36,8 +36,8 @@ export type ProjectionOutcome =
  * como itens dela; toda mudança da projeção avisa o `TenantLifecycle` (`onAccessChanged`), que
  * reativa ou inativa os agentes. `past_due` marca o fim da carência (`grace_until`, 12.5), e
  * `recovered`/`renewed`/`activated` a limpam. `plan_changed`: upgrade imediato concede o
- * proporcional dos créditos; downgrade guarda o plano futuro até a renovação (12.6). Os modelos
- * dos agentes seguem o plano pelo `onAccessChanged` (`AgentPlanModels`). `charge.refunded` e
+ * proporcional dos créditos; downgrade guarda o plano futuro até a renovação (12.6). O plano não
+ * restringe modelos, então a troca de plano não altera o modelo dos agentes. `charge.refunded` e
  * `charge.disputed` removem os créditos da cobrança ainda não gastos e deduzem o resto dos próximos
  * ciclos (12.8).
  */

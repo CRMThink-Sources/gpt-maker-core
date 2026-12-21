@@ -31,7 +31,6 @@ interface Texts {
   credit80: (input: { percent: number; remaining: string }) => string;
   creditZero: string;
   paymentFailed: (input: { deadline: string | null; link: string | null }) => string;
-  modelDowngraded: (input: { agents: string; plural: boolean; model: string }) => string;
   test: string;
 }
 
@@ -48,8 +47,6 @@ const TEXTS: Record<Locale, Texts> = {
       } Você pode atualizar o cartão em "Créditos e plano" > "Gerenciar pagamento".${
         link ? ` [URL=${link}]Pagar a fatura[/URL].` : ''
       }`,
-    modelDowngraded: ({ agents, plural, model }) =>
-      `${APP}: o plano atual não inclui o modelo de IA ${plural ? 'dos agentes' : 'do agente'} ${agents}. ${plural ? 'Eles passaram' : 'Ele passou'} a usar o ${model}. Os modelos disponíveis estão na edição de cada agente.`,
     test: `${APP}: este é um aviso de teste. É assim que você vai receber os alertas de créditos e de pagamento do app.`,
   },
   en: {
@@ -64,8 +61,6 @@ const TEXTS: Record<Locale, Texts> = {
       } You can update your card under "Credits and plan" > "Manage payment".${
         link ? ` [URL=${link}]Pay the invoice[/URL].` : ''
       }`,
-    modelDowngraded: ({ agents, plural, model }) =>
-      `${APP}: your current plan does not include the AI model ${plural ? 'of the agents' : 'of the agent'} ${agents}. ${plural ? 'They are' : 'It is'} now using ${model}. Available models are listed when editing each agent.`,
     test: `${APP}: this is a test notice. This is how you will receive the app's credit and payment alerts.`,
   },
   es: {
@@ -80,8 +75,6 @@ const TEXTS: Record<Locale, Texts> = {
       } Puede actualizar la tarjeta en "Créditos y plan" > "Administrar pago".${
         link ? ` [URL=${link}]Pagar la factura[/URL].` : ''
       }`,
-    modelDowngraded: ({ agents, plural, model }) =>
-      `${APP}: el plan actual no incluye el modelo de IA ${plural ? 'de los agentes' : 'del agente'} ${agents}. ${plural ? 'Pasaron' : 'Pasó'} a usar ${model}. Los modelos disponibles están en la edición de cada agente.`,
     test: `${APP}: este es un aviso de prueba. Así recibirá las alertas de créditos y de pago de la app.`,
   },
 };
@@ -99,13 +92,6 @@ export const MESSAGES = {
     TEXTS[locale].paymentFailed({
       deadline: input.graceUntil ? dateTime(locale, input.graceUntil) : null,
       link: input.invoiceUrl,
-    }),
-
-  modelDowngraded: (locale: Locale, input: { agents: string[]; model: string }) =>
-    TEXTS[locale].modelDowngraded({
-      agents: input.agents.join(', '),
-      plural: input.agents.length !== 1,
-      model: input.model,
     }),
 
   test: (locale: Locale) => TEXTS[locale].test,

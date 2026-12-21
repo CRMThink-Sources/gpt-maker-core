@@ -19,11 +19,7 @@ import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { currentContext } from '../../shared/context/request-context';
 import { DB, type Database } from '../../shared/database/database.module';
-import {
-  agentCreationAttempt,
-  agentIntention,
-  subscriptionState,
-} from '../../shared/database/schema/index';
+import { agentCreationAttempt, agentIntention } from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
 import { DistributedLock } from '../../shared/redis/distributed-lock';
 import { REDIS } from '../../shared/redis/redis.module';
@@ -118,11 +114,13 @@ export class AgentService {
 
   /**
    * Modelos que o tenant pode escolher, do mais barato ao mais caro: o padrão do catálogo e os
-   * liberados no plano (mesma regra da criação e da troca de modelo).
+   * disponíveis ao tenant, sem olhar o plano (mesma regra da criação e da troca de modelo).
    */
   async availableModels(tenantId: string): Promise<AvailableModel[]> {
-    const [models, planId] = await Promise.all([this.models.list(), this.planOf(tenantId)]);
-    const allowed = planId ? await this.models.listAllowedForPlan(planId, tenantId) : [];
+    const [models, allowed] = await Promise.all([
+      this.models.list(),
+      this.models.listAvailable(tenantId),
+    ]);
     const engineById = new Map(models.map((model) => [model.id, engineOf(model)]));
     const byId = new Map<string, AvailableModel>(
       allowed.map((model) => [
@@ -733,7 +731,8 @@ export class AgentService {
 
   /**
    * Sem `modelId`, o padrão do catálogo (sempre ativo). Com `modelId`, o modelo precisa estar
-   * ativo e ser o padrão ou estar liberado no plano do tenant; tenant sem plano só tem o padrão.
+   * ativo e ser o padrão ou estar disponível ao tenant (atribuível e, se interno, liberado ao
+   * portal); o plano não influencia (spec ai-model-catalog).
    */
   private async resolveModel(tenantId: string, modelId: string | undefined): Promise<AiModel> {
     const models = await this.models.list();
@@ -752,20 +751,8 @@ export class AgentService {
     assertAssignable(model);
     if (model.isDefault) return model;
 
-    const planId = await this.planOf(tenantId);
-    if (!planId || !(await this.models.isAllowedForTenant(planId, tenantId, model.id))) {
-      throw modelNotAllowed();
-    }
+    if (!(await this.models.isAvailableToTenant(tenantId, model.id))) throw modelNotAllowed();
     return model;
-  }
-
-  /** Plano da projeção local da assinatura (alimentada pelos eventos da plataforma). */
-  private async planOf(tenantId: string): Promise<string | null> {
-    const [row] = await this.db
-      .select({ planId: subscriptionState.planId })
-      .from(subscriptionState)
-      .where(eq(subscriptionState.tenantId, tenantId));
-    return row?.planId ?? null;
   }
 
   /**

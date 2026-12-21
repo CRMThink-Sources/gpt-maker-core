@@ -2,11 +2,9 @@ import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   createModelSchema,
   MODEL_LACKS_TOOLS,
-  planAllowedModelsSchema,
   removeModelSchema,
   updateModelSchema,
   type CreateModelInput,
-  type PlanAllowedModelsInput,
   type RemoveModelInput,
   type UpdateModelInput,
 } from '@gptmaker/contracts';
@@ -18,8 +16,6 @@ import {
   aiModelCostHistory,
   agentIntention,
   aiModelTenantAccess,
-  planAllowedModel,
-  planEntitlement,
 } from '../../shared/database/schema/index';
 import { DomainError } from '../../shared/http/api-exception.filter';
 import { GPTMAKER_KNOWN_MODELS, GptMakerClient } from '../gptmaker';
@@ -270,7 +266,6 @@ export class ModelCatalogService {
           { agents: remaining },
         );
       }
-      await tx.delete(planAllowedModel).where(eq(planAllowedModel.modelId, id));
       await tx
         .update(aiModel)
         .set({ active: false, deletedAt: new Date() })
@@ -283,64 +278,13 @@ export class ModelCatalogService {
     return { migratedAgents };
   }
 
-  /** Substitui a lista de modelos permitidos do plano; só modelos ativos. */
-  async setPlanAllowedModels(
-    planSpaId: string,
-    raw: PlanAllowedModelsInput,
-    actor: string,
-  ): Promise<AllowedModel[]> {
-    const modelIds = [...new Set(planAllowedModelsSchema.parse(raw).modelIds)];
-    const [plan] = await this.db
-      .select({ planSpaId: planEntitlement.planSpaId })
-      .from(planEntitlement)
-      .where(eq(planEntitlement.planSpaId, planSpaId));
-    if (!plan)
-      throw new DomainError(
-        'PLAN_NOT_FOUND',
-        'Plano sem direitos cadastrados',
-        HttpStatus.NOT_FOUND,
-      );
-
-    if (modelIds.length > 0) {
-      const valid = await this.db
-        .select({ id: aiModel.id })
-        .from(aiModel)
-        .where(
-          and(inArray(aiModel.id, modelIds), eq(aiModel.active, true), isNull(aiModel.deletedAt)),
-        );
-      const validIds = new Set(valid.map((row) => row.id));
-      const invalid = modelIds.filter((modelId) => !validIds.has(modelId));
-      if (invalid.length > 0) {
-        throw new DomainError(
-          'MODEL_NOT_AVAILABLE',
-          'Só modelos ativos podem ser permitidos no plano',
-          HttpStatus.UNPROCESSABLE_ENTITY,
-          { modelIds: invalid },
-        );
-      }
-    }
-
-    await this.db.transaction(async (tx) => {
-      await tx.delete(planAllowedModel).where(eq(planAllowedModel.planSpaId, planSpaId));
-      if (modelIds.length > 0) {
-        await tx
-          .insert(planAllowedModel)
-          .values(modelIds.map((modelId) => ({ planSpaId, modelId })));
-      }
-      await tx
-        .update(planEntitlement)
-        .set({ updatedBy: actor })
-        .where(eq(planEntitlement.planSpaId, planSpaId));
-    });
-    return this.listAllowedForPlan(planSpaId);
-  }
-
   /**
-   * Modelos que o tenant do plano pode escolher: permitidos, ativos e não removidos. Modelo interno
-   * fica de fora enquanto o motor não existir (guarda) e, quando houver restrição por portal, só
-   * entra para os tenants da lista (`tenantId`). Sem `tenantId`, modelo restrito não é listado.
+   * Modelos que o tenant pode escolher (spec ai-model-catalog, "Disponibilidade de modelos
+   * independente do plano"): ativos, não removidos e atribuíveis. Modelo interno fica de fora
+   * enquanto o motor próprio estiver desligado (guarda) e, quando houver restrição por portal, só
+   * entra para os tenants da lista. O plano do tenant não influencia.
    */
-  listAllowedForPlan(planSpaId: string, tenantId?: string): Promise<AllowedModel[]> {
+  listAvailable(tenantId: string): Promise<AllowedModel[]> {
     return this.db
       .select({
         id: aiModel.id,
@@ -350,11 +294,9 @@ export class ModelCatalogService {
         creditsPerResponse: aiModel.creditsPerResponse,
         isDefault: aiModel.isDefault,
       })
-      .from(planAllowedModel)
-      .innerJoin(aiModel, eq(aiModel.id, planAllowedModel.modelId))
+      .from(aiModel)
       .where(
         and(
-          eq(planAllowedModel.planSpaId, planSpaId),
           eq(aiModel.active, true),
           isNull(aiModel.deletedAt),
           inArray(aiModel.provider, assignableProviders()),
@@ -364,40 +306,14 @@ export class ModelCatalogService {
       .orderBy(asc(aiModel.creditsPerResponse), asc(aiModel.displayName));
   }
 
-  /**
-   * Acesso só pelo plano, sem olhar a lista de portais; modelo restrito a portais nunca passa aqui.
-   * Rotas do portal devem usar `isAllowedForTenant`, que aplica a regra completa.
-   */
-  async isAllowedForPlan(planSpaId: string, modelId: string): Promise<boolean> {
+  /** Mesma regra de `listAvailable`, para um modelo só (rotas do portal que recebem `modelId`). */
+  async isAvailableToTenant(tenantId: string, modelId: string): Promise<boolean> {
     const [row] = await this.db
       .select({ total: count() })
-      .from(planAllowedModel)
-      .innerJoin(aiModel, eq(aiModel.id, planAllowedModel.modelId))
+      .from(aiModel)
       .where(
         and(
-          eq(planAllowedModel.planSpaId, planSpaId),
-          eq(planAllowedModel.modelId, modelId),
-          eq(aiModel.active, true),
-          isNull(aiModel.deletedAt),
-          inArray(aiModel.provider, assignableProviders()),
-        ),
-      );
-    return (row?.total ?? 0) > 0;
-  }
-
-  /**
-   * Regra completa de acesso (spec openrouter-models): o plano do tenant permite o modelo E, se o
-   * modelo é restrito a portais, o tenant está na lista. A liberação por portal vale além do plano.
-   */
-  async isAllowedForTenant(planSpaId: string, tenantId: string, modelId: string): Promise<boolean> {
-    const [row] = await this.db
-      .select({ total: count() })
-      .from(planAllowedModel)
-      .innerJoin(aiModel, eq(aiModel.id, planAllowedModel.modelId))
-      .where(
-        and(
-          eq(planAllowedModel.planSpaId, planSpaId),
-          eq(planAllowedModel.modelId, modelId),
+          eq(aiModel.id, modelId),
           eq(aiModel.active, true),
           isNull(aiModel.deletedAt),
           inArray(aiModel.provider, assignableProviders()),
