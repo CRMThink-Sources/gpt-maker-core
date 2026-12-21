@@ -29,7 +29,6 @@ const model = (over: Partial<AdminModelView> = {}): AdminModelView => ({
   active: true,
   isDefault: false,
   agentsUsing: 0,
-  plansAllowing: 0,
   provider: 'gptmaker',
   openrouterModelId: null,
   restrictToTenants: false,

@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  type AdminPlanModel,
   type AdminPlansView,
   type AdminPlanView,
   updatePlanRightsSchema,
@@ -55,12 +54,10 @@ function NumberInput({
 
 function EditRights({
   plan,
-  models,
   onClose,
   onSaved,
 }: {
   plan: AdminPlanView;
-  models: AdminPlanModel[];
   onClose: () => void;
   onSaved: (plan: AdminPlanView) => void;
 }) {
@@ -79,7 +76,6 @@ function EditRights({
   const [maxStorage, setMaxStorage] = useState<number | null>(
     plan.rights?.maxDocumentStorageMb ?? null,
   );
-  const [allowed, setAllowed] = useState<Set<string>>(new Set(plan.rights?.allowedModelIds ?? []));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -91,7 +87,6 @@ function EditRights({
       creditsPerPackage: subscription ? null : creditsPerPackage,
       maxTrainings: subscription ? maxTrainings : null,
       maxDocumentStorageMb: subscription ? maxStorage : null,
-      allowedModelIds: subscription ? [...allowed] : [],
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Dados inválidos.');
@@ -112,15 +107,12 @@ function EditRights({
     }
   }
 
-  const selectable = models.filter((model) => model.active && !model.isDefault);
-  const defaultModel = models.find((model) => model.isDefault);
-
   return (
     <Modal
       title={`Direitos: ${plan.name}`}
       description={
         subscription
-          ? 'Créditos valem para quem já assina a partir do próximo ciclo; modelos e limites, para as próximas escolhas.'
+          ? 'Créditos valem para quem já assina a partir do próximo ciclo; os limites, para as próximas escolhas. Os modelos de IA são os mesmos em todos os planos.'
           : 'Créditos adicionais concedidos por pacote comprado.'
       }
       onRequestClose={() => !busy && onClose()}
@@ -177,35 +169,6 @@ function EditRights({
                 <NumberInput value={maxStorage} onChange={setMaxStorage} placeholder="sem limite" />
               </Field>
             </div>
-            <div>
-              <p className="text-sm font-medium text-zinc-800">Modelos de IA permitidos</p>
-              <p className="mt-0.5 text-xs text-zinc-500">
-                {defaultModel ? `${defaultModel.displayName} (padrão) é sempre permitido. ` : ''}
-                Agentes com modelo fora do plano passam para o padrão quando a assinatura muda.
-              </p>
-              <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
-                {selectable.map((model) => (
-                  <label key={model.id} className="flex items-center gap-2 text-sm text-zinc-700">
-                    <input
-                      type="checkbox"
-                      checked={allowed.has(model.id)}
-                      onChange={(e) =>
-                        setAllowed((current) => {
-                          const next = new Set(current);
-                          if (e.target.checked) next.add(model.id);
-                          else next.delete(model.id);
-                          return next;
-                        })
-                      }
-                    />
-                    {model.displayName}
-                    <span className="text-xs text-zinc-400">
-                      {model.creditsPerResponse}/resposta
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </div>
           </>
         ) : (
           <Field label="Créditos do pacote">
@@ -238,14 +201,11 @@ export default function AdminPlansPage() {
     };
   }, [load]);
 
-  const modelName = (id: string) =>
-    data?.models.find((model) => model.id === id)?.displayName ?? id;
-
   return (
     <>
       <PageHeader
         title="Planos"
-        description="Preço e intervalo vêm do SPA de Planos; aqui ficam os créditos, modelos e limites que o app concede."
+        description="Preço e intervalo vêm do SPA de Planos; aqui ficam os créditos e limites que o app concede."
       />
       {error && <Alert tone="error">{error}</Alert>}
       {data?.platformError && (
@@ -262,7 +222,7 @@ export default function AdminPlansPage() {
                 <th className="px-4 py-2.5 font-medium">Plano</th>
                 <th className="px-4 py-2.5 font-medium">Preço</th>
                 <th className="px-4 py-2.5 font-medium">Créditos</th>
-                <th className="px-4 py-2.5 font-medium">Modelos e limites</th>
+                <th className="px-4 py-2.5 font-medium">Limites</th>
                 <th className="px-4 py-2.5 text-right font-medium">Assinantes</th>
                 <th className="px-4 py-2.5 font-medium" />
               </tr>
@@ -297,11 +257,6 @@ export default function AdminPlansPage() {
                     {plan.rights && plan.type === 'subscription' ? (
                       <>
                         <p>
-                          {plan.rights.allowedModelIds.length
-                            ? plan.rights.allowedModelIds.map(modelName).join(', ')
-                            : 'Só o modelo padrão'}
-                        </p>
-                        <p className="mt-1 text-zinc-400">
                           Treinamentos: {number(plan.rights.maxTrainings)} · Documentos:{' '}
                           {plan.rights.maxDocumentStorageMb === null
                             ? 'sem limite'
@@ -335,7 +290,6 @@ export default function AdminPlansPage() {
       {editing && data && (
         <EditRights
           plan={editing}
-          models={data.models}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);

@@ -299,11 +299,6 @@ function RemoveModel({
         ) : (
           <p className="text-sm text-zinc-600">Nenhum agente usa este modelo.</p>
         )}
-        {model.plansAllowing > 0 && (
-          <p className="text-sm text-zinc-600">
-            Ele também sai da lista de {model.plansAllowing} plano(s).
-          </p>
-        )}
         {error && <Alert tone="error">{error}</Alert>}
       </div>
     </Modal>
@@ -522,9 +517,7 @@ export default function AdminModelsPage() {
                       </>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-xs text-zinc-600">
-                    {m.agentsUsing} agente(s) · {m.plansAllowing} plano(s)
-                  </td>
+                  <td className="px-4 py-3 text-xs text-zinc-600">{m.agentsUsing} agente(s)</td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap justify-end gap-1">
                       {busyId === m.id && <Spinner className="size-4" />}
