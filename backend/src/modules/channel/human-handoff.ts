@@ -4,6 +4,7 @@ import { DB, type Database } from '../../shared/database/database.module';
 import { agent, dialogState, tenant } from '../../shared/database/schema/index';
 import { BitrixClient, BitrixError } from '../bitrix';
 import { GptMakerClient, GptMakerError } from '../gptmaker';
+import { HandoffEvents } from './handoff-events';
 import { type HandoffNoteRequest, HandoffNotes } from './handoff-notes';
 import { HumanAttendance } from './human-attendance';
 import { dialogKey } from './inbound-message';
@@ -47,6 +48,7 @@ export class HumanHandoff {
     private readonly gptmaker: GptMakerClient,
     @Inject(DB) private readonly db: Database,
     @Optional() private readonly notes?: HandoffNotes,
+    @Optional() private readonly events?: HandoffEvents,
   ) {}
 
   async start(input: {
@@ -60,7 +62,7 @@ export class HumanHandoff {
     /** Chat recebido pela intenção; o dono dele é o agente do diálogo (design D17). */
     gptmakerChatId?: string;
     /** Nota de resumo para a equipe, publicada antes da transferência. */
-    note?: HandoffNoteRequest;
+    note: HandoffNoteRequest;
   }): Promise<HandoffOutcome> {
     // Depois de uma troca de agente no GPTMaker, a intenção é do destino, mas o chat e o diálogo
     // continuam do agente de origem: é ele que fica no estado do diálogo.
@@ -89,14 +91,12 @@ export class HumanHandoff {
     });
 
     // Antes de transferir: ao passar a conversa, o Bitrix24 tira o bot do chat.
-    if (input.note) {
-      await this.notes?.deliver({
-        ...input.note,
-        tenantId: input.tenantId,
-        agentId,
-        dialogId: input.dialogId,
-      });
-    }
+    await this.notes?.deliver({
+      ...input.note,
+      tenantId: input.tenantId,
+      agentId,
+      dialogId: input.dialogId,
+    });
 
     const chatId = chatIdOf(input.dialogId);
     if (chatId === null) {
@@ -138,6 +138,18 @@ export class HumanHandoff {
         this.gptmaker.stopHuman(gptmakerChatId),
       );
     }
+    // Só no fim e só quando a transferência foi feita; nunca lança (spec agent-results-panel).
+    await this.events
+      ?.record({
+        tenantId: input.tenantId,
+        agentId,
+        dialogId: input.dialogId,
+        reason: input.note.reason,
+        ref: input.note.id,
+      })
+      .catch((error: unknown) =>
+        this.logger.warn({ error: (error as Error).name }, 'registro da transferência falhou'),
+      );
     this.logger.log({ dialogId: input.dialogId }, 'diálogo transferido para atendimento humano');
     return 'started';
   }

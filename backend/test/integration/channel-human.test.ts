@@ -153,7 +153,12 @@ describe('atendimento humano', () => {
   it('onTransfer: marca o diálogo, transfere ao operador e avisa o GPTMaker', async () => {
     await stubAll();
     await expect(
-      handoff.start({ tenantId: owner.id, agentId, dialogId: 'chat9498' }),
+      handoff.start({
+        tenantId: owner.id,
+        agentId,
+        dialogId: 'chat9498',
+        note: { reason: 'INTENTION', id: 'msg:1' },
+      }),
     ).resolves.toBe('started');
 
     expect(await stateOf('chat9498')).toMatchObject({
@@ -173,13 +178,23 @@ describe('atendimento humano', () => {
     await stubAll({
       operator: { status: 400, jsonBody: { error: 'WRONG_CHAT', error_description: 'x' } },
     });
-    await handoff.start({ tenantId: owner.id, agentId, dialogId: 'chat1' });
+    await handoff.start({
+      tenantId: owner.id,
+      agentId,
+      dialogId: 'chat1',
+      note: { reason: 'INTENTION', id: 'msg:2' },
+    });
     expect(await wiremock.count('PUT', chatPath('chat1', 'start-human'))).toBe(1);
   });
 
   it('fim do atendimento humano: desmarca e o agente volta (stop-human)', async () => {
     await stubAll();
-    await handoff.start({ tenantId: owner.id, agentId, dialogId: 'chat2' });
+    await handoff.start({
+      tenantId: owner.id,
+      agentId,
+      dialogId: 'chat2',
+      note: { reason: 'INTENTION', id: 'msg:3' },
+    });
     await expect(handoff.stop({ tenantId: owner.id, dialogId: 'chat2' })).resolves.toBe('stopped');
 
     expect(await stateOf('chat2')).toMatchObject({ humanActive: false, humanStartedAt: null });
@@ -200,7 +215,13 @@ describe('atendimento humano', () => {
 
   it('canal aberto: transfere para a fila do canal (D16)', async () => {
     await stubAll();
-    await handoff.start({ tenantId: owner.id, agentId, dialogId: 'chat10', lineId: 12 });
+    await handoff.start({
+      tenantId: owner.id,
+      agentId,
+      dialogId: 'chat10',
+      lineId: 12,
+      note: { reason: 'INTENTION', id: 'msg:4' },
+    });
     expect(await wiremock.bodies('POST', TRANSFER)).toMatchObject([
       { CHAT_ID: 10, QUEUE_ID: 12, LEAVE: 'N' },
     ]);
@@ -227,6 +248,7 @@ describe('atendimento humano', () => {
       agentId: destino!.id,
       dialogId: 'chat11',
       gptmakerChatId: chat,
+      note: { reason: 'INTENTION', id: 'msg:99' },
     });
     expect(await stateOf('chat11')).toMatchObject({ agentId, gptmakerChatId: chat });
     expect(await wiremock.count('PUT', chatPath('chat11', 'start-human'))).toBe(1);
@@ -239,6 +261,7 @@ describe('atendimento humano', () => {
       agentId,
       dialogId: 'chat12',
       gptmakerChatId: 'formato-inesperado:chat12',
+      note: { reason: 'INTENTION', id: 'msg:98' },
     });
     expect(await stateOf('chat12')).toMatchObject({
       agentId,
@@ -347,7 +370,12 @@ describe('atendimento humano', () => {
 
     it('diálogo com humano: encerra o atendimento humano', async () => {
       await stubAll();
-      await handoff.start({ tenantId: owner.id, agentId, dialogId: 'chat6' });
+      await handoff.start({
+        tenantId: owner.id,
+        agentId,
+        dialogId: 'chat6',
+        note: { reason: 'INTENTION', id: 'msg:5' },
+      });
       await expect(
         service().handle(owner, {
           event: 'ONIMBOTV2JOINCHAT',
@@ -409,7 +437,12 @@ describe('atendimento humano', () => {
 
     it('não mexe em human_active ao marcar a sessão', async () => {
       await stubAll();
-      await handoff.start({ tenantId: owner.id, agentId, dialogId: 'chat33' });
+      await handoff.start({
+        tenantId: owner.id,
+        agentId,
+        dialogId: 'chat33',
+        note: { reason: 'INTENTION', id: 'msg:6' },
+      });
       await new DialogSession(db).start({ tenantId: owner.id, agentId, dialogId: 'chat33' });
       expect(await human.isActive(owner.id, 'chat33')).toBe(true);
     });

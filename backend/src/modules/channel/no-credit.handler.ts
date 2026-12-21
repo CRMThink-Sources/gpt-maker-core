@@ -6,6 +6,7 @@ import { DB, type Database } from '../../shared/database/database.module';
 import { messageLog, tenant } from '../../shared/database/schema/index';
 import { REDIS } from '../../shared/redis/redis.module';
 import { BitrixClient, BitrixError } from '../bitrix';
+import { HandoffEvents } from './handoff-events';
 import { HandoffNotes, noteFor } from './handoff-notes';
 import type { InboundMessage } from './inbound-message';
 
@@ -50,6 +51,7 @@ export class NoCreditHandler {
     @Inject(DB) private readonly db: Database,
     @Inject(REDIS) private readonly redis: Redis,
     @Optional() private readonly notes?: HandoffNotes,
+    @Optional() private readonly events?: HandoffEvents,
   ) {}
 
   async handle(
@@ -84,13 +86,22 @@ export class NoCreditHandler {
       });
       await this.redis.set(key, 'notified', 'EX', NOTICE_WINDOW_SECONDS);
     }
+    const note = noteFor(message, 'NO_CREDIT');
     await this.notes?.deliver({
-      ...noteFor(message, 'NO_CREDIT'),
+      ...note,
       tenantId: message.tenantId,
       agentId: message.agentId,
       dialogId: message.dialogId,
     });
     await this.transfer(message, installationId);
+    // Transferência concluída (recusa definitiva do Bitrix também segue): registra para o painel.
+    await this.events?.record({
+      tenantId: message.tenantId,
+      agentId: message.agentId,
+      dialogId: message.dialogId,
+      reason: note.reason,
+      ref: note.id,
+    });
     await this.redis.set(key, 'transferred', 'EX', NOTICE_WINDOW_SECONDS);
     this.logger.warn(
       { messageId: message.messageId },

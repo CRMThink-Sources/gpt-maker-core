@@ -8,7 +8,7 @@ import { tenant } from './tenancy';
  * Transferência para humano registrada para o painel de resultados do agente (spec
  * `agent-results-panel`). Guarda só o motivo (código) e ids: nenhum dado pessoal nem texto de
  * conversa. `ref` é o id da transferência (`note.id`) e, com o diálogo, deduplica o registro
- * (insert `ON CONFLICT DO NOTHING`). Toda consulta filtra `tenant_id` e `agent_id`.
+ * (o insert de `HandoffEvents` usa `ON CONFLICT DO NOTHING`). Toda consulta filtra `tenant_id` e `agent_id`.
  */
 export const handoffEvent = pgTable(
   'handoff_event',
