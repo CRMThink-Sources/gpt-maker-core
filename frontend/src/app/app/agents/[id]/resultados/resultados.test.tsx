@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AgentResultsPage from './page';
 
@@ -103,5 +104,59 @@ describe('aba Resultados', () => {
     await screen.findByText('128');
 
     expect(container.textContent?.toLowerCase()).not.toMatch(/resolvid/);
+  });
+
+  it('começa com 30 dias selecionado', async () => {
+    api.mockResolvedValue(view());
+    render(<AgentResultsPage />);
+    await screen.findByText('128');
+
+    expect(screen.getByRole('button', { name: '30 dias' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+  });
+
+  it('mapa de calor: 7 linhas e cada célula expõe a contagem como texto', async () => {
+    api.mockResolvedValue(view());
+    render(<AgentResultsPage />);
+    await screen.findByText('128');
+
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(7);
+    const cells = within(rows[1]!).getAllByRole('cell');
+    expect(cells).toHaveLength(24);
+    expect(cells.map((c) => c.textContent)).toEqual(
+      Array.from({ length: 24 }, (_, h) => String((1 + h) % 5)),
+    );
+    expect(screen.getAllByRole('columnheader')).toHaveLength(25);
+  });
+
+  it('ao trocar o período some o número antigo e mostra carregamento', async () => {
+    api.mockResolvedValueOnce(view());
+    render(<AgentResultsPage />);
+    await screen.findByText('128');
+
+    api.mockReturnValueOnce(new Promise(() => undefined));
+    fireEvent.click(screen.getByRole('button', { name: '7 dias' }));
+
+    await waitFor(() => expect(screen.queryByText('128')).toBeNull());
+    expect(screen.getByRole('status')).toBeTruthy();
+  });
+
+  it('erro após trocar o período não mostra números antigos', async () => {
+    api.mockResolvedValueOnce(view());
+    render(<AgentResultsPage />);
+    await screen.findByText('128');
+
+    api.mockRejectedValueOnce(new Error('falhou'));
+    fireEvent.click(screen.getByRole('button', { name: '7 dias' }));
+
+    expect(await screen.findByText(/não foi possível carregar/i)).toBeTruthy();
+    expect(screen.queryByText('128')).toBeNull();
+  });
+
+  it.each(['pt-BR', 'en', 'es'])('results.json de %s não usa "resolvid/resolved/resuelt"', (l) => {
+    const text = readFileSync(`src/i18n/messages/${l}/results.json`, 'utf8').toLowerCase();
+    expect(text).not.toMatch(/resolvid|resolved|resuelt/);
   });
 });

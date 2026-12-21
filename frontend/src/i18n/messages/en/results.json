@@ -28,7 +28,8 @@
   "heatmap": {
     "title": "Busiest hours",
     "timezone": "Days and hours in the {timezone} time zone.",
-    "cell": "{day}, {hour}h: {count} conversations",
+    "cell": "{day}, {hour}h: {count, plural, one {# conversation} other {# conversations}}",
+    "dayColumn": "Day",
     "days": { "0": "Sun", "1": "Mon", "2": "Tue", "3": "Wed", "4": "Thu", "5": "Fri", "6": "Sat" }
   }
 }

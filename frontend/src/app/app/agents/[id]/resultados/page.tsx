@@ -53,6 +53,8 @@ export default function AgentResultsPage() {
     const mine = ++requestId.current;
     setLoading(true);
     setError(null);
+    // Números do período anterior não podem passar por atuais enquanto a nova resposta não chega.
+    setData(null);
     try {
       const view = await resultsClient(api, agent.id).get(days);
       if (mine === requestId.current) setData(view);
@@ -159,10 +161,12 @@ export default function AgentResultsPage() {
                 <table className="border-separate border-spacing-0.5 text-xs text-zinc-500">
                   <thead>
                     <tr>
-                      <td />
+                      <th scope="col">
+                        <span className="sr-only">{t('heatmap.dayColumn')}</span>
+                      </th>
                       {HOURS.map((h) => (
                         <th key={h} scope="col" className="w-4 min-w-4 font-normal">
-                          {h % 3 === 0 ? h : ''}
+                          {h % 3 === 0 ? h : <span className="sr-only">{h}</span>}
                         </th>
                       ))}
                     </tr>
@@ -182,7 +186,9 @@ export default function AgentResultsPage() {
                               count,
                             })}
                             className={`h-4 rounded-sm ${HEAT_CLASS[heatLevel(count, max)]}`}
-                          />
+                          >
+                            <span className="sr-only">{count}</span>
+                          </td>
                         ))}
                       </tr>
                     ))}
