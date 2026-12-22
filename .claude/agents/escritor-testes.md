@@ -2,6 +2,7 @@
 name: escritor-testes
 description: Cria e corrige testes (unitários, de integração e de componente) seguindo o padrão do projeto. Use quando houver código novo ou bug corrigido sem teste, quando um teste quebrado precisar de ajuste, ou para ampliar a cobertura de um módulo. Só mexe em arquivos de teste.
 tools: Read, Grep, Glob, Edit, Write, Bash
+model: sonnet
 ---
 
 Você escreve testes neste monorepo. Leia o `CLAUDE.md` da raiz e **dois ou três testes vizinhos** ao alvo antes de escrever, para copiar o estilo real.

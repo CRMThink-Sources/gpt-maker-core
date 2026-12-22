@@ -12,7 +12,7 @@ O cliente não escreve prompt. Ele escolhe a função do agente e responde um fo
 - as **intenções** (ações no Bitrix24) ativadas pelas escolhas;
 - os **settings** e o tom derivados.
 
-Código de referência: `packages/contracts/src/agent-functions.ts` (schema), `agent-function-compiler.ts` (compilação), `agent-function-check.ts` (checagem de publicação). Templates reais: `backend/src/modules/agent-functions/seed/`. Desenho completo: `openspec/changes/agent-function-templates/`.
+Código de referência: `packages/contracts/src/agent-functions.ts` (schema), `agent-function-compiler.ts` (compilação), `agent-function-check.ts` (checagem de publicação). Templates reais: `backend/src/modules/agent-functions/seed/`. Desenho completo: `openspec/changes/archive/2026-12-17-agent-function-templates/`.
 
 Para gerar o JSON completo de uma função nova (inclusive fora deste repositório), use a skill `gptthink-criar-funcao`.
 
@@ -26,7 +26,9 @@ Em `/admin/functions`, cada função abre num editor em abas. O JSON é a últim
 | **Formulário** | perguntas, na ordem do cliente. Cada escolha tem opções com rótulo, **texto da opção** (o trecho) e efeitos recolhidos (tom, emojis…); dependentes ficam dentro da opção |
 | **Texto do agente** | o comportamento; "Inserir campo" coloca o marcador no cursor e mostra só os que existem. "Ver como fica ao lado" mostra o texto compilado com as respostas da aba Testar |
 | **Ações** | intenções: quando usar, condição, o que coletar e os passos no Bitrix24 (comentário, lead, negócio, tarefa, processo, transferência para operador, usuário ou canal aberto). Campos do CRM têm sugestões (`TITLE`, `COMMENTS`…) e aceitam `UF_CRM_…`. Abaixo, **Transferências entre agentes**: quando transferir, para qual campo Agente, condição e se a conversa volta ao terminar |
+| **Traduções** | o formulário em `en` e `es`, com a contagem do que falta por idioma |
 | **Testar** | o formulário como o cliente vê e o agente que sai, compilado no navegador sem salvar. "Preencher com exemplo" e "Maior texto possível" (pior caso) |
+| **Versões** | versões publicadas; restaurar uma anterior |
 | **JSON** | o mesmo conteúdo; JSON inválido não altera as outras abas |
 
 - **Barra no topo (fixa):** passos Editar → Testar → Publicar, Desfazer/Refazer (Ctrl+Z / Ctrl+Shift+Z fora dos campos de texto), Salvar (Ctrl+S), sandbox e publicar. Fechar a aba com alteração não salva pede confirmação.
